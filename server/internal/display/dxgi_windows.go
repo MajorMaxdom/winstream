@@ -36,12 +36,62 @@ var (
 
 // vtable-Indizes
 const (
-	vtRelease       = 2
-	vtEnumAdapters  = 7 // IDXGIFactory
-	vtEnumOutputs   = 7 // IDXGIAdapter
-	vtOutputGetDesc = 7 // IDXGIOutput
-	errNotFound     = 0x887A0002
+	vtRelease        = 2
+	vtEnumAdapters   = 7 // IDXGIFactory
+	vtEnumOutputs    = 7 // IDXGIAdapter
+	vtAdapterGetDesc = 8 // IDXGIAdapter
+	vtOutputGetDesc  = 7 // IDXGIOutput
+	errNotFound      = 0x887A0002
 )
+
+type adapterDesc struct {
+	Description           [128]uint16
+	VendorID, DeviceID    uint32
+	SubSysID, Revision    uint32
+	DedicatedVideoMemory  uintptr
+	DedicatedSystemMemory uintptr
+	SharedSystemMemory    uintptr
+	LUID                  [2]uint32
+}
+
+const VendorNVIDIA = 0x10DE
+
+// FindAdapter liefert den DXGI-Index des ersten Adapters eines Herstellers.
+// Die Reihenfolge ist nicht fest: Windows zählt ab dem Adapter des Hauptbildschirms. Deshalb bei jedem
+// Encoder-Start und jeder Positionsabfrage neu suchen, nicht einmal beim Programmstart.
+func FindAdapter(vendor uint32) (int, string, error) {
+	var factory unsafe.Pointer
+	if hr, _, _ := procCreateDXGIFactory1.Call(uintptr(unsafe.Pointer(&iidIDXGIFactory1)), uintptr(unsafe.Pointer(&factory))); int32(hr) < 0 {
+		return 0, "", fmt.Errorf("CreateDXGIFactory1: 0x%08x", uint32(hr))
+	}
+	defer release(factory)
+	for i := 0; ; i++ {
+		var ad unsafe.Pointer
+		hr := comCall(factory, vtEnumAdapters, uintptr(i), uintptr(unsafe.Pointer(&ad)))
+		if uint32(hr) == errNotFound {
+			break
+		}
+		if int32(hr) < 0 {
+			return 0, "", fmt.Errorf("EnumAdapters(%d): 0x%08x", i, uint32(hr))
+		}
+		var d adapterDesc
+		hr = comCall(ad, vtAdapterGetDesc, uintptr(unsafe.Pointer(&d)))
+		release(ad)
+		if int32(hr) >= 0 && d.VendorID == vendor {
+			return i, syscall.UTF16ToString(d.Description[:]), nil
+		}
+	}
+	return 0, "", fmt.Errorf("kein Adapter von Hersteller 0x%04x gefunden", vendor)
+}
+
+// ResolveAdapter liefert configured, oder bei -1 den aktuellen Index der NVIDIA-GPU.
+func ResolveAdapter(configured int) (int, error) {
+	if configured >= 0 {
+		return configured, nil
+	}
+	i, _, err := FindAdapter(VendorNVIDIA)
+	return i, err
+}
 
 func comCall(obj unsafe.Pointer, idx int, args ...uintptr) uintptr {
 	vtbl := *(*unsafe.Pointer)(obj)

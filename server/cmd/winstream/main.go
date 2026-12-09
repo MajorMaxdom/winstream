@@ -24,7 +24,7 @@ import (
 	"winstream/web"
 )
 
-var version = "0.2.5"
+var version = "0.2.6"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
@@ -47,15 +47,13 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	log.Info("winstream", "version", version, "config", cfgPath)
 
 	display.SetDPIAware()
-	adapter := cfg.Capture.Adapter
-	if adapter < 0 {
-		idx, name, err := capture.FindNvidiaAdapter(cfg.FFmpeg)
-		if err != nil {
-			return err
-		}
-		adapter = idx
-		log.Info("GPU gefunden", "adapter", idx, "name", name)
+	// Der Adapterindex kann sich zur Laufzeit Ã¤ndern (z. B. wenn ein anderer Monitor Hauptbildschirm wird),
+	// deshalb wird er bei jedem Encoder-Start und jeder Positionsabfrage neu bestimmt.
+	adapter, err := display.ResolveAdapter(cfg.Capture.Adapter)
+	if err != nil {
+		return err
 	}
+	log.Info("GPU", "adapter", adapter)
 	outs, err := display.Outputs(adapter)
 	if err != nil {
 		return err
@@ -77,7 +75,11 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	}
 
 	hub := stream.NewHub(log, func(ctx context.Context, onPacket func(capture.Packet)) error {
-		return capture.Run(ctx, cfg, adapter, log, onPacket)
+		a, err := display.ResolveAdapter(cfg.Capture.Adapter)
+		if err != nil {
+			return err
+		}
+		return capture.Run(ctx, cfg, a, log, onPacket)
 	})
 	defer hub.Stop()
 
@@ -89,7 +91,11 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		Addr: cfg.Listen,
 		Handler: (&httpserver.Server{Log: log, Hub: hub, Static: static, Version: version, NewInput: func() *input.Session {
 			return input.NewSession(input.Windows{}, func() (display.Rect, error) {
-				return display.OutputRect(adapter, cfg.Capture.Output)
+				a, err := display.ResolveAdapter(cfg.Capture.Adapter)
+				if err != nil {
+					return display.Rect{}, err
+				}
+				return display.OutputRect(a, cfg.Capture.Output)
 			})
 		}}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,

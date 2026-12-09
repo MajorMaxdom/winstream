@@ -2,6 +2,14 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.2.6] – 2026-12-09
+
+### Behoben
+- Stream fiel aus, nachdem ein anderer Monitor Hauptbildschirm wurde: Windows zählt die DXGI-Adapter ab dem Adapter des Hauptbildschirms, und der beim Start ermittelte Index passte nicht mehr. Die NVIDIA-GPU wird jetzt bei jedem Encoder-Start und jeder Positionsabfrage neu über DXGI gesucht (Hersteller-ID 0x10DE). Die Suche per FFmpeg-Probe entfällt.
+
+### Neu
+- `scripts/set-primary.ps1`: macht einen Monitor zum Hauptbildschirm und behält die Anordnung bei. Läuft über SetDisplayConfig, weil ChangeDisplaySettingsEx in der VM (Proxmox-Adapter + P620) mit DISP_CHANGE_FAILED scheitert. Ohne `-Apply` zeigt es nur eine Vorschau.
+
 ## [0.2.5] – 2026-12-09
 
 ### Geändert

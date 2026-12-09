@@ -35,6 +35,10 @@ func keyDown(vk uintptr) bool {
 // runInput prüft den Eingabeweg Ende zu Ende: WebSocket -> Server -> SendInput -> Windows.
 func runInput(url string, adapter, output int) error {
 	display.SetDPIAware()
+	adapter, err := display.ResolveAdapter(adapter)
+	if err != nil {
+		return err
+	}
 	rect, err := display.OutputRect(adapter, output)
 	if err != nil {
 		return err

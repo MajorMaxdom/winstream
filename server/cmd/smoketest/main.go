@@ -25,7 +25,7 @@ func main() {
 	inputTest := flag.Bool("input", false, "Eingabetest: Maus und Tastatur senden und lokal prüfen (bewegt den Mauszeiger!)")
 	// Standard an: Ohne Änderungen am Bild entstehen keine Frames (dup_frames: false), die fps-Messung wäre sinnlos.
 	flag.BoolVar(&wiggle, "wiggle", true, "während der Messung die Maus per WebSocket im Kreis bewegen (125 Hz)")
-	adapter := flag.Int("adapter", 1, "DXGI-Adapter des gestreamten Monitors (für -input)")
+	adapter := flag.Int("adapter", -1, "DXGI-Adapter des gestreamten Monitors (für -input), -1 = NVIDIA automatisch")
 	output := flag.Int("output", 0, "Monitor am Adapter (für -input)")
 	flag.Parse()
 	if *inputTest {

@@ -9,36 +9,12 @@ import (
 	"io"
 	"log/slog"
 	"os/exec"
-	"regexp"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
 	"winstream/server/internal/config"
 )
-
-var nvidiaDevice = regexp.MustCompile(`Using device 10de:[0-9a-f]{4} \(([^)]*)\)`)
-
-// FindNvidiaAdapter sucht den DXGI-Adapterindex der ersten NVIDIA-GPU.
-// Nötig, weil Index 0 in der VM der "Microsoft Basic Render Driver" ist, mit dem ddagrab scheitert.
-func FindNvidiaAdapter(ffmpeg string) (int, string, error) {
-	for i := 0; i < 8; i++ {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		out, _ := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-loglevel", "verbose",
-			"-init_hw_device", "d3d11va=d:"+strconv.Itoa(i),
-			"-f", "lavfi", "-i", "nullsrc=s=16x16", "-frames:v", "1", "-f", "null", "-").CombinedOutput()
-		cancel()
-		s := string(out)
-		if m := nvidiaDevice.FindStringSubmatch(s); m != nil {
-			return i, m[1], nil
-		}
-		if !strings.Contains(s, "Using device") {
-			break // keine weiteren Adapter
-		}
-	}
-	return 0, "", errors.New("keine NVIDIA-GPU über D3D11 gefunden")
-}
 
 // Args baut die FFmpeg-Kommandozeile.
 func Args(c config.Config, adapter int) []string {
