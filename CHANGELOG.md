@@ -2,6 +2,16 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.2.7] – 2026-12-09
+
+### Neu
+- Autostart (aus Etappe 7 vorgezogen): `scripts/install-autostart.ps1` legt die Aufgabe „winstream“ an. Sie startet bei Anmeldung mit höchsten Rechten im Benutzerkontext, startet bis zu 5-mal neu, eine Instanz.
+- `-log <Datei>`: Logs in eine Datei, auch die Meldungen von net/http
+- winstream.exe ist ohne Konsolenfenster gebaut (`-H windowsgui`), FFmpeg startet ebenfalls ohne Fenster (`CREATE_NO_WINDOW`)
+
+### Hinweise
+- Nach einem Neustart zeigt Windows den Anmeldebildschirm nur auf dem Hauptbildschirm (jetzt Lenovo 1). Die Proxmox-Konsole bleibt dann schwarz. Notzugang ist RDP; für den Stream nach einem Neustart ist Autologon nötig.
+
 ## [0.2.6] – 2026-12-09
 
 ### Behoben

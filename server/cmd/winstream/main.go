@@ -7,7 +7,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
+	stdlog "log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -24,15 +26,26 @@ import (
 	"winstream/web"
 )
 
-var version = "0.2.6"
+var version = "0.2.7"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
 	webDir := flag.String("web", "", "Frontend aus diesem Verzeichnis statt eingebettet ausliefern (Entwicklung)")
 	printArgs := flag.Bool("print-ffmpeg", false, "FFmpeg-Kommandozeile ausgeben und beenden")
+	logPath := flag.String("log", "", "in diese Datei loggen statt auf stderr (Autostart ohne Konsole)")
 	flag.Parse()
 
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	var out io.Writer = os.Stderr
+	if *logPath != "" {
+		f, err := os.OpenFile(*logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		if err != nil {
+			os.Exit(2)
+		}
+		defer f.Close()
+		out = f
+		stdlog.SetOutput(f) // Meldungen von net/http (z. B. TLS-Fehler) ebenfalls in die Datei
+	}
+	log := slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	if err := run(log, *cfgPath, *webDir, *printArgs); err != nil {
 		log.Error("Abbruch", "err", err)
 		os.Exit(1)
@@ -47,7 +60,7 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	log.Info("winstream", "version", version, "config", cfgPath)
 
 	display.SetDPIAware()
-	// Der Adapterindex kann sich zur Laufzeit Ã¤ndern (z. B. wenn ein anderer Monitor Hauptbildschirm wird),
+	// Der Adapterindex kann sich zur Laufzeit ÃƒÂ¤ndern (z. B. wenn ein anderer Monitor Hauptbildschirm wird),
 	// deshalb wird er bei jedem Encoder-Start und jeder Positionsabfrage neu bestimmt.
 	adapter, err := display.ResolveAdapter(cfg.Capture.Adapter)
 	if err != nil {

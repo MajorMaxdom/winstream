@@ -84,6 +84,25 @@ func FindAdapter(vendor uint32) (int, string, error) {
 	return 0, "", fmt.Errorf("kein Adapter von Hersteller 0x%04x gefunden", vendor)
 }
 
+// AdapterLUID liefert die LUID eines Adapters (stabil bis zum Neustart; braucht z. B. SudoVDA als Render-GPU).
+func AdapterLUID(adapter int) (low uint32, high int32, err error) {
+	var factory unsafe.Pointer
+	if hr, _, _ := procCreateDXGIFactory1.Call(uintptr(unsafe.Pointer(&iidIDXGIFactory1)), uintptr(unsafe.Pointer(&factory))); int32(hr) < 0 {
+		return 0, 0, fmt.Errorf("CreateDXGIFactory1: 0x%08x", uint32(hr))
+	}
+	defer release(factory)
+	var ad unsafe.Pointer
+	if hr := comCall(factory, vtEnumAdapters, uintptr(adapter), uintptr(unsafe.Pointer(&ad))); int32(hr) < 0 {
+		return 0, 0, fmt.Errorf("EnumAdapters(%d): 0x%08x", adapter, uint32(hr))
+	}
+	defer release(ad)
+	var d adapterDesc
+	if hr := comCall(ad, vtAdapterGetDesc, uintptr(unsafe.Pointer(&d))); int32(hr) < 0 {
+		return 0, 0, fmt.Errorf("GetDesc: 0x%08x", uint32(hr))
+	}
+	return d.LUID[0], int32(d.LUID[1]), nil
+}
+
 // ResolveAdapter liefert configured, oder bei -1 den aktuellen Index der NVIDIA-GPU.
 func ResolveAdapter(configured int) (int, error) {
 	if configured >= 0 {

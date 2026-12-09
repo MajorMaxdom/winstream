@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	"winstream/server/internal/config"
@@ -53,6 +54,8 @@ func b2i(b bool) int {
 func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, onPacket func(Packet)) error {
 	cmd := exec.CommandContext(ctx, c.FFmpeg, Args(c, adapter)...)
 	cmd.WaitDelay = 2 * time.Second
+	// Kein Konsolenfenster für FFmpeg (winstream selbst läuft ohne Konsole).
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
