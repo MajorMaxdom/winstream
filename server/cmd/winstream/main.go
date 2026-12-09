@@ -1,0 +1,120 @@
+// winstream: Windows-Desktop per NVENC und WebSocket in den Browser streamen.
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"flag"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"winstream/server/internal/capture"
+	"winstream/server/internal/config"
+	"winstream/server/internal/httpserver"
+	"winstream/server/internal/stream"
+	"winstream/web"
+)
+
+var version = "0.1.0"
+
+func main() {
+	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
+	webDir := flag.String("web", "", "Frontend aus diesem Verzeichnis statt eingebettet ausliefern (Entwicklung)")
+	printArgs := flag.Bool("print-ffmpeg", false, "FFmpeg-Kommandozeile ausgeben und beenden")
+	flag.Parse()
+
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	if err := run(log, *cfgPath, *webDir, *printArgs); err != nil {
+		log.Error("Abbruch", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		return err
+	}
+	log.Info("winstream", "version", version, "config", cfgPath)
+
+	adapter := cfg.Capture.Adapter
+	if adapter < 0 {
+		idx, name, err := capture.FindNvidiaAdapter(cfg.FFmpeg)
+		if err != nil {
+			return err
+		}
+		adapter = idx
+		log.Info("GPU gefunden", "adapter", idx, "name", name)
+	}
+	if printArgs {
+		os.Stdout.WriteString(cfg.FFmpeg)
+		for _, a := range capture.Args(cfg, adapter) {
+			os.Stdout.WriteString(" " + a)
+		}
+		os.Stdout.WriteString("\n")
+		return nil
+	}
+
+	hub := stream.NewHub(log, func(ctx context.Context, onPacket func(capture.Packet)) error {
+		return capture.Run(ctx, cfg, adapter, log, onPacket)
+	})
+	defer hub.Stop()
+
+	var static fs.FS = web.Files
+	if webDir != "" {
+		static = os.DirFS(webDir)
+	}
+	srv := &http.Server{
+		Addr:              cfg.Listen,
+		Handler:           (&httpserver.Server{Log: log, Hub: hub, Static: static}).Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	switch cfg.TLS.Mode {
+	case "self":
+		cert, path, err := httpserver.SelfSigned(cfg.DataDir)
+		if err != nil {
+			return err
+		}
+		log.Info("selbstsigniertes Zertifikat", "datei", path)
+		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	case "file":
+		cert, err := tls.LoadX509KeyPair(cfg.TLS.Cert, cfg.TLS.Key)
+		if err != nil {
+			return err
+		}
+		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	case "off":
+		log.Warn("TLS aus: WebCodecs braucht HTTPS, nur hinter einem TLS-Proxy (Caddy) verwenden")
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	errc := make(chan error, 1)
+	go func() {
+		log.Info("lausche", "addr", cfg.Listen, "tls", cfg.TLS.Mode)
+		if srv.TLSConfig != nil {
+			errc <- srv.ListenAndServeTLS("", "")
+		} else {
+			errc <- srv.ListenAndServe()
+		}
+	}()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	log.Info("fahre herunter")
+	sctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(sctx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}

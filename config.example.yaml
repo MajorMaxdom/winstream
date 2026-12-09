@@ -1,0 +1,27 @@
+# winstream-Konfiguration. Kopieren nach config.yaml (wird nicht eingecheckt).
+# Relative Pfade gelten relativ zu dieser Datei.
+
+listen: ":8443"          # Etappe 4: auf die LAN-IP einschränken, z. B. "192.168.178.169:8443"
+data_dir: "data"         # selbstsigniertes Zertifikat u. a.
+ffmpeg: "ffmpeg"         # FFmpeg 8.0.x: 8.1+ braucht NVENC-API 13.1 (Treiber >= 610, nicht mehr für Pascal)
+
+tls:
+  mode: "self"           # self = selbstsigniert | file = cert/key | off = HTTP (nur hinter Caddy)
+  cert: ""
+  key: ""
+
+capture:
+  adapter: -1            # DXGI-Adapter, -1 = erste NVIDIA-GPU automatisch
+  output: 0              # Monitor am Adapter
+  framerate: 60
+  width: 0               # 0/0 = native Auflösung; sonst GPU-Skalierung (scale_d3d11)
+  height: 0
+  draw_mouse: true
+
+encoder:
+  preset: "p1"           # p1 (schnellste) bis p7
+  tune: "ull"            # ull = ultra low latency, ll = low latency
+  rc: "cbr"              # cbr | vbr
+  bitrate: "20M"
+  bufsize: "5M"          # kleiner Puffer = gleichmäßigere Framegrößen
+  gop: 600               # lange GOP; IDR bei Bedarf per Encoder-Neustart

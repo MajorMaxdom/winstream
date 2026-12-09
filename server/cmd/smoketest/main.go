@@ -1,0 +1,128 @@
+// smoketest verbindet sich wie ein Browser mit winstream und prüft das Abnahmekriterium von Etappe 1:
+// Verbindungsaufbau (bis zum ersten Keyframe) unter 2 s und mindestens 30 fps stabil.
+package main
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/binary"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"net/http"
+	"os"
+	"sort"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+func main() {
+	url := flag.String("url", "wss://localhost:8443/ws", "WebSocket-URL")
+	dur := flag.Duration("d", 30*time.Second, "Messdauer")
+	minFPS := flag.Float64("min-fps", 30, "Mindest-fps (jede Sekunde)")
+	maxConnect := flag.Duration("max-connect", 2*time.Second, "maximale Zeit bis zum ersten Keyframe")
+	flag.Parse()
+	if err := run(*url, *dur, *minFPS, *maxConnect); err != nil {
+		fmt.Fprintln(os.Stderr, "FEHLER:", err)
+		os.Exit(1)
+	}
+}
+
+func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.Background(), dur+10*time.Second)
+	defer cancel()
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+
+	start := time.Now()
+	conn, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: client})
+	if err != nil {
+		return err
+	}
+	defer conn.CloseNow()
+	conn.SetReadLimit(16 << 20)
+
+	var (
+		codec     string
+		firstKey  time.Duration
+		measStart time.Time
+		perSec    = map[int]int{}
+		bytes     int64
+		frames    int
+		keys      int
+		seqGaps   int
+		lastSeq   uint32
+		transitUs []int64
+	)
+	for {
+		typ, b, err := conn.Read(ctx)
+		if err != nil {
+			return fmt.Errorf("lesen: %w", err)
+		}
+		now := time.Now()
+		if typ == websocket.MessageText {
+			var m struct{ Type, Codec string }
+			if json.Unmarshal(b, &m) == nil && m.Type == "config" {
+				codec = m.Codec
+			}
+			continue
+		}
+		if len(b) < 14 || b[0] != 1 {
+			continue
+		}
+		key := b[1]&1 != 0
+		seq := binary.BigEndian.Uint32(b[10:14])
+		if firstKey == 0 {
+			if !key {
+				return fmt.Errorf("erster Frame ist kein Keyframe")
+			}
+			firstKey = now.Sub(start)
+			measStart = now
+		} else if seq != lastSeq+1 {
+			seqGaps++
+		}
+		lastSeq = seq
+		el := now.Sub(measStart)
+		if el >= dur {
+			break
+		}
+		perSec[int(el/time.Second)]++
+		frames++
+		bytes += int64(len(b))
+		if key {
+			keys++
+		}
+		// Server und Test laufen auf demselben Rechner: gleiche Uhr.
+		transitUs = append(transitUs, now.UnixMicro()-int64(binary.BigEndian.Uint64(b[2:10])))
+	}
+
+	secs := int(dur / time.Second)
+	minSec := frames
+	for s := 0; s < secs; s++ {
+		if perSec[s] < minSec {
+			minSec = perSec[s]
+		}
+	}
+	sort.Slice(transitUs, func(i, j int) bool { return transitUs[i] < transitUs[j] })
+	pct := func(p float64) float64 { return float64(transitUs[int(p*float64(len(transitUs)-1))]) / 1000 }
+
+	fmt.Printf("Codec            %s\n", codec)
+	fmt.Printf("Aufbau           %d ms (bis erster Keyframe)\n", firstKey.Milliseconds())
+	fmt.Printf("Frames           %d in %s, %.1f fps im Mittel, min %d fps/s\n", frames, dur, float64(frames)/dur.Seconds(), minSec)
+	fmt.Printf("Bitrate          %.1f Mbit/s\n", float64(bytes*8)/dur.Seconds()/1e6)
+	fmt.Printf("Keyframes        %d, Lücken in Sequenz %d\n", keys, seqGaps)
+	fmt.Printf("Server->Client   p50 %.2f ms, p95 %.2f ms, max %.2f ms\n", pct(0.5), pct(0.95), pct(1))
+
+	var fails []string
+	if firstKey > maxConnect {
+		fails = append(fails, fmt.Sprintf("Aufbau %v > %v", firstKey.Round(time.Millisecond), maxConnect))
+	}
+	if float64(minSec) < minFPS {
+		fails = append(fails, fmt.Sprintf("min %d fps/s < %.0f", minSec, minFPS))
+	}
+	if len(fails) > 0 {
+		return fmt.Errorf("Abnahme nicht erfüllt: %v", fails)
+	}
+	fmt.Println("OK: Abnahmekriterien Etappe 1 (Aufbau, fps) erfüllt")
+	return nil
+}

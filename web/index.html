@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>winstream</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="bar">
+    <span class="brand">winstream</span>
+    <span id="status" class="status" data-state="connecting">
+      <span class="dot"></span><span id="status-text">Verbinde…</span>
+    </span>
+    <span class="spacer"></span>
+    <button id="btn-stats" class="icon" title="Statistik (F2)" aria-pressed="true">
+      <!-- Lucide: activity -->
+      <svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+    </button>
+    <button id="btn-fullscreen" class="icon" title="Vollbild (F11)">
+      <!-- Lucide: maximize -->
+      <svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+    </button>
+  </header>
+  <main id="stage">
+    <canvas id="screen"></canvas>
+    <pre id="stats"></pre>
+    <div id="message" hidden></div>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

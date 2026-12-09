@@ -1,0 +1,208 @@
+// winstream-Client: WebSocket -> WebCodecs VideoDecoder -> Canvas.
+// Protokoll: siehe docs/protokoll.md
+
+const MSG_VIDEO = 1;
+const FLAG_KEY = 1;
+const HEADER = 14;
+
+const $ = (id) => document.getElementById(id);
+const canvas = $("screen");
+const ctx2d = canvas.getContext("2d", { alpha: false, desynchronized: true });
+const statsEl = $("stats");
+
+let ws = null;
+let decoder = null;
+let streamCfg = null;
+let waitKey = true;
+let retryMs = 500;
+let connectStart = 0;
+let connectMs = null;
+let clockOffsetUs = null; // Serverzeit - lokale Zeit
+let rttMs = null;
+
+const st = { frames: 0, bytes: 0, latSum: 0, latN: 0, idr: 0, decErr: 0, fps: 0, mbit: 0, lat: null };
+
+const nowUs = () => (performance.timeOrigin + performance.now()) * 1000;
+
+function setStatus(state, text) {
+  $("status").dataset.state = state;
+  $("status-text").textContent = text;
+}
+
+function showMessage(text) {
+  const m = $("message");
+  m.textContent = text;
+  m.hidden = !text;
+}
+
+function send(obj) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+}
+
+function requestIdr() {
+  st.idr++;
+  waitKey = true;
+  send({ type: "idr" });
+}
+
+function b64ToBytes(s) {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function onFrame(frame) {
+  if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
+    canvas.width = frame.displayWidth;
+    canvas.height = frame.displayHeight;
+  }
+  ctx2d.drawImage(frame, 0, 0);
+  if (clockOffsetUs !== null) {
+    // Server-Empfang des Frames bis Anzeige im Browser (ohne Capture/Encode).
+    const lat = (nowUs() + clockOffsetUs - frame.timestamp) / 1000;
+    st.latSum += lat;
+    st.latN++;
+  }
+  frame.close();
+  st.frames++;
+  if (connectMs === null) {
+    connectMs = performance.now() - connectStart;
+    setStatus("live", "Live");
+    showMessage("");
+  }
+}
+
+function makeDecoder() {
+  if (decoder && decoder.state !== "closed") decoder.close();
+  decoder = new VideoDecoder({
+    output: onFrame,
+    error: (e) => {
+      console.error("Decoder:", e);
+      st.decErr++;
+      if (streamCfg) configure(streamCfg, true);
+      requestIdr();
+    },
+  });
+}
+
+function configure(cfg, fresh) {
+  if (fresh || !decoder || decoder.state === "closed") makeDecoder();
+  decoder.configure({
+    codec: cfg.codec,
+    description: b64ToBytes(cfg.description),
+    optimizeForLatency: true,
+    hardwareAcceleration: "no-preference",
+  });
+  streamCfg = cfg;
+  waitKey = true;
+}
+
+function onVideo(buf) {
+  const dv = new DataView(buf);
+  if (dv.getUint8(0) !== MSG_VIDEO || !decoder || decoder.state !== "configured") return;
+  const key = (dv.getUint8(1) & FLAG_KEY) !== 0;
+  st.bytes += buf.byteLength;
+  if (waitKey && !key) return;
+  if (!key && decoder.decodeQueueSize > 4) {
+    // Decoder kommt nicht hinterher: verwerfen statt Latenz aufbauen.
+    requestIdr();
+    return;
+  }
+  waitKey = false;
+  decoder.decode(new EncodedVideoChunk({
+    type: key ? "key" : "delta",
+    timestamp: Number(dv.getBigUint64(2)),
+    data: new Uint8Array(buf, HEADER),
+  }));
+}
+
+function onText(text) {
+  let m;
+  try { m = JSON.parse(text); } catch { return; }
+  if (m.type === "config") {
+    if (!streamCfg || streamCfg.codec !== m.codec || streamCfg.description !== m.description) {
+      configure(m, false);
+    }
+  } else if (m.type === "pong") {
+    const now = nowUs();
+    const rtt = now - m.t;
+    const offset = m.server - (m.t + rtt / 2);
+    // Glätten, Ausreißer durch Paketstau abfedern.
+    clockOffsetUs = clockOffsetUs === null ? offset : clockOffsetUs * 0.8 + offset * 0.2;
+    rttMs = rtt / 1000;
+  }
+}
+
+function connect() {
+  setStatus("connecting", "Verbinde…");
+  connectStart = performance.now();
+  connectMs = null;
+  streamCfg = null;
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  ws = new WebSocket(`${proto}//${location.host}/ws`);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => {
+    retryMs = 500;
+    setStatus("connecting", "Warte auf Bild…");
+    send({ type: "ping", t: nowUs() });
+  };
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === "string") onText(ev.data);
+    else onVideo(ev.data);
+  };
+  ws.onclose = () => {
+    ws = null;
+    setStatus("error", "Getrennt, neuer Versuch…");
+    setTimeout(connect, retryMs);
+    retryMs = Math.min(retryMs * 2, 5000);
+  };
+}
+
+function updateStats() {
+  st.fps = st.frames;
+  st.mbit = (st.bytes * 8) / 1e6;
+  st.lat = st.latN ? st.latSum / st.latN : null;
+  statsEl.textContent = [
+    `${canvas.width}×${canvas.height}  ${streamCfg ? streamCfg.codec : "–"}`,
+    `fps      ${st.fps}`,
+    `Bitrate  ${st.mbit.toFixed(1)} Mbit/s`,
+    `Latenz   ${st.lat === null ? "–" : st.lat.toFixed(1) + " ms"}  (Server→Anzeige)`,
+    `RTT      ${rttMs === null ? "–" : rttMs.toFixed(1) + " ms"}`,
+    `Queue    ${decoder ? decoder.decodeQueueSize : 0}`,
+    `Aufbau   ${connectMs === null ? "–" : Math.round(connectMs) + " ms"}`,
+    `IDR/Err  ${st.idr}/${st.decErr}`,
+  ].join("\n");
+  st.frames = st.bytes = st.latSum = st.latN = 0;
+  send({ type: "ping", t: nowUs() });
+}
+
+function toggleStats() {
+  statsEl.hidden = !statsEl.hidden;
+  $("btn-stats").setAttribute("aria-pressed", String(!statsEl.hidden));
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen();
+}
+
+document.addEventListener("fullscreenchange", () => {
+  document.body.classList.toggle("fullscreen", !!document.fullscreenElement);
+});
+$("btn-stats").addEventListener("click", toggleStats);
+$("btn-fullscreen").addEventListener("click", toggleFullscreen);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "F2") { e.preventDefault(); toggleStats(); }
+});
+
+if (!window.isSecureContext) {
+  setStatus("error", "Kein sicherer Kontext");
+  showMessage("WebCodecs braucht HTTPS (oder localhost). Bitte die Seite über https:// aufrufen.");
+} else if (!("VideoDecoder" in window)) {
+  setStatus("error", "WebCodecs fehlt");
+  showMessage("Dieser Browser unterstützt WebCodecs (VideoDecoder) nicht. Bitte aktuelles Chrome, Edge oder Firefox verwenden.");
+} else {
+  connect();
+  setInterval(updateStats, 1000);
+}

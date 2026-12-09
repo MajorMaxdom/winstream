@@ -1,0 +1,98 @@
+package stream
+
+import (
+	"context"
+	"sync"
+)
+
+// Client hält pro Verbindung höchstens einen ausstehenden Frame (Backpressure):
+// Ein langsamer Client bekommt nie einen Rückstau, sondern verliert Frames und wartet dann auf den nächsten Keyframe.
+type Client struct {
+	mu       sync.Mutex
+	pending  *Frame
+	texts    [][]byte
+	needKey  bool
+	idrAsked bool
+	notify   chan struct{}
+
+	Sent, Dropped uint64
+}
+
+func NewClient() *Client {
+	// Neue Clients starten mit einem Keyframe; den IDR fordert Hub.Add selbst an.
+	return &Client{needKey: true, idrAsked: true, notify: make(chan struct{}, 1)}
+}
+
+func (c *Client) signal() {
+	select {
+	case c.notify <- struct{}{}:
+	default:
+	}
+}
+
+// Push übergibt einen Frame. Rückgabe true: Der Client hat Frames verloren und braucht einen IDR.
+func (c *Client) Push(f *Frame) (needIDR bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.needKey && !f.Key {
+		return false
+	}
+	if c.pending != nil {
+		c.pending = nil
+		c.Dropped++
+		if !f.Key {
+			c.needKey = true
+			needIDR = !c.idrAsked
+			c.idrAsked = true
+			return needIDR
+		}
+	}
+	c.pending = f
+	c.needKey = false
+	c.idrAsked = false
+	c.signal()
+	return false
+}
+
+// WantKey verwirft alles bis zum nächsten Keyframe (z. B. nach Decoderfehler im Browser).
+func (c *Client) WantKey() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.pending = nil
+	c.needKey = true
+	c.idrAsked = true
+}
+
+// SendText reiht eine Steuernachricht ein; diese werden nie verworfen.
+func (c *Client) SendText(b []byte) {
+	c.mu.Lock()
+	c.texts = append(c.texts, b)
+	c.mu.Unlock()
+	c.signal()
+}
+
+// Next blockiert, bis eine Textnachricht oder ein Frame bereitsteht.
+func (c *Client) Next(ctx context.Context) (text []byte, frame *Frame, err error) {
+	for {
+		c.mu.Lock()
+		if len(c.texts) > 0 {
+			text = c.texts[0]
+			c.texts = c.texts[1:]
+			c.mu.Unlock()
+			return text, nil, nil
+		}
+		if c.pending != nil {
+			frame = c.pending
+			c.pending = nil
+			c.Sent++
+			c.mu.Unlock()
+			return nil, frame, nil
+		}
+		c.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		case <-c.notify:
+		}
+	}
+}

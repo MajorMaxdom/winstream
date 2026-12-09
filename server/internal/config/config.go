@@ -1,0 +1,104 @@
+// Package config lädt die winstream-Konfiguration aus einer YAML-Datei.
+package config
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"gopkg.in/yaml.v3"
+)
+
+type Config struct {
+	Listen  string  `yaml:"listen"`
+	DataDir string  `yaml:"data_dir"`
+	FFmpeg  string  `yaml:"ffmpeg"`
+	TLS     TLS     `yaml:"tls"`
+	Capture Capture `yaml:"capture"`
+	Encoder Encoder `yaml:"encoder"`
+}
+
+type TLS struct {
+	// Mode: "self" (selbstsigniert, automatisch erzeugt), "file" (cert/key) oder "off" (HTTP, z. B. hinter Caddy).
+	Mode string `yaml:"mode"`
+	Cert string `yaml:"cert"`
+	Key  string `yaml:"key"`
+}
+
+type Capture struct {
+	// Adapter ist der DXGI-Adapterindex; -1 = erste NVIDIA-GPU automatisch suchen.
+	Adapter   int  `yaml:"adapter"`
+	Output    int  `yaml:"output"`
+	Framerate int  `yaml:"framerate"`
+	Width     int  `yaml:"width"`  // 0 = native Auflösung
+	Height    int  `yaml:"height"` // 0 = native Auflösung
+	DrawMouse bool `yaml:"draw_mouse"`
+}
+
+type Encoder struct {
+	Preset  string `yaml:"preset"`
+	Tune    string `yaml:"tune"`
+	RC      string `yaml:"rc"`
+	Bitrate string `yaml:"bitrate"`
+	Bufsize string `yaml:"bufsize"`
+	GOP     int    `yaml:"gop"`
+}
+
+func Default() Config {
+	return Config{
+		Listen:  ":8443",
+		DataDir: "data",
+		FFmpeg:  "ffmpeg",
+		TLS:     TLS{Mode: "self"},
+		Capture: Capture{Adapter: -1, Output: 0, Framerate: 60, DrawMouse: true},
+		Encoder: Encoder{Preset: "p1", Tune: "ull", RC: "cbr", Bitrate: "20M", Bufsize: "5M", GOP: 600},
+	}
+}
+
+// Load liest path; fehlt die Datei, gelten die Standardwerte.
+// Relative Pfade werden relativ zum Verzeichnis der Konfigurationsdatei aufgelöst.
+func Load(path string) (Config, error) {
+	cfg := Default()
+	b, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return cfg, err
+	}
+	if err == nil {
+		if err := yaml.Unmarshal(b, &cfg); err != nil {
+			return cfg, fmt.Errorf("%s: %w", path, err)
+		}
+	}
+	base := filepath.Dir(path)
+	abs := func(p string) string {
+		if p == "" || filepath.IsAbs(p) {
+			return p
+		}
+		return filepath.Join(base, p)
+	}
+	cfg.DataDir = abs(cfg.DataDir)
+	cfg.TLS.Cert = abs(cfg.TLS.Cert)
+	cfg.TLS.Key = abs(cfg.TLS.Key)
+	return cfg, cfg.Validate()
+}
+
+func (c Config) Validate() error {
+	switch c.TLS.Mode {
+	case "self", "off":
+	case "file":
+		if c.TLS.Cert == "" || c.TLS.Key == "" {
+			return fmt.Errorf("tls.mode=file braucht tls.cert und tls.key")
+		}
+	default:
+		return fmt.Errorf("tls.mode %q unbekannt (self|file|off)", c.TLS.Mode)
+	}
+	if c.Capture.Framerate < 1 || c.Capture.Framerate > 240 {
+		return fmt.Errorf("capture.framerate %d ungültig", c.Capture.Framerate)
+	}
+	if (c.Capture.Width == 0) != (c.Capture.Height == 0) {
+		return fmt.Errorf("capture.width und capture.height nur gemeinsam setzen")
+	}
+	if c.Encoder.GOP < 1 {
+		return fmt.Errorf("encoder.gop muss >= 1 sein")
+	}
+	return nil
+}

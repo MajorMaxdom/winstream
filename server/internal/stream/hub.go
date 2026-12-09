@@ -1,0 +1,200 @@
+// Package stream verteilt Encoder-Frames an verbundene Clients und steuert den Encoder-Lebenszyklus.
+package stream
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/json"
+	"log/slog"
+	"sync"
+	"time"
+
+	"winstream/server/internal/capture"
+)
+
+// Nachrichtentyp im Binärprotokoll (siehe docs/protokoll.md).
+const (
+	MsgVideo   = 1
+	FlagKey    = 1
+	HeaderSize = 14
+)
+
+// Frame ist eine fertig serialisierte Video-Nachricht, die alle Clients gemeinsam (nur lesend) nutzen.
+type Frame struct {
+	Key bool
+	Msg []byte
+}
+
+// StreamConfig wird als JSON-Textnachricht an Clients geschickt.
+type StreamConfig struct {
+	Type        string `json:"type"`
+	Codec       string `json:"codec"`
+	Description string `json:"description"`
+	Gen         int    `json:"gen"`
+}
+
+// Runner startet einen Encoder-Lauf; er endet, wenn ctx beendet wird.
+type Runner func(ctx context.Context, onPacket func(capture.Packet)) error
+
+type Hub struct {
+	log    *slog.Logger
+	runner Runner
+
+	mu       sync.Mutex
+	clients  map[*Client]struct{}
+	cfgMsg   []byte
+	gen      int
+	seq      uint32
+	cancel   context.CancelFunc // laufender Encoder
+	running  bool
+	lastIDR  time.Time
+	idrTimer *time.Timer
+	stopTmr  *time.Timer
+}
+
+func NewHub(log *slog.Logger, r Runner) *Hub {
+	return &Hub{log: log, runner: r, clients: map[*Client]struct{}{}}
+}
+
+const (
+	minIDRInterval = 750 * time.Millisecond
+	idleStop       = 10 * time.Second
+)
+
+// Add registriert einen Client. Läuft der Encoder schon, wird ein IDR angefordert.
+func (h *Hub) Add(c *Client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.clients[c] = struct{}{}
+	if h.stopTmr != nil {
+		h.stopTmr.Stop()
+		h.stopTmr = nil
+	}
+	if h.cfgMsg != nil {
+		c.SendText(h.cfgMsg)
+	}
+	if !h.running {
+		h.startLocked()
+	} else {
+		h.requestIDRLocked()
+	}
+}
+
+func (h *Hub) Remove(c *Client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.clients, c)
+	if len(h.clients) == 0 && h.running && h.stopTmr == nil {
+		h.stopTmr = time.AfterFunc(idleStop, func() {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if len(h.clients) == 0 && h.stopTmr != nil {
+				h.log.Info("keine Clients mehr, Encoder gestoppt")
+				h.stopTmr = nil
+				h.cancel()
+				h.running = false
+			}
+		})
+	}
+}
+
+// RequestIDR fordert einen Keyframe an. NVENC unter FFmpeg kennt keinen IDR-Befehl zur Laufzeit,
+// daher wird der Encoder neu gestartet (~300 ms); Anfragen werden auf minIDRInterval begrenzt.
+func (h *Hub) RequestIDR() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.requestIDRLocked()
+}
+
+func (h *Hub) requestIDRLocked() {
+	if !h.running || h.idrTimer != nil {
+		return
+	}
+	wait := minIDRInterval - time.Since(h.lastIDR)
+	if wait < 0 {
+		wait = 0
+	}
+	h.idrTimer = time.AfterFunc(wait, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.idrTimer = nil
+		if h.running {
+			h.log.Info("IDR angefordert, Encoder-Neustart")
+			h.cancel()
+			h.startLocked()
+		}
+	})
+}
+
+func (h *Hub) startLocked() {
+	ctx, cancel := context.WithCancel(context.Background())
+	h.cancel = cancel
+	h.running = true
+	h.lastIDR = time.Now()
+	go h.run(ctx)
+}
+
+// run hält den Encoder am Leben, bis ctx beendet wird (Neustart nach Fehlern mit Pause).
+func (h *Hub) run(ctx context.Context) {
+	for {
+		err := h.runner(ctx, h.onPacket)
+		if ctx.Err() != nil {
+			return
+		}
+		h.log.Error("Encoder-Fehler, Neustart in 2 s", "err", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+func (h *Hub) onPacket(p capture.Packet) {
+	if p.SeqHeader {
+		codec, err := capture.CodecString(p.Data)
+		if err != nil {
+			h.log.Error("Sequenzheader", "err", err)
+			return
+		}
+		h.mu.Lock()
+		h.gen++
+		h.cfgMsg, _ = json.Marshal(StreamConfig{
+			Type: "config", Codec: codec, Gen: h.gen,
+			Description: base64.StdEncoding.EncodeToString(p.Data),
+		})
+		for c := range h.clients {
+			c.SendText(h.cfgMsg)
+		}
+		h.mu.Unlock()
+		return
+	}
+	msg := make([]byte, HeaderSize+len(p.Data))
+	msg[0] = MsgVideo
+	if p.Key {
+		msg[1] = FlagKey
+	}
+	binary.BigEndian.PutUint64(msg[2:10], uint64(time.Now().UnixMicro()))
+	h.mu.Lock()
+	h.seq++
+	binary.BigEndian.PutUint32(msg[10:14], h.seq)
+	copy(msg[HeaderSize:], p.Data)
+	f := &Frame{Key: p.Key, Msg: msg}
+	for c := range h.clients {
+		if c.Push(f) {
+			h.requestIDRLocked()
+		}
+	}
+	h.mu.Unlock()
+}
+
+// Stop beendet den Encoder (beim Herunterfahren).
+func (h *Hub) Stop() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.running {
+		h.cancel()
+		h.running = false
+	}
+}
