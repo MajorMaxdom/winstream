@@ -23,6 +23,8 @@ func main() {
 	minFPS := flag.Float64("min-fps", 30, "Mindest-fps (jede Sekunde)")
 	maxConnect := flag.Duration("max-connect", 2*time.Second, "maximale Zeit bis zum ersten Keyframe")
 	inputTest := flag.Bool("input", false, "Eingabetest: Maus und Tastatur senden und lokal prüfen (bewegt den Mauszeiger!)")
+	// Standard an: Ohne Änderungen am Bild entstehen keine Frames (dup_frames: false), die fps-Messung wäre sinnlos.
+	flag.BoolVar(&wiggle, "wiggle", true, "während der Messung die Maus per WebSocket im Kreis bewegen (125 Hz)")
 	adapter := flag.Int("adapter", 1, "DXGI-Adapter des gestreamten Monitors (für -input)")
 	output := flag.Int("output", 0, "Monitor am Adapter (für -input)")
 	flag.Parse()
@@ -51,8 +53,15 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(16 << 20)
+	if wiggle {
+		go wiggleMouse(ctx, conn)
+	}
 
 	var (
+		gaps      []float64 // ms zwischen aufeinanderfolgenden Frames
+		sizes     []int
+		keySizes  []int
+		lastAt    time.Time
 		codec     string
 		firstKey  time.Duration
 		measStart time.Time
@@ -101,7 +110,14 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 		bytes += int64(len(b))
 		if key {
 			keys++
+			keySizes = append(keySizes, len(b))
+		} else {
+			sizes = append(sizes, len(b))
 		}
+		if !lastAt.IsZero() {
+			gaps = append(gaps, float64(now.Sub(lastAt).Microseconds())/1000)
+		}
+		lastAt = now
 		// Server und Test laufen auf demselben Rechner: gleiche Uhr.
 		transitUs = append(transitUs, now.UnixMicro()-int64(binary.BigEndian.Uint64(b[2:10])))
 	}
@@ -122,6 +138,27 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 	fmt.Printf("Bitrate          %.1f Mbit/s\n", float64(bytes*8)/dur.Seconds()/1e6)
 	fmt.Printf("Keyframes        %d, Lücken in Sequenz %d\n", keys, seqGaps)
 	fmt.Printf("Server->Client   p50 %.2f ms, p95 %.2f ms, max %.2f ms\n", pct(0.5), pct(0.95), pct(1))
+	sort.Float64s(gaps)
+	g := func(p float64) float64 { return gaps[int(p*float64(len(gaps)-1))] }
+	over := func(ms float64) int {
+		n := 0
+		for _, v := range gaps {
+			if v > ms {
+				n++
+			}
+		}
+		return n
+	}
+	fmt.Printf("Frame-Abstand    p50 %.1f ms, p99 %.1f ms, max %.1f ms; >25 ms: %d, >40 ms: %d\n",
+		g(0.5), g(0.99), g(1), over(25), over(40))
+	sort.Ints(sizes)
+	if len(sizes) > 0 {
+		fmt.Printf("Delta-Frames     p50 %d KB, p99 %d KB, max %d KB\n",
+			sizes[len(sizes)/2]/1024, sizes[len(sizes)*99/100]/1024, sizes[len(sizes)-1]/1024)
+	}
+	if len(keySizes) > 0 {
+		fmt.Printf("Keyframes        %v KB\n", kb(keySizes))
+	}
 
 	var fails []string
 	if firstKey > maxConnect {

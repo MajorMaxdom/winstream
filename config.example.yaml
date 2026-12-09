@@ -13,15 +13,16 @@ tls:
 capture:
   adapter: -1            # DXGI-Adapter, -1 = erste NVIDIA-GPU automatisch
   output: 0              # Monitor am Adapter
-  framerate: 60
+  framerate: 120         # Abfragerate von ddagrab; mit dup_frames: false entstehen nur bei Änderungen Frames
   width: 0               # 0/0 = native Auflösung; sonst GPU-Skalierung (scale_d3d11)
   height: 0
   draw_mouse: true
+  dup_frames: false      # true = Bilder verdoppeln für konstante Framerate (60 Hz + true ruckelt messbar)
 
 encoder:
   preset: "p1"           # p1 (schnellste) bis p7
   tune: "ull"            # ull = ultra low latency, ll = low latency
-  rc: "cbr"              # cbr | vbr
-  bitrate: "20M"
+  rc: "vbr"              # vbr | cbr (cbr füllt jedes Frame auf, auch bei ruhigem Bild)
+  bitrate: "40M"         # bezogen auf framerate 120: real max. ~20-25 Mbit/s
   bufsize: "5M"          # kleiner Puffer = gleichmäßigere Framegrößen
   gop: 600               # lange GOP; IDR bei Bedarf per Encoder-Neustart

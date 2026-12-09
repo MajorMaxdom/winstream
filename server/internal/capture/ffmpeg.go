@@ -43,7 +43,8 @@ func FindNvidiaAdapter(ffmpeg string) (int, string, error) {
 // Args baut die FFmpeg-Kommandozeile.
 func Args(c config.Config, adapter int) []string {
 	cap, enc := c.Capture, c.Encoder
-	graph := fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=%d", cap.Output, cap.Framerate, b2i(cap.DrawMouse))
+	graph := fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=%d:dup_frames=%d",
+		cap.Output, cap.Framerate, b2i(cap.DrawMouse), b2i(cap.DupFrames))
 	if cap.Width > 0 {
 		graph += fmt.Sprintf(",scale_d3d11=width=%d:height=%d", cap.Width, cap.Height)
 	}

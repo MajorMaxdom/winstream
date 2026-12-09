@@ -33,6 +33,8 @@ type Capture struct {
 	Width     int  `yaml:"width"`  // 0 = native Auflösung
 	Height    int  `yaml:"height"` // 0 = native Auflösung
 	DrawMouse bool `yaml:"draw_mouse"`
+	// DupFrames: ddagrab verdoppelt Bilder, um die Framerate zu halten. false = nur echte Änderungen ausgeben.
+	DupFrames bool `yaml:"dup_frames"`
 }
 
 type Encoder struct {
@@ -50,8 +52,13 @@ func Default() Config {
 		DataDir: "data",
 		FFmpeg:  "ffmpeg",
 		TLS:     TLS{Mode: "self"},
-		Capture: Capture{Adapter: -1, Output: 0, Framerate: 60, DrawMouse: true},
-		Encoder: Encoder{Preset: "p1", Tune: "ull", RC: "cbr", Bitrate: "20M", Bufsize: "5M", GOP: 600},
+		// 120 Hz Abfrage ohne Verdoppeln: Nur echte Änderungen (Monitor-Updates und Mausbewegung) werden zu
+		// Frames. Bei 60 Hz schwebte der Abfragetakt gegen den Monitortakt (59,95 Hz), und ~9 Frames pro
+		// Sekunde kamen eine Bildperiode zu spät (gemessen, siehe CHANGELOG 0.2.2).
+		Capture: Capture{Adapter: -1, Output: 0, Framerate: 120, DrawMouse: true, DupFrames: false},
+		// NVENC verteilt das Budget nach der Nenn-Framerate (120): 40M nominal entspricht ~42 KB pro Frame,
+		// real höchstens ~20-25 Mbit/s, bei ruhigem Bild viel weniger (VBR).
+		Encoder: Encoder{Preset: "p1", Tune: "ull", RC: "vbr", Bitrate: "40M", Bufsize: "5M", GOP: 600},
 	}
 }
 

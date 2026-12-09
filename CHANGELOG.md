@@ -2,6 +2,16 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.2.2] – 2026-12-09
+
+### Behoben
+- Ruckeln („Mikro-Freezes“): Bei 60 Hz und verdoppelten Bildern schwebte der Abfragetakt von ddagrab gegen den Monitortakt (59,95 Hz). Etwa 9 Frames pro Sekunde kamen eine Bildperiode zu spät (gemessen am Server: 65 Abstände > 25 ms in 15 s). Jetzt fragt ddagrab mit 120 Hz ab und gibt nur echte Änderungen aus (`dup_frames: false`): 0–8 Abstände > 25 ms in 40 s.
+
+### Geändert
+- Rate Control VBR statt CBR: Bei ruhigem Bild ~1–2 Mbit/s statt konstant 20 Mbit/s. CBR hatte jedes Frame auf ~40 KB gebracht. Nenn-Bitrate 40M (bezogen auf 120 fps, real max. ~20–25 Mbit/s).
+- Mausbewegungen ergeben eigene Frames, auch zwischen den Monitor-Updates: bis ~70 fps bei Bewegung, bei ruhigem Bild nur ein bis zwei Frames pro Sekunde (die fps-Anzeige sinkt dann, das ist gewollt)
+- Der Smoke-Test bewegt die Maus standardmäßig (`-wiggle`) und misst Frame-Abstände und Frame-Größen
+
 ## [0.2.1] – 2026-12-09
 
 ### Behoben
