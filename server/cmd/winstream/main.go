@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -16,12 +17,14 @@ import (
 
 	"winstream/server/internal/capture"
 	"winstream/server/internal/config"
+	"winstream/server/internal/display"
 	"winstream/server/internal/httpserver"
+	"winstream/server/internal/input"
 	"winstream/server/internal/stream"
 	"winstream/web"
 )
 
-var version = "0.1.1"
+var version = "0.2.0"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
@@ -43,6 +46,7 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	}
 	log.Info("winstream", "version", version, "config", cfgPath)
 
+	display.SetDPIAware()
 	adapter := cfg.Capture.Adapter
 	if adapter < 0 {
 		idx, name, err := capture.FindNvidiaAdapter(cfg.FFmpeg)
@@ -51,6 +55,17 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		}
 		adapter = idx
 		log.Info("GPU gefunden", "adapter", idx, "name", name)
+	}
+	outs, err := display.Outputs(adapter)
+	if err != nil {
+		return err
+	}
+	for _, o := range outs {
+		log.Info("Monitor", "output", o.Index, "name", o.Name, "pos", fmt.Sprintf("%d,%d", o.Rect.Left, o.Rect.Top),
+			"size", fmt.Sprintf("%dx%d", o.Rect.W(), o.Rect.H()), "aktiv", o.Index == cfg.Capture.Output)
+	}
+	if cfg.Capture.Output >= len(outs) {
+		return fmt.Errorf("capture.output %d: Adapter %d hat nur %d Monitor(e)", cfg.Capture.Output, adapter, len(outs))
 	}
 	if printArgs {
 		os.Stdout.WriteString(cfg.FFmpeg)
@@ -71,8 +86,12 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		static = os.DirFS(webDir)
 	}
 	srv := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           (&httpserver.Server{Log: log, Hub: hub, Static: static}).Handler(),
+		Addr: cfg.Listen,
+		Handler: (&httpserver.Server{Log: log, Hub: hub, Static: static, NewInput: func() *input.Session {
+			return input.NewSession(input.Windows{}, func() (display.Rect, error) {
+				return display.OutputRect(adapter, cfg.Capture.Output)
+			})
+		}}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

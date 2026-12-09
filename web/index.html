@@ -13,7 +13,15 @@
       <span class="dot"></span><span id="status-text">Verbinde…</span>
     </span>
     <span class="spacer"></span>
-    <button id="btn-stats" class="icon" title="Statistik (F2)" aria-pressed="true">
+    <button id="btn-cad" class="icon" title="Strg+Alt+Entf-Ersatz: Task-Manager (Strg+Umschalt+Esc)">
+      <!-- Lucide: keyboard -->
+      <svg viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg>
+    </button>
+    <button id="btn-lock" class="icon" title="Maus fangen (Pointer Lock), Esc beendet">
+      <!-- Lucide: crosshair -->
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></svg>
+    </button>
+    <button id="btn-stats" class="icon" title="Statistik" aria-pressed="true">
       <!-- Lucide: activity -->
       <svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
     </button>
@@ -23,7 +31,7 @@
     </button>
   </header>
   <main id="stage">
-    <canvas id="screen"></canvas>
+    <canvas id="screen" tabindex="0"></canvas>
     <pre id="stats"></pre>
     <div id="message" hidden></div>
   </main>

@@ -1,5 +1,6 @@
-// winstream-Client: WebSocket -> WebCodecs VideoDecoder -> Canvas.
+// winstream-Client: WebSocket -> WebCodecs VideoDecoder -> Canvas, Eingabe zurück per JSON.
 // Protokoll: siehe docs/protokoll.md
+import { setupInput } from "./input.js";
 
 const MSG_VIDEO = 1;
 const FLAG_KEY = 1;
@@ -188,13 +189,28 @@ function toggleFullscreen() {
 }
 
 document.addEventListener("fullscreenchange", () => {
-  document.body.classList.toggle("fullscreen", !!document.fullscreenElement);
+  const fs = !!document.fullscreenElement;
+  document.body.classList.toggle("fullscreen", fs);
+  // Im Vollbild auch Win, Esc, Strg+W usw. an Windows weitergeben (nur Chromium-Browser).
+  if (navigator.keyboard && navigator.keyboard.lock) {
+    if (fs) navigator.keyboard.lock().catch(() => {});
+    else navigator.keyboard.unlock();
+  }
 });
+
+const input = setupInput({
+  canvas,
+  send,
+  buffered: () => (ws ? ws.bufferedAmount : Infinity),
+  isLive: () => connectMs !== null && ws !== null && ws.readyState === WebSocket.OPEN,
+});
+
+// Buttons nehmen keinen Fokus, damit Leertaste/Enter beim Remote-Desktop landen.
+for (const b of document.querySelectorAll("#bar button")) b.addEventListener("mousedown", (e) => e.preventDefault());
 $("btn-stats").addEventListener("click", toggleStats);
 $("btn-fullscreen").addEventListener("click", toggleFullscreen);
-document.addEventListener("keydown", (e) => {
-  if (e.key === "F2") { e.preventDefault(); toggleStats(); }
-});
+$("btn-lock").addEventListener("click", () => input.togglePointerLock());
+$("btn-cad").addEventListener("click", () => input.sendTaskManager());
 
 if (!window.isSecureContext) {
   setStatus("error", "Kein sicherer Kontext");

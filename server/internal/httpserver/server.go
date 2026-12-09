@@ -11,13 +11,15 @@ import (
 
 	"github.com/coder/websocket"
 
+	"winstream/server/internal/input"
 	"winstream/server/internal/stream"
 )
 
 type Server struct {
-	Log    *slog.Logger
-	Hub    *stream.Hub
-	Static fs.FS
+	Log      *slog.Logger
+	Hub      *stream.Hub
+	Static   fs.FS
+	NewInput func() *input.Session // nil = Eingabe aus
 }
 
 func (s *Server) Handler() http.Handler {
@@ -31,8 +33,8 @@ func (s *Server) Handler() http.Handler {
 const writeTimeout = 3 * time.Second
 
 type clientMsg struct {
-	Type string `json:"type"`
-	T    int64  `json:"t"`
+	input.Msg
+	T int64 `json:"t"`
 }
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
@@ -49,14 +51,24 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	c := stream.NewClient()
 	log := s.Log.With("remote", r.RemoteAddr)
 	log.Info("Client verbunden")
+	var in *input.Session
+	if s.NewInput != nil {
+		in = s.NewInput()
+		defer in.Release()
+	}
+	inputErrLogged := false
+
 	s.Hub.Add(c)
 	defer func() {
 		s.Hub.Remove(c)
 		log.Info("Client getrennt", "dauer", time.Since(start).Round(time.Second), "gesendet", c.Sent, "verworfen", c.Dropped)
 	}()
 
-	// Lesen: Steuernachrichten vom Browser.
+	// Lesen: Steuernachrichten und Eingaben vom Browser.
+	readerDone := make(chan struct{})
+	defer func() { <-readerDone }() // läuft vor in.Release: keine Eingabe mehr nach dem Loslassen
 	go func() {
+		defer close(readerDone)
 		defer cancel()
 		for {
 			typ, b, err := conn.Read(ctx)
@@ -68,6 +80,17 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			}
 			var m clientMsg
 			if json.Unmarshal(b, &m) != nil {
+				continue
+			}
+			if input.IsInput(m.Type) {
+				if in == nil {
+					continue
+				}
+				if err := in.Handle(m.Msg); err != nil && !inputErrLogged {
+					// Typisch: UAC-Dialog oder Sperrbildschirm aktiv (Secure Desktop).
+					inputErrLogged = true
+					log.Warn("Eingabe fehlgeschlagen", "type", m.Type, "err", err)
+				}
 				continue
 			}
 			switch m.Type {
@@ -99,5 +122,6 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	conn.Close(websocket.StatusNormalClosure, "")
+	cancel()
+	conn.CloseNow()
 }

@@ -89,6 +89,9 @@ button.icon svg {
   height: 100%;
   object-fit: contain;
   image-rendering: auto;
+  outline: none;
+  /* Der Mauszeiger ist im Videobild enthalten; ein zweiter lokaler Zeiger würde nur verwirren. */
+  cursor: none;
 }
 
 #stats {

@@ -39,6 +39,19 @@ Daraus berechnet der Client RTT und Uhrenversatz und schätzt die Latenz vom Ser
 - `{"type":"idr"}`: Keyframe anfordern, z. B. nach einem Decoderfehler oder bei vollem Decoder
 - `{"type":"ping","t":<µs>}`: Zeitabgleich
 
+### Eingabe (seit 0.2.0)
+
+| Nachricht | Bedeutung |
+|---|---|
+| `{"type":"mabs","x":0.5,"y":0.5}` | Maus absolut, 0..1 im gestreamten Bild. Der Server rechnet das in Desktop-Pixel des Monitors um (DXGI-Koordinaten). |
+| `{"type":"mrel","dx":3,"dy":-1}` | Maus relativ (Pointer Lock), Pixel |
+| `{"type":"mbtn","b":0,"down":true}` | Maustaste: 0 links, 1 Mitte, 2 rechts, 3 zurück, 4 vor |
+| `{"type":"wheel","dx":0,"dy":120}` | Mausrad in WHEEL_DELTA-Einheiten (120 = eine Raste, positiv = hoch/rechts), Bruchteile werden gesammelt |
+| `{"type":"key","code":"KeyA","down":true}` | Taste als `KeyboardEvent.code`. Der Server sendet den Scancode, das Tastaturlayout von Windows (de-DE) gilt. |
+| `{"type":"reset"}` | Alle gedrückten Tasten und Maustasten loslassen (bei Fokusverlust) |
+
+Beim Trennen lässt der Server ebenfalls alles los. Strg+Alt+Entf kann der Browser nicht abfangen und SendInput nicht auslösen. Der Ersatz-Button sendet deshalb Strg+Umschalt+Esc (Task-Manager). Im Vollbild sperrt Chromium per Keyboard Lock auch Win, Esc und Strg+W für Windows. Alt+Tab bleibt beim lokalen System.
+
 ## Backpressure
 
 - Pro Client ist höchstens ein Frame ausstehend. Kommt ein neuer Frame, bevor der alte geschrieben ist, wird der alte verworfen.

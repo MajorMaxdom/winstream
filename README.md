@@ -2,11 +2,12 @@
 
 Selbst gehostetes, latenzarmes Remote-Desktop für Windows Server 2025: Der Desktop wird per NVENC kodiert und über einen WebSocket in den Browser gestreamt (WebCodecs). Eine Client-Installation ist nicht nötig.
 
-## Stand: 0.1.0, Etappe 1 (Bild im Browser)
+## Stand: 0.2.0, Etappe 2 (Eingabe)
 
-- Smoke-Test lokal: Aufbau 362 ms, 55,9 fps im Mittel (min. 49/s, der Monitor läuft mit 59 Hz), 18,6 Mbit/s, keine verworfenen Frames
-- Offen: Abnahme im Browser von einem zweiten Rechner aus
-- Noch keine Eingabe (Etappe 2)
+- Etappe 1 abgenommen: Bild im Browser, 40–67 fps beim Client (der Server liefert gleichmäßig ~57)
+- Etappe 2: Maus, Rad, Tastatur (de-DE), Pointer Lock, Task-Manager-Button. `smoketest -input` besteht.
+- Offen: Abnahme im Browser (normales Arbeiten, Sonderzeichen)
+- Hinweis: Damit auch Fenster mit Adminrechten (z. B. Task-Manager) bedienbar sind, muss winstream mit Adminrechten laufen
 
 ## Voraussetzungen
 
@@ -33,6 +34,7 @@ Hilfreiche Schalter: `-print-ffmpeg` gibt die FFmpeg-Kommandozeile aus, `-web we
 ```powershell
 go test ./...
 .\bin\smoketest.exe -url wss://localhost:8443/ws -d 30s   # prüft Aufbau < 2 s und >= 30 fps
+.\bin\smoketest.exe -input                                # prüft Maus/Tastatur (bewegt den Zeiger kurz)
 ```
 
 ## RDP und Konsole

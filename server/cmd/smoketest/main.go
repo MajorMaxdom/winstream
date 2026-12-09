@@ -22,7 +22,17 @@ func main() {
 	dur := flag.Duration("d", 30*time.Second, "Messdauer")
 	minFPS := flag.Float64("min-fps", 30, "Mindest-fps (jede Sekunde)")
 	maxConnect := flag.Duration("max-connect", 2*time.Second, "maximale Zeit bis zum ersten Keyframe")
+	inputTest := flag.Bool("input", false, "Eingabetest: Maus und Tastatur senden und lokal prüfen (bewegt den Mauszeiger!)")
+	adapter := flag.Int("adapter", 1, "DXGI-Adapter des gestreamten Monitors (für -input)")
+	output := flag.Int("output", 0, "Monitor am Adapter (für -input)")
 	flag.Parse()
+	if *inputTest {
+		if err := runInput(*url, *adapter, *output); err != nil {
+			fmt.Fprintln(os.Stderr, "FEHLER:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(*url, *dur, *minFPS, *maxConnect); err != nil {
 		fmt.Fprintln(os.Stderr, "FEHLER:", err)
 		os.Exit(1)
