@@ -21,6 +21,7 @@ let connectStart = 0;
 let connectMs = null;
 let clockOffsetUs = null; // Serverzeit - lokale Zeit
 let rttMs = null;
+let serverVersion = null;
 
 const st = {
   frames: 0, bytes: 0, latSum: 0, latN: 0, idr: 0, decErr: 0, fps: 0, mbit: 0, lat: null,
@@ -148,7 +149,11 @@ function onVideo(buf) {
 function onText(text) {
   let m;
   try { m = JSON.parse(text); } catch { return; }
-  if (m.type === "config") {
+  if (m.type === "hello") {
+    // Neue Serverversion seit dem Laden der Seite: neu laden, damit Client und Server zusammenpassen.
+    if (serverVersion !== null && serverVersion !== m.version) location.reload();
+    serverVersion = m.version;
+  } else if (m.type === "config") {
     if (!streamCfg || streamCfg.codec !== m.codec || streamCfg.description !== m.description) {
       configure(m, false);
     }

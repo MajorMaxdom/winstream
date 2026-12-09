@@ -20,11 +20,17 @@ type Server struct {
 	Hub      *stream.Hub
 	Static   fs.FS
 	NewInput func() *input.Session // nil = Eingabe aus
+	Version  string
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.Handle("GET /", http.FileServerFS(s.Static))
+	static := http.FileServerFS(s.Static)
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		// Eingebettete Dateien haben kein Änderungsdatum: ohne no-cache liefe nach Updates alter Code.
+		w.Header().Set("Cache-Control", "no-cache")
+		static.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("GET /ws", s.handleWS)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	return mux
@@ -57,6 +63,10 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		defer in.Release()
 	}
 	inputErrLogged := false
+
+	// Die Seite lädt sich neu, wenn sie zu einer älteren Serverversion gehört.
+	hello, _ := json.Marshal(map[string]string{"type": "hello", "version": s.Version})
+	c.SendText(hello)
 
 	s.Hub.Add(c)
 	defer func() {
