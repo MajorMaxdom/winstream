@@ -44,9 +44,10 @@ const writeTimeout = 3 * time.Second
 
 type clientMsg struct {
 	input.Msg
-	T int64 `json:"t"`
-	W int   `json:"w"` // "size": Fenstergröße des Clients
-	H int   `json:"h"`
+	T   int64   `json:"t"`
+	W   int     `json:"w"` // "size": Fenstergröße des Clients
+	H   int     `json:"h"`
+	DPR float64 `json:"dpr"` // "size": devicePixelRatio des Clients
 }
 
 func jsonMsg(v any) []byte {
@@ -121,7 +122,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			switch m.Type {
 			case "size":
 				if hub == nil {
-					h, info, err := s.Screens.Attach(idx, m.W, m.H)
+					h, info, err := s.Screens.Attach(idx, m.W, m.H, m.DPR)
 					if err != nil {
 						log.Warn("Bildschirm nicht verfügbar", "err", err)
 						c.SendText(jsonMsg(map[string]string{"type": "error", "text": err.Error()}))
@@ -132,7 +133,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 					hub.Add(c)
 					log.Info("Bildschirm angemeldet", "modus", info.Mode, "name", info.Name, "size", fmt.Sprintf("%dx%d", info.W, info.H))
 				} else {
-					info, changed, err := s.Screens.Resize(idx, m.W, m.H)
+					info, changed, err := s.Screens.Resize(idx, m.W, m.H, m.DPR)
 					if err != nil {
 						log.Warn("Größe ändern", "err", err)
 					}

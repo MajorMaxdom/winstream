@@ -29,6 +29,10 @@ type Screens struct {
 	Refresh int `yaml:"refresh"`
 	// Idle: so lange (Sekunden) bleibt ein virtueller Monitor nach dem Trennen bestehen (Neuladen der Seite).
 	Idle int `yaml:"idle"`
+	// HiDPI: Auflösung nach Display-Pixeln des Clients (Retina, Handy) statt CSS-Pixeln, Windows-Skalierung passend.
+	HiDPI bool `yaml:"hidpi"`
+	// MaxPixels begrenzt die Auflösung virtueller Monitore (Breite × Höhe), z. B. 3686400 = 2560×1440.
+	MaxPixels int `yaml:"max_pixels"`
 }
 
 type TLS struct {
@@ -74,7 +78,7 @@ func Default() Config {
 		// NVENC verteilt das Budget nach der Nenn-Framerate (120): 40M nominal entspricht ~42 KB pro Frame,
 		// real höchstens ~20-25 Mbit/s, bei ruhigem Bild viel weniger (VBR).
 		Encoder: Encoder{Preset: "p1", Tune: "ull", RC: "vbr", Bitrate: "40M", Bufsize: "5M", GOP: 600},
-		Screens: Screens{Mode: "auto", Max: 2, Refresh: 60, Idle: 15},
+		Screens: Screens{Mode: "auto", Max: 2, Refresh: 60, Idle: 15, HiDPI: true, MaxPixels: 2560 * 1440},
 	}
 }
 

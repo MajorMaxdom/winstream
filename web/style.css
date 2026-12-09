@@ -179,3 +179,25 @@ body.fullscreen #bar.open #handle svg { transform: rotate(180deg); }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* ---- Touch-Geräte ---- */
+#screen { touch-action: none; }
+html, body { overscroll-behavior: none; }
+button.icon.touch-only { display: none; }
+body.touch button.icon.touch-only { display: inline-grid; }
+body.touch #btn-lock { display: none; }
+body.kbd-open #btn-kbd { color: var(--accent); }
+/* Unsichtbares Feld für die Bildschirmtastatur. 16px verhindert das automatische Zoomen von iOS. */
+#kbd {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  font-size: 16px;
+  border: 0;
+  padding: 0;
+  resize: none;
+  pointer-events: none;
+}

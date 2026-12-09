@@ -2,6 +2,15 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.4.0] – 2026-12-09
+
+### Neu
+- **Scharfe Darstellung auf Retina-Displays und Handys:** Der virtuelle Monitor rendert in Display-Pixeln (CSS-Größe × `devicePixelRatio`, höchstens `screens.max_pixels` = 2560×1440). winstream setzt die passende Windows-Skalierung pro Monitor (undokumentierte DPI-API der Anzeigeeinstellungen). Gemessen: Macbook 1704×924 @2 → 2600×1414 bei 150 %, Handy 390×700 @3 → 1168×2100 bei 175 %. Windows lässt höchstens so viel Skalierung zu, dass die kürzere Seite logisch etwa 600 Pixel behält.
+- **Touch-Bedienung:** Tippen = Klick, langes Drücken (0,5 s) = Rechtsklick, Ziehen = Maus ziehen, zwei Finger = Scrollen (natürliche Richtung). Ein Doppeltipp an fast derselben Stelle nutzt dieselbe Position, damit Windows den Doppelklick erkennt. Browser-Zoom und -Scrollen sind auf der Seite abgeschaltet.
+- **Bildschirmtastatur:** Button (nur auf Touch-Geräten) öffnet die Tastatur des Handys. Der Text geht als Unicode an Windows (`text`-Nachricht, KEYEVENTF_UNICODE), Rücktaste und Enter als Tasten. Solange die Tastatur offen ist, wird die Auflösung nicht nachgeführt.
+- Statistik zeigt die Windows-Skalierung
+- Smoke-Test: `-dpr`
+
 ## [0.3.1] – 2026-12-09
 
 ### Behoben

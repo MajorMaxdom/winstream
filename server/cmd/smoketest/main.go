@@ -29,6 +29,7 @@ func main() {
 	screen := flag.Int("screen", 0, "Bildschirm (0 = Hauptbildschirm)")
 	flag.IntVar(&sizeW, "w", 1600, "gemeldete Fensterbreite (virtuelle Monitore)")
 	flag.IntVar(&sizeH, "h", 900, "gemeldete Fensterhöhe (virtuelle Monitore)")
+	flag.Float64Var(&sizeDPR, "dpr", 1, "gemeldete Pixeldichte (devicePixelRatio)")
 	flag.StringVar(&resizeTo, "resize", "", "nach der halben Messdauer diese Größe melden, z. B. 1080x1920")
 	flag.Parse()
 	*url = fmt.Sprintf("%s?screen=%d", *url, *screen)
@@ -70,7 +71,7 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 		}
 		go func() {
 			time.Sleep(dur / 2)
-			b, _ := json.Marshal(map[string]any{"type": "size", "w": w, "h": h})
+			b, _ := json.Marshal(map[string]any{"type": "size", "w": w, "h": h, "dpr": sizeDPR})
 			_ = conn.Write(ctx, websocket.MessageText, b)
 			fmt.Printf("Größe gemeldet   %dx%d\n", w, h)
 		}()
@@ -102,13 +103,14 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 			var m struct {
 				Type, Codec, Mode, Name, Text string
 				W, H                          int
+				Scale                         int
 			}
 			if json.Unmarshal(b, &m) == nil {
 				switch m.Type {
 				case "config":
 					codec = m.Codec
 				case "screen":
-					fmt.Printf("Bildschirm       %s %s %dx%d\n", m.Mode, m.Name, m.W, m.H)
+					fmt.Printf("Bildschirm       %s %s %dx%d, Skalierung %d %%\n", m.Mode, m.Name, m.W, m.H, m.Scale)
 				case "error":
 					return fmt.Errorf("Server: %s", m.Text)
 				}
@@ -205,11 +207,12 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 
 var (
 	sizeW, sizeH int
+	sizeDPR      float64
 	resizeTo     string
 )
 
 // sendSize meldet den Bildschirm an (wie der Browser direkt nach dem Verbinden).
 func sendSize(ctx context.Context, conn *websocket.Conn) error {
-	b, _ := json.Marshal(map[string]any{"type": "size", "w": sizeW, "h": sizeH})
+	b, _ := json.Marshal(map[string]any{"type": "size", "w": sizeW, "h": sizeH, "dpr": sizeDPR})
 	return conn.Write(ctx, websocket.MessageText, b)
 }

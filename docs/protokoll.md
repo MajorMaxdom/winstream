@@ -54,9 +54,15 @@ Daraus berechnet der Client RTT und Uhrenversatz und schätzt die Latenz vom Ser
 
 ### Bildschirm wählen und Größe melden (seit 0.3.0)
 
-Die WebSocket-URL wählt den Bildschirm: `/ws?screen=N` (0 = Hauptbildschirm). Direkt nach dem Öffnen schickt der Client `{"type":"size","w":1710,"h":924}` (Bildfläche in CSS-Pixeln); erst damit meldet der Server den Bildschirm an und beginnt zu streamen. Ändert sich die Fenstergröße und bleibt sie 1 s stabil, schickt der Client erneut `size`. Im virtuellen Modus ersetzt der Server dann den Monitor durch einen in der neuen Größe (Breite auf Vielfache von 8 abgerundet, 800×600 bis 3840×2160; etwa 0,2 s plus Encoder-Neustart). Melden mehrere Clients denselben Bildschirm, gilt die zuletzt gemeldete Größe.
+Die WebSocket-URL wählt den Bildschirm: `/ws?screen=N` (0 = Hauptbildschirm). Direkt nach dem Öffnen schickt der Client `{"type":"size","w":1710,"h":924,"dpr":2}` (Bildfläche in CSS-Pixeln und `devicePixelRatio`); erst damit meldet der Server den Bildschirm an und beginnt zu streamen. Ändert sich die Fenstergröße und bleibt sie 1 s stabil, schickt der Client erneut `size`. Im virtuellen Modus ersetzt der Server dann den Monitor durch einen in der neuen Größe (Breite auf Vielfache von 8 abgerundet, 640×480 bis 3840×2160, Seitenverhältnis bleibt erhalten; etwa 0,2 s plus Encoder-Neustart). Melden mehrere Clients denselben Bildschirm, gilt die zuletzt gemeldete Größe.
+
+Mit `screens.hidpi` rendert der virtuelle Monitor in Display-Pixeln (CSS × dpr, begrenzt auf `screens.max_pixels`), und Windows bekommt die passende Skalierung (Stufen 100–500 %). Windows begrenzt die Skalierung so, dass die kürzere Seite logisch mindestens etwa 600 Pixel hat; `screen.scale` meldet die eingestellte Stufe.
 
 `{"type":"gather"}` holt alle Fenster auf den Bildschirm dieses Clients.
+
+### Text (seit 0.4.0)
+
+`{"type":"text","text":"äb€"}` tippt Unicode-Text unabhängig vom Tastaturlayout (KEYEVENTF_UNICODE), für Bildschirmtastaturen von Handys, die keine Tastencodes liefern. `\n` wird zu Enter, `\t` zu Tab. Höchstens 4096 Bytes pro Nachricht.
 
 - `{"type":"idr","code":"<Grund>"}`: Keyframe anfordern, nach einem Decoderfehler oder bei dauerhaftem Rückstau
 - `{"type":"ping","t":<µs>}`: Zeitabgleich

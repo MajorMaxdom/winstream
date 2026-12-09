@@ -55,24 +55,34 @@ function send(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
-// Größe der Bildfläche in CSS-Pixeln: Windows läuft dann mit 100 % Skalierung und Text bleibt lesbar
-// (auf Retina-Displays skaliert der Browser hoch).
+// Größe der Bildfläche in CSS-Pixeln plus Pixeldichte. Der Server rendert in Display-Pixeln und stellt die
+// Windows-Skalierung passend ein: Text bleibt auf Retina-Displays und Handys scharf und gleich groß.
 function viewSize() {
   const s = $("stage");
-  return { w: Math.round(s.clientWidth), h: Math.round(s.clientHeight) };
+  return { w: Math.round(s.clientWidth), h: Math.round(s.clientHeight), dpr: window.devicePixelRatio || 1 };
 }
 
 function sendSize(force) {
+  // Solange die Bildschirmtastatur des Handys offen ist, schrumpft das Fenster nur scheinbar.
+  if (!force && input && input.keyboardOpen()) return;
   const v = viewSize();
-  if (!force && sentSize && sentSize.w === v.w && sentSize.h === v.h) return;
+  if (!force && sentSize && sentSize.w === v.w && sentSize.h === v.h && sentSize.dpr === v.dpr) return;
   sentSize = v;
-  send({ type: "size", w: v.w, h: v.h });
+  send({ type: "size", w: v.w, h: v.h, dpr: v.dpr });
 }
 
-window.addEventListener("resize", () => {
+function scheduleSize() {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => sendSize(false), RESIZE_DELAY);
-});
+}
+window.addEventListener("resize", scheduleSize);
+// Fenster auf einen Monitor mit anderer Pixeldichte geschoben (löst nicht immer resize aus).
+(function watchDpr() {
+  matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener("change", () => {
+    scheduleSize();
+    watchDpr();
+  }, { once: true });
+})();
 
 function screenLabel() {
   return `Bildschirm ${screenIdx + 1}`;
@@ -251,7 +261,7 @@ function updateStats() {
   st.lat = st.latN ? st.latSum / st.latN : null;
   statsEl.textContent = [
     `${canvas.width}×${canvas.height}  ${streamCfg ? streamCfg.codec : "–"}`,
-    `Schirm   ${screenIdx + 1}/${screenInfo ? screenInfo.count : "–"}  ${screenInfo ? (screenInfo.mode === "virtual" ? "virtuell" : "physisch") : ""}`,
+    `Schirm   ${screenIdx + 1}/${screenInfo ? screenInfo.count : "–"}  ${screenInfo ? (screenInfo.mode === "virtual" ? `virtuell, ${screenInfo.scale || 100} %` : "physisch") : ""}`,
     `fps      ${st.fps}`,
     `Bitrate  ${st.mbit.toFixed(1)} Mbit/s`,
     `Latenz   ${st.lat === null ? "–" : st.lat.toFixed(1) + " ms"}  (Server→Anzeige)`,
@@ -290,6 +300,7 @@ document.addEventListener("fullscreenchange", () => {
 
 const input = setupInput({
   canvas,
+  kbd: $("kbd"),
   send,
   buffered: () => (ws ? ws.bufferedAmount : Infinity),
   isLive: () => connectMs !== null && ws !== null && ws.readyState === WebSocket.OPEN,
@@ -304,6 +315,9 @@ $("btn-cad").addEventListener("click", () => input.sendTaskManager());
 $("btn-win").addEventListener("click", () => input.sendWinKey());
 $("btn-gather").addEventListener("click", () => send({ type: "gather" }));
 $("btn-screen").addEventListener("click", openNextScreen);
+$("btn-kbd").addEventListener("click", () => input.toggleKeyboard());
+// Touch-Geräte: Tastatur-Button zeigen, Pointer Lock ist dort sinnlos.
+if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("touch");
 updateScreenUi();
 $("handle").addEventListener("click", () => $("bar").classList.toggle("open"));
 // Klick ins Bild klappt das Seitenmenü wieder ein.

@@ -15,6 +15,7 @@ type Injector interface {
 	Button(b int, down bool) error
 	Wheel(dx, dy int32) error // Einheiten von WHEEL_DELTA/120; positiv = hoch bzw. rechts
 	Key(k Key, down bool) error
+	Text(s string) error // Unicode-Text ohne Tastaturlayout (Bildschirmtastaturen von Handys)
 }
 
 // Msg ist eine Eingabenachricht des Browsers (JSON).
@@ -27,6 +28,7 @@ type Msg struct {
 	B    int     `json:"b"`
 	Down bool    `json:"down"`
 	Code string  `json:"code"` // KeyboardEvent.code
+	Text string  `json:"text"` // text: eingegebener Text
 }
 
 // Session gehört zu einer Verbindung. Sie merkt sich gedrückte Tasten und lässt sie beim
@@ -53,13 +55,15 @@ func NewSession(inj Injector, rectFn func() (display.Rect, error)) *Session {
 // IsInput meldet, ob ein Nachrichtentyp eine Eingabe ist.
 func IsInput(typ string) bool {
 	switch typ {
-	case "mabs", "mrel", "mbtn", "wheel", "key", "reset":
+	case "mabs", "mrel", "mbtn", "wheel", "key", "text", "reset":
 		return true
 	}
 	return false
 }
 
 const rectTTL = 2 * time.Second
+
+const maxText = 4096 // Bytes pro text-Nachricht
 
 // Handle verarbeitet eine Eingabenachricht.
 func (s *Session) Handle(m Msg) error {
@@ -116,6 +120,11 @@ func (s *Session) Handle(m Msg) error {
 			delete(s.keys, m.Code)
 		}
 		return s.inj.Key(k, m.Down)
+	case "text":
+		if len(m.Text) > maxText {
+			return nil
+		}
+		return s.inj.Text(m.Text)
 	case "reset":
 		s.releaseLocked()
 	}

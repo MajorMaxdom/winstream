@@ -3,6 +3,7 @@ package input
 import (
 	"fmt"
 	"syscall"
+	"unicode/utf16"
 	"unsafe"
 
 	"winstream/server/internal/display"
@@ -34,6 +35,7 @@ const (
 
 	keyExtended = 0x0001
 	keyUp       = 0x0002
+	keyUnicode  = 0x0004
 	keyScancode = 0x0008
 )
 
@@ -140,4 +142,44 @@ func pick(c bool, a, b uint32) uint32 {
 		return a
 	}
 	return b
+}
+
+// Text tippt s als Unicode-Zeichen (KEYEVENTF_UNICODE), unabhängig vom Tastaturlayout.
+// Zeilenumbrüche werden zu Enter, Tabs zu Tab, weil viele Programme Unicode-Steuerzeichen ignorieren.
+func (w Windows) Text(s string) error {
+	for _, r := range s {
+		switch r {
+		case '\n':
+			if err := w.tap(Key{Scan: 0x1C}); err != nil {
+				return err
+			}
+			continue
+		case '\r':
+			continue
+		case '\t':
+			if err := w.tap(Key{Scan: 0x0F}); err != nil {
+				return err
+			}
+			continue
+		}
+		for _, u := range utf16.Encode([]rune{r}) {
+			for _, up := range []bool{false, true} {
+				in := keyInput{Type: inputKeyboard, Scan: u, Flags: keyUnicode}
+				if up {
+					in.Flags |= keyUp
+				}
+				if err := sendInput(unsafe.Pointer(&in), unsafe.Sizeof(in)); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (w Windows) tap(k Key) error {
+	if err := w.Key(k, true); err != nil {
+		return err
+	}
+	return w.Key(k, false)
 }

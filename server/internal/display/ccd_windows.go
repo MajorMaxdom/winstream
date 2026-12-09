@@ -133,3 +133,81 @@ func FindOutput(adapter int, name string) (Output, error) {
 	}
 	return Output{}, fmt.Errorf("Monitor %s nicht an Adapter %d", name, adapter)
 }
+
+var procDisplayConfigSetDeviceInfo = user32.NewProc("DisplayConfigSetDeviceInfo")
+
+// Skalierungsstufen der Windows-Anzeigeeinstellungen. Die (undokumentierte) DPI-API rechnet in Schritten
+// relativ zur empfohlenen Stufe des Monitors.
+var dpiSteps = []int{100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500}
+
+type dpiScaleGet struct {
+	Type     int32 // -3 = DISPLAYCONFIG_DEVICE_INFO_GET_DPI_SCALE
+	Size     uint32
+	LUIDLow  uint32
+	LUIDHigh uint32
+	ID       uint32
+	Min      int32
+	Cur      int32
+	Max      int32
+}
+
+type dpiScaleSet struct {
+	Type     int32 // -4 = DISPLAYCONFIG_DEVICE_INFO_SET_DPI_SCALE
+	Size     uint32
+	LUIDLow  uint32
+	LUIDHigh uint32
+	ID       uint32
+	Rel      int32
+}
+
+func sourceOf(name string) (luidLow, luidHigh, id uint32, err error) {
+	paths, _, err := queryActive()
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	for _, p := range paths {
+		if n, err := sourceName(p[0], p[1], p[2]); err == nil && n == name {
+			return p[0], p[1], p[2], nil
+		}
+	}
+	return 0, 0, 0, fmt.Errorf("Monitor %s nicht aktiv", name)
+}
+
+// SetScale stellt die Windows-Skalierung des Monitors möglichst nah an percent ein (Windows begrenzt den
+// Höchstwert je nach Auflösung) und liefert die eingestellte Stufe.
+func SetScale(name string, percent int) (int, error) {
+	lo, hi, id, err := sourceOf(name)
+	if err != nil {
+		return 0, err
+	}
+	g := dpiScaleGet{Type: -3, LUIDLow: lo, LUIDHigh: hi, ID: id}
+	g.Size = uint32(unsafe.Sizeof(g))
+	if r, _, _ := procDisplayConfigGetDeviceInfo.Call(uintptr(unsafe.Pointer(&g))); r != 0 {
+		return 0, fmt.Errorf("DPI lesen: %d", r)
+	}
+	rec := -int(g.Min) // Index der empfohlenen Stufe
+	want := 0
+	for i, s := range dpiSteps {
+		if abs(s-percent) < abs(dpiSteps[want]-percent) {
+			want = i
+		}
+	}
+	rel := max(int(g.Min), min(want-rec, int(g.Max)))
+	idx := max(0, min(rec+rel, len(dpiSteps)-1))
+	if rel == int(g.Cur) {
+		return dpiSteps[idx], nil
+	}
+	s := dpiScaleSet{Type: -4, LUIDLow: lo, LUIDHigh: hi, ID: id, Rel: int32(rel)}
+	s.Size = uint32(unsafe.Sizeof(s))
+	if r, _, _ := procDisplayConfigSetDeviceInfo.Call(uintptr(unsafe.Pointer(&s))); r != 0 {
+		return 0, fmt.Errorf("DPI setzen: %d", r)
+	}
+	return dpiSteps[idx], nil
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

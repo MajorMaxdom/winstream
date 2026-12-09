@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"sort"
 	"sync"
 	"time"
@@ -37,6 +38,7 @@ type Info struct {
 	Name  string `json:"name"`
 	W     int32  `json:"w"`
 	H     int32  `json:"h"`
+	Scale int    `json:"scale"` // Windows-Skalierung in Prozent (virtuell)
 }
 
 type slot struct {
@@ -46,6 +48,8 @@ type slot struct {
 	name     string // \\.\DISPLAYn, der gerade aufgenommen wird
 	virt     *vdisplay.Monitor
 	w, h     int
+	want     int // gewünschte Windows-Skalierung in Prozent
+	scale    int // eingestellte Skalierung
 	teardown *time.Timer
 }
 
@@ -85,7 +89,7 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 }
 
 // Attach meldet einen Client für Bildschirm idx an. w/h ist die Fenstergröße des Clients (für virtuelle Monitore).
-func (m *Manager) Attach(idx, w, h int) (*stream.Hub, Info, error) {
+func (m *Manager) Attach(idx, w, h int, dpr float64) (*stream.Hub, Info, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if idx < 0 || idx >= len(m.slots) {
@@ -102,7 +106,7 @@ func (m *Manager) Attach(idx, w, h int) (*stream.Hub, Info, error) {
 			return nil, Info{}, fmt.Errorf("Bildschirm %d: nur %d physische(r) Monitor(e)", idx+1, len(m.physical))
 		}
 		s.name = m.physical[idx]
-	} else if err := m.ensureVirtualLocked(s, w, h); err != nil {
+	} else if err := m.ensureVirtualLocked(s, w, h, dpr); err != nil {
 		m.endIfIdleLocked()
 		return nil, Info{}, err
 	}
@@ -115,7 +119,7 @@ func (m *Manager) Attach(idx, w, h int) (*stream.Hub, Info, error) {
 }
 
 // Resize passt einen virtuellen Bildschirm an eine neue Fenstergröße an (physisch: ohne Wirkung).
-func (m *Manager) Resize(idx, w, h int) (Info, bool, error) {
+func (m *Manager) Resize(idx, w, h int, dpr float64) (Info, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if idx < 0 || idx >= len(m.slots) {
@@ -125,11 +129,11 @@ func (m *Manager) Resize(idx, w, h int) (Info, bool, error) {
 	if m.mode != ModeVirtual || s.refs == 0 {
 		return m.infoLocked(s), false, nil
 	}
-	w, h = clampSize(w, h)
-	if s.virt != nil && w == s.w && h == s.h {
+	pw, ph, pct := m.target(w, h, dpr)
+	if s.virt != nil && pw == s.w && ph == s.h && pct == s.want {
 		return m.infoLocked(s), false, nil
 	}
-	err := m.ensureVirtualLocked(s, w, h)
+	err := m.ensureVirtualLocked(s, w, h, dpr)
 	return m.infoLocked(s), err == nil, err
 }
 
@@ -352,9 +356,13 @@ func (m *Manager) restorePrimaryLocked() {
 }
 
 // ensureVirtualLocked legt den virtuellen Monitor für s in w×h an (ein vorhandener anderer Größe wird ersetzt).
-func (m *Manager) ensureVirtualLocked(s *slot, w, h int) error {
-	w, h = clampSize(w, h)
+func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64) error {
+	w, h, pct := m.target(cssW, cssH, dpr)
 	if s.virt != nil && s.w == w && s.h == h {
+		if pct != s.want {
+			s.want = pct
+			s.scale, _ = display.SetScale(s.name, pct)
+		}
 		return nil
 	}
 	if s.virt != nil {
@@ -390,6 +398,13 @@ func (m *Manager) ensureVirtualLocked(s *slot, w, h int) error {
 	}
 	s.name = name
 	m.log.Info("virtueller Monitor", "screen", s.idx, "name", name, "size", fmt.Sprintf("%dx%d", w, h), "ms", time.Since(t0).Milliseconds())
+	s.want = pct
+	if sc, err := display.SetScale(name, pct); err != nil {
+		m.log.Warn("Skalierung setzen", "screen", s.idx, "err", err)
+	} else {
+		s.scale = sc
+		m.log.Info("Skalierung", "screen", s.idx, "gewünscht", pct, "ist", sc)
+	}
 	if int(got.W()) != w || int(got.H()) != h {
 		m.log.Warn("Windows hat eine andere Auflösung eingestellt", "screen", s.idx, "gewünscht", fmt.Sprintf("%dx%d", w, h),
 			"ist", fmt.Sprintf("%dx%d", got.W(), got.H()))
@@ -417,6 +432,9 @@ func (m *Manager) infoLocked(s *slot) Info {
 		count = min(count, len(m.physical))
 	}
 	in := Info{Type: "screen", Index: s.idx, Count: count, Mode: m.mode, Name: s.name}
+	if s.virt != nil {
+		in.Scale = s.scale
+	}
 	if s.name != "" { // tatsächliche Größe, nicht die gewünschte
 		if a, err := display.ResolveAdapter(m.cfg.Capture.Adapter); err == nil {
 			if o, err := display.FindOutput(a, s.name); err == nil {
@@ -444,4 +462,24 @@ func clampSize(w, h int) (int, int) {
 	w = max(minW, min(int(fw+0.5), maxW)) &^ 7
 	h = max(minH, min(int(fh+0.5), maxH)) &^ 1
 	return w, h
+}
+
+// target rechnet die Fenstergröße (CSS-Pixel) mit der Pixeldichte des Clients in die Auflösung des virtuellen
+// Monitors um und liefert die passende Windows-Skalierung. So bleibt Text auf Retina-Displays und Handys
+// scharf und gleich groß. Die Pixelzahl ist begrenzt (screens.max_pixels), damit die P620 mitkommt.
+func (m *Manager) target(cssW, cssH int, dpr float64) (w, h, pct int) {
+	if !m.cfg.Screens.HiDPI || dpr < 1 || dpr > 4 {
+		dpr = 1
+	}
+	fw, fh := float64(cssW)*dpr, float64(cssH)*dpr
+	if px, lim := fw*fh, float64(m.cfg.Screens.MaxPixels); lim > 0 && px > lim {
+		f := math.Sqrt(lim / px)
+		fw, fh = fw*f, fh*f
+	}
+	w, h = clampSize(int(fw+0.5), int(fh+0.5))
+	pct = 100
+	if cssW > 0 {
+		pct = int(math.Round(float64(w) / float64(cssW) * 100))
+	}
+	return w, h, max(100, pct)
 }

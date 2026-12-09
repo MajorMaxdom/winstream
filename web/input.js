@@ -2,7 +2,7 @@
 
 const MAX_BUFFERED = 256 * 1024; // Mausbewegungen verwerfen, wenn der Socket sich staut
 
-export function setupInput({ canvas, send, buffered, isLive }) {
+export function setupInput({ canvas, kbd, send, buffered, isLive }) {
   let buttonsDown = 0;
   let locked = false;
 
@@ -112,6 +112,138 @@ export function setupInput({ canvas, send, buffered, isLive }) {
   window.addEventListener("blur", reset);
   document.addEventListener("visibilitychange", () => { if (document.hidden) reset(); });
 
+  // ---- Touch ----
+  // Tippen = Klick, langes Drücken = Rechtsklick, Ziehen = Maus mit gedrückter Taste ziehen,
+  // zwei Finger = Scrollen (der Inhalt folgt den Fingern). Ein Doppeltipp nahe am letzten Tipp nutzt
+  // dieselbe Position, sonst erkennt Windows den Doppelklick wegen der Fingerungenauigkeit nicht.
+  const LONG_PRESS = 500, MOVE_TOL = 10, DOUBLE_TAP_MS = 400, DOUBLE_TAP_PX = 24, TOUCH_WHEEL = 3;
+  const touches = new Map(); // pointerId -> {x, y}
+  let gesture = null; // {mode: "pending"|"drag"|"scroll"|"done", sx, sy, p, timer, last}
+  let lastTap = null; // {t, x, y, p}
+
+  function centroid() {
+    let x = 0, y = 0;
+    for (const t of touches.values()) { x += t.x; y += t.y; }
+    return { x: x / touches.size, y: y / touches.size };
+  }
+
+  function endGesture() {
+    if (gesture) {
+      clearTimeout(gesture.timer);
+      if (gesture.mode === "drag") send({ type: "mbtn", b: 0, down: false });
+    }
+    gesture = null;
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch" || !ok()) return;
+    e.preventDefault(); // keine zusätzlichen Maus-Events vom Browser
+    canvas.setPointerCapture(e.pointerId);
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 1) {
+      let p = normPos(e);
+      if (!overImage(p)) return;
+      const now = performance.now();
+      if (lastTap && now - lastTap.t < DOUBLE_TAP_MS &&
+          Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < DOUBLE_TAP_PX) p = lastTap.p;
+      send({ type: "mabs", x: p.x, y: p.y });
+      gesture = { mode: "pending", sx: e.clientX, sy: e.clientY, p };
+      gesture.timer = setTimeout(() => {
+        if (!gesture || gesture.mode !== "pending") return;
+        send({ type: "mbtn", b: 2, down: true });
+        send({ type: "mbtn", b: 2, down: false });
+        gesture.mode = "done";
+        if (navigator.vibrate) navigator.vibrate(15);
+      }, LONG_PRESS);
+    } else if (touches.size === 2) {
+      endGesture();
+      gesture = { mode: "scroll", last: centroid() };
+    }
+  }, { passive: false });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "touch" || !touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!gesture || !ok()) return;
+    if (gesture.mode === "pending" && Math.hypot(e.clientX - gesture.sx, e.clientY - gesture.sy) > MOVE_TOL) {
+      clearTimeout(gesture.timer);
+      gesture.mode = "drag";
+      send({ type: "mbtn", b: 0, down: true });
+    }
+    if (gesture.mode === "drag") {
+      if (buffered() > MAX_BUFFERED) return;
+      const p = normPos(e);
+      if (p) send({ type: "mabs", x: p.x, y: p.y });
+    } else if (gesture.mode === "scroll" && touches.size >= 2) {
+      const c = centroid();
+      send({ type: "wheel", dx: -(c.x - gesture.last.x) * TOUCH_WHEEL, dy: (c.y - gesture.last.y) * TOUCH_WHEEL });
+      gesture.last = c;
+    }
+  });
+
+  function touchEnd(e) {
+    if (e.pointerType !== "touch" || !touches.delete(e.pointerId)) return;
+    if (gesture && gesture.mode === "pending" && e.type === "pointerup") {
+      clearTimeout(gesture.timer);
+      send({ type: "mbtn", b: 0, down: true });
+      send({ type: "mbtn", b: 0, down: false });
+      lastTap = { t: performance.now(), x: gesture.sx, y: gesture.sy, p: gesture.p };
+      gesture.mode = "done";
+    }
+    if (gesture && gesture.mode === "scroll" && touches.size === 1) {
+      gesture.last = centroid(); // ein Finger bleibt: weiter scrollen, wenn der zweite zurückkommt
+      return;
+    }
+    if (touches.size === 0) endGesture();
+  }
+  canvas.addEventListener("pointerup", touchEnd);
+  canvas.addEventListener("pointercancel", touchEnd);
+
+  // ---- Bildschirmtastatur (Handy) ----
+  // Ein unsichtbares Textfeld holt die Tastatur. Handy-Tastaturen liefern keine Tastencodes, deshalb geht
+  // der Text als Unicode an den Server. Ein Platzhalterzeichen im Feld sorgt dafür, dass Rücktaste auch bei
+  // "leerem" Feld ein Ereignis auslöst.
+  const SENTINEL = " ";
+  let kbdOpen = false;
+  function resetKbd() {
+    kbd.value = SENTINEL;
+    kbd.setSelectionRange(1, 1);
+  }
+  function tap(code) {
+    send({ type: "key", code, down: true });
+    send({ type: "key", code, down: false });
+  }
+  function flushKbd() {
+    const v = kbd.value;
+    if (v.length < SENTINEL.length) tap("Backspace");
+    else if (v.length > SENTINEL.length) send({ type: "text", text: v.slice(SENTINEL.length) });
+    resetKbd();
+  }
+  kbd.addEventListener("beforeinput", (e) => {
+    if (!ok()) return;
+    switch (e.inputType) {
+      case "insertText":
+        if (e.isComposing) return;
+        e.preventDefault();
+        if (e.data) send({ type: "text", text: e.data });
+        return;
+      case "insertLineBreak":
+      case "insertParagraph":
+        e.preventDefault();
+        tap("Enter");
+        return;
+      case "deleteContentBackward":
+        if (e.isComposing) return;
+        e.preventDefault();
+        tap("Backspace");
+        return;
+    }
+  });
+  kbd.addEventListener("input", (e) => { if (!e.isComposing) flushKbd(); });
+  kbd.addEventListener("compositionend", () => flushKbd());
+  kbd.addEventListener("focus", () => { kbdOpen = true; resetKbd(); document.body.classList.add("kbd-open"); });
+  kbd.addEventListener("blur", () => { kbdOpen = false; document.body.classList.remove("kbd-open"); });
+
   // Pointer Lock: relative Bewegung, z. B. für 3D-Anwendungen. Esc beendet ihn.
   document.addEventListener("pointerlockchange", () => {
     locked = document.pointerLockElement === canvas;
@@ -139,6 +271,11 @@ export function setupInput({ canvas, send, buffered, isLive }) {
       send({ type: "key", code: "MetaLeft", down: true });
       send({ type: "key", code: "MetaLeft", down: false });
     },
+    toggleKeyboard() {
+      if (kbdOpen) kbd.blur();
+      else kbd.focus();
+    },
+    keyboardOpen: () => kbdOpen,
     reset,
   };
 }

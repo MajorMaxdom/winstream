@@ -8,6 +8,7 @@ import (
 )
 
 type fakeInj struct {
+	text string
 	log  []string
 	x, y int32
 }
@@ -26,6 +27,7 @@ func (f *fakeInj) Wheel(dx, dy int32) error {
 	f.log = append(f.log, fmt.Sprintf("wheel %d,%d", dx, dy))
 	return nil
 }
+func (f *fakeInj) Text(s string) error { f.text += s; return nil }
 func (f *fakeInj) Key(k Key, d bool) error {
 	f.log = append(f.log, fmt.Sprintf("key %02x %v", k.Scan, d))
 	return nil

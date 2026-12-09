@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=overlays-content">
   <title>winstream</title>
   <link rel="stylesheet" href="style.css">
 </head>
@@ -16,6 +16,10 @@
     <button id="btn-screen" class="icon" title="Weiteren Bildschirm in neuem Fenster öffnen">
       <!-- Lucide: external-link -->
       <svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+    </button>
+    <button id="btn-kbd" class="icon touch-only" title="Bildschirmtastatur">
+      <!-- Lucide: type -->
+      <svg viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>
     </button>
     <button id="btn-gather" class="icon" title="Alle Fenster auf diesen Bildschirm holen">
       <!-- Lucide: app-window -->
@@ -51,6 +55,7 @@
   </header>
   <main id="stage">
     <canvas id="screen" tabindex="0"></canvas>
+    <textarea id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Texteingabe"></textarea>
     <pre id="stats"></pre>
     <div id="message" hidden></div>
   </main>

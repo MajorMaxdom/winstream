@@ -36,3 +36,5 @@ screens:
   max: 2                 # gleichzeitige Bildschirme (je ein Browserfenster, je ein Encoder)
   refresh: 60            # Hz der virtuellen Monitore
   idle: 15               # Sekunden, die ein virtueller Monitor nach dem Trennen bestehen bleibt
+  hidpi: true            # Auflösung nach Display-Pixeln (Retina, Handy), Windows-Skalierung passend dazu
+  max_pixels: 3686400    # Obergrenze Breite × Höhe (2560×1440), damit die P620 mitkommt
