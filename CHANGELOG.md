@@ -2,6 +2,15 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.2.3] – 2026-12-09
+
+### Geändert
+- Wieder konstanter Takt, jetzt 120 Hz mit Verdoppeln (`dup_frames: true`). Mit 0.2.2 wirkte das Bild am Macbook (Firefox, 5-GHz-WLAN) verzögerter. Vermutete Ursachen: Bei ruhigem Bild kamen nur 1–2 Pakete pro Sekunde, das WLAN des Clients geht dann in den Stromsparmodus, und ein Decoder, der ein Bild zurückhält, zeigt es erst beim nächsten an.
+  Messung am Server (Maus bewegt, 30 s): 0 Abstände > 25 ms, 2,7 Mbit/s; ruhiges Bild ~100 fps bei 6 Mbit/s. 90 Hz war schlechter (14 Abstände > 25 ms).
+
+### Neu
+- Diagnose in der Statistik: größte Empfangslücke und Lücken > 40 ms pro Sekunde (Netz) sowie Zeit vom Empfang bis zur Ausgabe (Decoder)
+
 ## [0.2.2] – 2026-12-09
 
 ### Behoben

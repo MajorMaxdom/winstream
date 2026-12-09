@@ -52,10 +52,12 @@ func Default() Config {
 		DataDir: "data",
 		FFmpeg:  "ffmpeg",
 		TLS:     TLS{Mode: "self"},
-		// 120 Hz Abfrage ohne Verdoppeln: Nur echte Änderungen (Monitor-Updates und Mausbewegung) werden zu
-		// Frames. Bei 60 Hz schwebte der Abfragetakt gegen den Monitortakt (59,95 Hz), und ~9 Frames pro
-		// Sekunde kamen eine Bildperiode zu spät (gemessen, siehe CHANGELOG 0.2.2).
-		Capture: Capture{Adapter: -1, Output: 0, Framerate: 120, DrawMouse: true, DupFrames: false},
+		// 120 Hz mit Verdoppeln. Bei 60 Hz schwebte der Abfragetakt gegen den Monitortakt (59,95 Hz), und
+		// ~9 Frames pro Sekunde kamen eine Bildperiode zu spät. Ohne Verdoppeln kamen bei ruhigem Bild kaum
+		// Pakete: Das WLAN des Clients geht dann in den Stromsparmodus, und ein Decoder, der ein Bild
+		// zurückhält, zeigt es erst beim nächsten an. Unveränderte Bilder kosten mit VBR fast nichts.
+		// Messwerte: CHANGELOG 0.2.2 und 0.2.3.
+		Capture: Capture{Adapter: -1, Output: 0, Framerate: 120, DrawMouse: true, DupFrames: true},
 		// NVENC verteilt das Budget nach der Nenn-Framerate (120): 40M nominal entspricht ~42 KB pro Frame,
 		// real höchstens ~20-25 Mbit/s, bei ruhigem Bild viel weniger (VBR).
 		Encoder: Encoder{Preset: "p1", Tune: "ull", RC: "vbr", Bitrate: "40M", Bufsize: "5M", GOP: 600},

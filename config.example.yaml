@@ -13,11 +13,11 @@ tls:
 capture:
   adapter: -1            # DXGI-Adapter, -1 = erste NVIDIA-GPU automatisch
   output: 0              # Monitor am Adapter
-  framerate: 120         # Abfragerate von ddagrab; mit dup_frames: false entstehen nur bei Änderungen Frames
+  framerate: 120         # deutlich über der Monitorfrequenz, sonst schwebt der Takt (60 Hz ruckelt messbar)
   width: 0               # 0/0 = native Auflösung; sonst GPU-Skalierung (scale_d3d11)
   height: 0
   draw_mouse: true
-  dup_frames: false      # true = Bilder verdoppeln für konstante Framerate (60 Hz + true ruckelt messbar)
+  dup_frames: true       # konstanter Takt hält WLAN wach und Decoder-Puffer kurz; false = nur Änderungen senden
 
 encoder:
   preset: "p1"           # p1 (schnellste) bis p7

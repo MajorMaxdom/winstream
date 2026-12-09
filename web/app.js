@@ -22,7 +22,13 @@ let connectMs = null;
 let clockOffsetUs = null; // Serverzeit - lokale Zeit
 let rttMs = null;
 
-const st = { frames: 0, bytes: 0, latSum: 0, latN: 0, idr: 0, decErr: 0, fps: 0, mbit: 0, lat: null };
+const st = {
+  frames: 0, bytes: 0, latSum: 0, latN: 0, idr: 0, decErr: 0, fps: 0, mbit: 0, lat: null,
+  // Diagnose: Lücken beim Empfang (Netz) und Zeit vom Empfang bis zur Ausgabe (Decoder)
+  maxGap: 0, gaps40: 0, decSum: 0, decN: 0, decMax: 0,
+};
+let lastArrival = 0;
+const arrivals = new Map(); // Frame-Zeitstempel -> Empfangszeit
 
 const nowUs = () => (performance.timeOrigin + performance.now()) * 1000;
 
@@ -60,6 +66,14 @@ function onFrame(frame) {
     canvas.height = frame.displayHeight;
   }
   ctx2d.drawImage(frame, 0, 0);
+  const arrived = arrivals.get(frame.timestamp);
+  if (arrived !== undefined) {
+    arrivals.delete(frame.timestamp);
+    const d = performance.now() - arrived;
+    st.decSum += d;
+    st.decN++;
+    st.decMax = Math.max(st.decMax, d);
+  }
   if (clockOffsetUs !== null) {
     // Server-Empfang des Frames bis Anzeige im Browser (ohne Capture/Encode).
     const lat = (nowUs() + clockOffsetUs - frame.timestamp) / 1000;
@@ -105,6 +119,13 @@ function onVideo(buf) {
   if (dv.getUint8(0) !== MSG_VIDEO || !decoder || decoder.state !== "configured") return;
   const key = (dv.getUint8(1) & FLAG_KEY) !== 0;
   st.bytes += buf.byteLength;
+  const now = performance.now();
+  if (lastArrival) {
+    const gap = now - lastArrival;
+    st.maxGap = Math.max(st.maxGap, gap);
+    if (gap > 40) st.gaps40++;
+  }
+  lastArrival = now;
   if (waitKey && !key) return;
   if (!key && decoder.decodeQueueSize > BACKLOG_LIMIT) {
     // Decoder kommt dauerhaft nicht hinterher: verwerfen statt Latenz aufbauen.
@@ -114,9 +135,12 @@ function onVideo(buf) {
     return;
   }
   waitKey = false;
+  const ts = Number(dv.getBigUint64(2));
+  arrivals.set(ts, now);
+  if (arrivals.size > 500) arrivals.clear(); // Schutz, falls der Decoder Frames verschluckt
   decoder.decode(new EncodedVideoChunk({
     type: key ? "key" : "delta",
-    timestamp: Number(dv.getBigUint64(2)),
+    timestamp: ts,
     data: new Uint8Array(buf, HEADER),
   }));
 }
@@ -173,11 +197,14 @@ function updateStats() {
     `Bitrate  ${st.mbit.toFixed(1)} Mbit/s`,
     `Latenz   ${st.lat === null ? "–" : st.lat.toFixed(1) + " ms"}  (Server→Anzeige)`,
     `RTT      ${rttMs === null ? "–" : rttMs.toFixed(1) + " ms"}`,
+    `Empfang  max Lücke ${st.maxGap.toFixed(0)} ms, >40 ms: ${st.gaps40}`,
+    `Decoder  Ø ${st.decN ? (st.decSum / st.decN).toFixed(1) : "–"} ms, max ${st.decMax.toFixed(0)} ms`,
     `Queue    ${decoder ? decoder.decodeQueueSize : 0}`,
     `Aufbau   ${connectMs === null ? "–" : Math.round(connectMs) + " ms"}`,
     `IDR/Err  ${st.idr}/${st.decErr}`,
   ].join("\n");
   st.frames = st.bytes = st.latSum = st.latN = 0;
+  st.maxGap = st.gaps40 = st.decSum = st.decN = st.decMax = 0;
   send({ type: "ping", t: nowUs() });
 }
 
