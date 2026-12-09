@@ -32,14 +32,42 @@ func TestClientStartsWithKeyframe(t *testing.T) {
 	}
 }
 
-func TestClientDropsAndRequestsIDR(t *testing.T) {
+func TestClientBuffersShortStall(t *testing.T) {
+	c := NewClient()
+	k := &Frame{Key: true}
+	c.Push(k)
+	var deltas []*Frame
+	for i := 0; i < MaxQueue-1; i++ {
+		d := &Frame{}
+		deltas = append(deltas, d)
+		if c.Push(d) {
+			t.Fatal("kurzer Stau darf keinen IDR auslösen")
+		}
+	}
+	if next(t, c) != k {
+		t.Fatal("Reihenfolge: zuerst Keyframe")
+	}
+	for _, d := range deltas {
+		if next(t, c) != d {
+			t.Fatal("Deltas in Reihenfolge erwartet")
+		}
+	}
+	if c.Dropped != 0 {
+		t.Fatalf("nichts verworfen erwartet, dropped=%d", c.Dropped)
+	}
+}
+
+func TestClientDropsWhenQueueFull(t *testing.T) {
 	c := NewClient()
 	c.Push(&Frame{Key: true})
-	// Client liest nicht: zweiter Frame verdrängt den ersten -> Verlust, IDR nötig.
-	if !c.Push(&Frame{Key: false}) {
+	for i := 0; i < MaxQueue-1; i++ {
+		c.Push(&Frame{})
+	}
+	// Puffer voll: der nächste Frame verwirft alles und fordert einmal einen IDR an.
+	if !c.Push(&Frame{}) {
 		t.Fatal("IDR-Anforderung erwartet")
 	}
-	if c.Push(&Frame{Key: false}) {
+	if c.Push(&Frame{}) {
 		t.Fatal("IDR nur einmal pro Verlust anfordern")
 	}
 	if next(t, c) != nil {
@@ -47,8 +75,11 @@ func TestClientDropsAndRequestsIDR(t *testing.T) {
 	}
 	k := &Frame{Key: true}
 	c.Push(k)
-	if next(t, c) != k || c.Dropped != 1 {
-		t.Fatalf("Keyframe nach Verlust erwartet, dropped=%d", c.Dropped)
+	if next(t, c) != k {
+		t.Fatal("Keyframe nach Verlust erwartet")
+	}
+	if c.Dropped != MaxQueue+1 {
+		t.Fatalf("dropped=%d, erwartet %d", c.Dropped, MaxQueue+1)
 	}
 	d := &Frame{}
 	c.Push(d)
@@ -57,15 +88,16 @@ func TestClientDropsAndRequestsIDR(t *testing.T) {
 	}
 }
 
-func TestClientKeyReplacesPending(t *testing.T) {
+func TestKeyframeFlushesBacklog(t *testing.T) {
 	c := NewClient()
 	c.Push(&Frame{Key: true})
+	c.Push(&Frame{})
 	k2 := &Frame{Key: true}
 	if c.Push(k2) {
-		t.Fatal("Keyframe ersetzt ausstehenden Frame ohne IDR")
+		t.Fatal("Keyframe ersetzt Rückstand ohne IDR")
 	}
-	if next(t, c) != k2 {
-		t.Fatal("neuester Keyframe erwartet")
+	if next(t, c) != k2 || next(t, c) != nil {
+		t.Fatal("nur der neueste Keyframe darf übrig sein")
 	}
 }
 

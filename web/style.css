@@ -122,4 +122,59 @@ button.icon svg {
   border-radius: var(--radius);
 }
 
-body.fullscreen #bar { display: none; }
+/* Vollbild: Leiste wird zum ausklappbaren Seitenmenü links (wie die noVNC-Konsole). */
+#handle { display: none; }
+.when-fullscreen { display: none; }
+body.fullscreen .when-fullscreen { display: block; }
+body.fullscreen .when-window { display: none; }
+
+body.fullscreen #bar {
+  position: fixed;
+  z-index: 10;
+  left: 0;
+  top: 50%;
+  flex-direction: column;
+  gap: 6px;
+  width: 44px;
+  height: auto;
+  padding: 8px 0;
+  border: 1px solid var(--border);
+  border-left: none;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  transform: translate(-100%, -50%);
+  transition: transform 120ms ease-out;
+}
+body.fullscreen #bar.open { transform: translate(0, -50%); }
+body.fullscreen .brand,
+body.fullscreen .spacer,
+body.fullscreen #status-text { display: none; }
+
+body.fullscreen #handle {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-left: none;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0.6;
+}
+body.fullscreen #handle:hover { opacity: 1; color: var(--accent); }
+body.fullscreen #bar.open #handle svg { transform: rotate(180deg); }
+#handle svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

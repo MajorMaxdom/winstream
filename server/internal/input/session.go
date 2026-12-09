@@ -11,7 +11,7 @@ import (
 // Injector erzeugt Eingabeereignisse im System.
 type Injector interface {
 	MoveAbs(x, y int32) error // Pixel im virtuellen Desktop
-	MoveRel(dx, dy int32) error
+	CursorPos() (x, y int32)
 	Button(b int, down bool) error
 	Wheel(dx, dy int32) error // Einheiten von WHEEL_DELTA/120; positiv = hoch bzw. rechts
 	Key(k Key, down bool) error
@@ -35,12 +35,15 @@ type Session struct {
 	inj    Injector
 	rectFn func() (display.Rect, error)
 
-	mu       sync.Mutex
-	keys     map[string]Key
-	buttons  [5]bool
-	rect     display.Rect
-	rectAt   time.Time
-	wheelRem [2]float64
+	mu         sync.Mutex
+	keys       map[string]Key
+	buttons    [5]bool
+	wheelRem   [2]float64
+	relRem     [2]float64
+	rect       display.Rect
+	rectOK     bool
+	rectAt     time.Time
+	refreshing bool
 }
 
 func NewSession(inj Injector, rectFn func() (display.Rect, error)) *Session {
@@ -56,7 +59,7 @@ func IsInput(typ string) bool {
 	return false
 }
 
-const rectTTL = time.Second
+const rectTTL = 2 * time.Second
 
 // Handle verarbeitet eine Eingabenachricht.
 func (s *Session) Handle(m Msg) error {
@@ -72,7 +75,24 @@ func (s *Session) Handle(m Msg) error {
 		y := r.Top + int32(math.Round(clamp01(m.Y)*float64(r.H()-1)))
 		return s.inj.MoveAbs(x, y)
 	case "mrel":
-		return s.inj.MoveRel(int32(math.Round(m.DX)), int32(math.Round(m.DY)))
+		// 1:1 in Pixeln statt relativer SendInput-Bewegung: Die würde Windows noch einmal beschleunigen.
+		// Der Zeiger bleibt auf dem gestreamten Monitor.
+		r, err := s.outputRect()
+		if err != nil {
+			return err
+		}
+		s.relRem[0] += m.DX
+		s.relRem[1] += m.DY
+		dx, dy := math.Trunc(s.relRem[0]), math.Trunc(s.relRem[1])
+		s.relRem[0] -= dx
+		s.relRem[1] -= dy
+		if dx == 0 && dy == 0 {
+			return nil
+		}
+		x, y := s.inj.CursorPos()
+		x = clampI(x+int32(dx), r.Left, r.Right-1)
+		y = clampI(y+int32(dy), r.Top, r.Bottom-1)
+		return s.inj.MoveAbs(x, y)
 	case "mbtn":
 		if m.B < 0 || m.B >= len(s.buttons) {
 			return nil
@@ -110,16 +130,35 @@ func (s *Session) wheel(axis int, v float64) int32 {
 	return int32(whole)
 }
 
+// outputRect liefert die Monitorposition. Nur die erste Abfrage blockiert; danach wird im Hintergrund
+// aktualisiert, weil die DXGI-Abfrage in Spitzen >10 ms dauert und sonst die Maus kurz hängt.
 func (s *Session) outputRect() (display.Rect, error) {
-	if time.Since(s.rectAt) < rectTTL {
-		return s.rect, nil
+	if !s.rectOK {
+		r, err := s.rectFn()
+		if err != nil {
+			return r, err
+		}
+		s.rect, s.rectOK, s.rectAt = r, true, time.Now()
+		return r, nil
 	}
-	r, err := s.rectFn()
-	if err != nil {
-		return r, err
+	if time.Since(s.rectAt) > rectTTL && !s.refreshing {
+		s.refreshing = true
+		go func() {
+			r, err := s.rectFn()
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.refreshing = false
+			s.rectAt = time.Now()
+			if err == nil {
+				s.rect = r
+			}
+		}()
 	}
-	s.rect, s.rectAt = r, time.Now()
-	return r, nil
+	return s.rect, nil
+}
+
+func clampI(v, lo, hi int32) int32 {
+	return max(lo, min(hi, v))
 }
 
 // Release lässt alle gedrückten Tasten und Maustasten los.

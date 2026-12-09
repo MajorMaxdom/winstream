@@ -77,7 +77,7 @@ func (h *Hub) Add(c *Client) {
 	if !h.running {
 		h.startLocked()
 	} else {
-		h.requestIDRLocked()
+		h.requestIDRLocked("neuer Client")
 	}
 }
 
@@ -101,16 +101,17 @@ func (h *Hub) Remove(c *Client) {
 
 // RequestIDR fordert einen Keyframe an. NVENC unter FFmpeg kennt keinen IDR-Befehl zur Laufzeit,
 // daher wird der Encoder neu gestartet (~300 ms); Anfragen werden auf minIDRInterval begrenzt.
-func (h *Hub) RequestIDR() {
+func (h *Hub) RequestIDR(reason string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.requestIDRLocked()
+	h.requestIDRLocked(reason)
 }
 
-func (h *Hub) requestIDRLocked() {
+func (h *Hub) requestIDRLocked(reason string) {
 	if !h.running || h.idrTimer != nil {
 		return
 	}
+	h.log.Info("IDR angefordert", "grund", reason)
 	wait := minIDRInterval - time.Since(h.lastIDR)
 	if wait < 0 {
 		wait = 0
@@ -120,7 +121,7 @@ func (h *Hub) requestIDRLocked() {
 		defer h.mu.Unlock()
 		h.idrTimer = nil
 		if h.running {
-			h.log.Info("IDR angefordert, Encoder-Neustart")
+			h.log.Info("Encoder-Neustart für IDR")
 			h.cancel()
 			h.startLocked()
 		}
@@ -183,7 +184,7 @@ func (h *Hub) onPacket(p capture.Packet) {
 	f := &Frame{Key: p.Key, Msg: msg}
 	for c := range h.clients {
 		if c.Push(f) {
-			h.requestIDRLocked()
+			h.requestIDRLocked("Client-Puffer voll, Frames verworfen")
 		}
 	}
 	h.mu.Unlock()

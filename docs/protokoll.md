@@ -36,7 +36,7 @@ Daraus berechnet der Client RTT und Uhrenversatz und schätzt die Latenz vom Ser
 
 ## Client → Server (Text)
 
-- `{"type":"idr"}`: Keyframe anfordern, z. B. nach einem Decoderfehler oder bei vollem Decoder
+- `{"type":"idr","code":"<Grund>"}`: Keyframe anfordern, nach einem Decoderfehler oder bei dauerhaftem Rückstau
 - `{"type":"ping","t":<µs>}`: Zeitabgleich
 
 ### Eingabe (seit 0.2.0)
@@ -44,7 +44,7 @@ Daraus berechnet der Client RTT und Uhrenversatz und schätzt die Latenz vom Ser
 | Nachricht | Bedeutung |
 |---|---|
 | `{"type":"mabs","x":0.5,"y":0.5}` | Maus absolut, 0..1 im gestreamten Bild. Der Server rechnet das in Desktop-Pixel des Monitors um (DXGI-Koordinaten). |
-| `{"type":"mrel","dx":3,"dy":-1}` | Maus relativ (Pointer Lock), Pixel |
+| `{"type":"mrel","dx":3,"dy":-1}` | Maus relativ (Pointer Lock), in Bildpixeln. Der Server setzt die Position absolut (aktuelle Position + Delta, ohne Windows-Beschleunigung) und begrenzt sie auf den Monitor. |
 | `{"type":"mbtn","b":0,"down":true}` | Maustaste: 0 links, 1 Mitte, 2 rechts, 3 zurück, 4 vor |
 | `{"type":"wheel","dx":0,"dy":120}` | Mausrad in WHEEL_DELTA-Einheiten (120 = eine Raste, positiv = hoch/rechts), Bruchteile werden gesammelt |
 | `{"type":"key","code":"KeyA","down":true}` | Taste als `KeyboardEvent.code`. Der Server sendet den Scancode, das Tastaturlayout von Windows (de-DE) gilt. |
@@ -54,8 +54,10 @@ Beim Trennen lässt der Server ebenfalls alles los. Strg+Alt+Entf kann der Brows
 
 ## Backpressure
 
-- Pro Client ist höchstens ein Frame ausstehend. Kommt ein neuer Frame, bevor der alte geschrieben ist, wird der alte verworfen.
-- Nach einem Verlust gehen nur noch Keyframes raus, und der Server fordert einmalig einen IDR an. Die Latenz wächst dadurch nie.
+- Pro Client sind höchstens 4 Frames ausstehend (~65 ms). Läuft der Puffer voll, wird alles verworfen, nach einem Verlust gehen nur noch Keyframes raus, und der Server fordert einmalig einen IDR an. Die Latenz bleibt nach oben begrenzt.
+- Warum nicht nur 1 Frame: Jeder Verlust erzwingt einen IDR, und der kostet ~350 ms Standbild. Mit 1 Frame lösten schon kurze TCP-Hänger Standbilder aus (gemessen in 0.2.0).
+- Ein eintreffender Keyframe verwirft den Rückstand vor ihm.
+- Der Browser fordert per `idr` erst ab 30 Frames in der Decoder-Warteschlange einen IDR an, oder nach einem Decoderfehler.
 - FFmpeg/NVENC kennt keinen IDR-Befehl zur Laufzeit. Ein IDR wird deshalb durch einen Encoder-Neustart erzeugt (gemessen ca. 350 ms bis zum ersten Keyframe), höchstens alle 750 ms.
 - Ohne Clients stoppt der Encoder nach 10 s.
 

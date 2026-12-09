@@ -2,6 +2,18 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.2.1] – 2026-12-09
+
+### Behoben
+- Das Bild hakte alle 10 bis 50 s: Der Browser forderte schon bei kurzen Frame-Bündeln (Netz-Jitter) einen IDR an, und jeder IDR bedeutet ~350 ms Standbild durch den Encoder-Neustart. Jetzt erst bei über 30 Frames Rückstau.
+- Der Server puffert bis zu 4 Frames pro Client, bevor er verwirft (vorher 1). Kurze TCP-Hänger lösen keinen IDR mehr aus, die Latenz bleibt nach oben begrenzt.
+- Mit gefangener Maus war der Zeiger viel zu schnell (rohe Sensorwerte plus Windows-Beschleunigung). Jetzt gilt die lokale Mausgeschwindigkeit, umgerechnet 1:1 in Bildpixel, und der Zeiger bleibt auf dem gestreamten Monitor.
+- Die DXGI-Abfrage der Monitorposition (Spitzen > 10 ms) läuft nicht mehr im Eingabeweg
+
+### Neu
+- Ausklappbares Seitenmenü im Vollbild (Lasche am linken Rand)
+- Das Log nennt den Grund jeder IDR-Anforderung
+
 ## [0.2.0] – 2026-12-09
 
 Etappe 2: Eingabe.

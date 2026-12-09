@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	user32        = syscall.NewLazyDLL("user32.dll")
-	procSendInput = user32.NewProc("SendInput")
+	user32           = syscall.NewLazyDLL("user32.dll")
+	procSendInput    = user32.NewProc("SendInput")
+	procGetCursorPos = user32.NewProc("GetCursorPos")
 )
 
 const (
@@ -81,8 +82,10 @@ func (Windows) MoveAbs(x, y int32) error {
 	return sendMouse(nx, ny, 0, mouseMove|mouseAbsolute|mouseVirtual)
 }
 
-func (Windows) MoveRel(dx, dy int32) error {
-	return sendMouse(dx, dy, 0, mouseMove)
+func (Windows) CursorPos() (int32, int32) {
+	var p struct{ X, Y int32 }
+	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+	return p.X, p.Y
 }
 
 func (Windows) Button(b int, down bool) error {

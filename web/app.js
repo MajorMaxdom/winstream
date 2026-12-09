@@ -5,6 +5,7 @@ import { setupInput } from "./input.js";
 const MSG_VIDEO = 1;
 const FLAG_KEY = 1;
 const HEADER = 14;
+const BACKLOG_LIMIT = 30; // Frames in der Decoder-Warteschlange (~0,5 s)
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("screen");
@@ -40,10 +41,10 @@ function send(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
-function requestIdr() {
+function requestIdr(reason) {
   st.idr++;
   waitKey = true;
-  send({ type: "idr" });
+  send({ type: "idr", code: reason });
 }
 
 function b64ToBytes(s) {
@@ -82,7 +83,7 @@ function makeDecoder() {
       console.error("Decoder:", e);
       st.decErr++;
       if (streamCfg) configure(streamCfg, true);
-      requestIdr();
+      requestIdr("Decoderfehler");
     },
   });
 }
@@ -105,9 +106,11 @@ function onVideo(buf) {
   const key = (dv.getUint8(1) & FLAG_KEY) !== 0;
   st.bytes += buf.byteLength;
   if (waitKey && !key) return;
-  if (!key && decoder.decodeQueueSize > 4) {
-    // Decoder kommt nicht hinterher: verwerfen statt Latenz aufbauen.
-    requestIdr();
+  if (!key && decoder.decodeQueueSize > BACKLOG_LIMIT) {
+    // Decoder kommt dauerhaft nicht hinterher: verwerfen statt Latenz aufbauen.
+    // Kurze Bündel (Netz-Jitter) bauen sich von selbst ab und dürfen keinen IDR auslösen,
+    // denn der kostet ~350 ms Standbild.
+    requestIdr("Decoder-Rückstau");
     return;
   }
   waitKey = false;
@@ -191,6 +194,7 @@ function toggleFullscreen() {
 document.addEventListener("fullscreenchange", () => {
   const fs = !!document.fullscreenElement;
   document.body.classList.toggle("fullscreen", fs);
+  $("bar").classList.remove("open");
   // Im Vollbild auch Win, Esc, Strg+W usw. an Windows weitergeben (nur Chromium-Browser).
   if (navigator.keyboard && navigator.keyboard.lock) {
     if (fs) navigator.keyboard.lock().catch(() => {});
@@ -211,6 +215,9 @@ $("btn-stats").addEventListener("click", toggleStats);
 $("btn-fullscreen").addEventListener("click", toggleFullscreen);
 $("btn-lock").addEventListener("click", () => input.togglePointerLock());
 $("btn-cad").addEventListener("click", () => input.sendTaskManager());
+$("handle").addEventListener("click", () => $("bar").classList.toggle("open"));
+// Klick ins Bild klappt das Seitenmenü wieder ein.
+canvas.addEventListener("mousedown", () => $("bar").classList.remove("open"));
 
 if (!window.isSecureContext) {
   setStatus("error", "Kein sicherer Kontext");

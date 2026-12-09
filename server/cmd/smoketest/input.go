@@ -87,7 +87,7 @@ func runInput(url string, adapter, output int) error {
 	send(map[string]any{"type": "mrel", "dx": -40, "dy": -30})
 	time.Sleep(100 * time.Millisecond)
 	x1, y1 := cursorPos()
-	check("Maus relativ (-40, -30)", x1 < x0 && y1 < y0, fmt.Sprintf("%d,%d -> %d,%d", x0, y0, x1, y1))
+	check("Maus relativ 1:1 (-40, -30)", x1 == x0-40 && y1 == y0-30, fmt.Sprintf("%d,%d -> %d,%d", x0, y0, x1, y1))
 
 	const vkLShift, vkRMenu = 0xA0, 0xA5
 	send(map[string]any{"type": "key", "code": "ShiftLeft", "down": true})

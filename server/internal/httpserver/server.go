@@ -96,7 +96,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			switch m.Type {
 			case "idr":
 				c.WantKey()
-				s.Hub.RequestIDR()
+				s.Hub.RequestIDR("Browser: " + m.Code)
 			case "ping":
 				pong, _ := json.Marshal(map[string]any{"type": "pong", "t": m.T, "server": time.Now().UnixMicro()})
 				c.SendText(pong)

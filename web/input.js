@@ -23,9 +23,19 @@ export function setupInput({ canvas, send, buffered, isLive }) {
     return p && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
   }
 
+  // Bildpixel pro CSS-Pixel: Gefangene Bewegung soll sich wie die normale Maus anfühlen.
+  function videoScale() {
+    const r = canvas.getBoundingClientRect();
+    if (!canvas.width || !r.width) return 1;
+    return 1 / Math.min(r.width / canvas.width, r.height / canvas.height);
+  }
+
   function sendMove(e) {
     if (locked) {
-      if (e.movementX || e.movementY) send({ type: "mrel", dx: e.movementX, dy: e.movementY });
+      if (e.movementX || e.movementY) {
+        const s = videoScale();
+        send({ type: "mrel", dx: e.movementX * s, dy: e.movementY * s });
+      }
       return;
     }
     const p = normPos(e);
@@ -93,8 +103,9 @@ export function setupInput({ canvas, send, buffered, isLive }) {
         document.exitPointerLock();
         return;
       }
-      const p = canvas.requestPointerLock({ unadjustedMovement: true });
-      if (p && p.catch) p.catch(() => canvas.requestPointerLock());
+      // Ohne unadjustedMovement: Die Mausgeschwindigkeit des lokalen Systems gilt, wie gewohnt.
+      const p = canvas.requestPointerLock();
+      if (p && p.catch) p.catch(() => {});
     },
     // Strg+Alt+Entf kann der Browser nicht senden und SendInput nicht auslösen: Task-Manager stattdessen.
     sendTaskManager() {

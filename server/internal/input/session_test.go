@@ -7,16 +7,17 @@ import (
 	"winstream/server/internal/display"
 )
 
-type fakeInj struct{ log []string }
+type fakeInj struct {
+	log  []string
+	x, y int32
+}
 
 func (f *fakeInj) MoveAbs(x, y int32) error {
+	f.x, f.y = x, y
 	f.log = append(f.log, fmt.Sprintf("abs %d,%d", x, y))
 	return nil
 }
-func (f *fakeInj) MoveRel(dx, dy int32) error {
-	f.log = append(f.log, fmt.Sprintf("rel %d,%d", dx, dy))
-	return nil
-}
+func (f *fakeInj) CursorPos() (int32, int32) { return f.x, f.y }
 func (f *fakeInj) Button(b int, d bool) error {
 	f.log = append(f.log, fmt.Sprintf("btn %d %v", b, d))
 	return nil
@@ -43,6 +44,19 @@ func TestAbsoluteMapping(t *testing.T) {
 	s.Handle(Msg{Type: "mabs", X: 0.5, Y: 0.5})
 	s.Handle(Msg{Type: "mabs", X: -3, Y: 7}) // wird geklemmt
 	want := []string{"abs 1280,0", "abs 3199,1199", "abs 2240,600", "abs 1280,1199"}
+	if fmt.Sprint(f.log) != fmt.Sprint(want) {
+		t.Fatalf("got %v, want %v", f.log, want)
+	}
+}
+
+func TestRelativeOneToOneAndClamped(t *testing.T) {
+	s, f := newTestSession()
+	s.Handle(Msg{Type: "mabs", X: 0.5, Y: 0.5}) // 2240,600
+	s.Handle(Msg{Type: "mrel", DX: 10, DY: -5})
+	s.Handle(Msg{Type: "mrel", DX: 0.5, DY: 0}) // Bruchteil wird gesammelt
+	s.Handle(Msg{Type: "mrel", DX: 0.5, DY: 0})
+	s.Handle(Msg{Type: "mrel", DX: -5000, DY: 5000}) // an den Monitorrand geklemmt
+	want := []string{"abs 2240,600", "abs 2250,595", "abs 2251,595", "abs 1280,1199"}
 	if fmt.Sprint(f.log) != fmt.Sprint(want) {
 		t.Fatalf("got %v, want %v", f.log, want)
 	}

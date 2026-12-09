@@ -5,11 +5,15 @@ import (
 	"sync"
 )
 
-// Client hält pro Verbindung höchstens einen ausstehenden Frame (Backpressure):
-// Ein langsamer Client bekommt nie einen Rückstau, sondern verliert Frames und wartet dann auf den nächsten Keyframe.
+// MaxQueue begrenzt die ausstehenden Frames pro Client (~65 ms bei 60 fps).
+// Ein kleiner Puffer fängt kurze TCP-Hänger ab. Ohne ihn würde jeder Hänger einen IDR auslösen,
+// und ein IDR kostet per Encoder-Neustart ~350 ms Standbild. Läuft der Puffer voll, wird alles verworfen
+// und auf den nächsten Keyframe gewartet: Die Latenz bleibt nach oben begrenzt.
+const MaxQueue = 4
+
 type Client struct {
 	mu       sync.Mutex
-	pending  *Frame
+	queue    []*Frame
 	texts    [][]byte
 	needKey  bool
 	idrAsked bool
@@ -37,17 +41,20 @@ func (c *Client) Push(f *Frame) (needIDR bool) {
 	if c.needKey && !f.Key {
 		return false
 	}
-	if c.pending != nil {
-		c.pending = nil
-		c.Dropped++
-		if !f.Key {
-			c.needKey = true
-			needIDR = !c.idrAsked
-			c.idrAsked = true
-			return needIDR
-		}
+	if f.Key && len(c.queue) > 0 {
+		// Ein Keyframe macht alles Ältere überflüssig: Rückstand abbauen.
+		c.Dropped += uint64(len(c.queue))
+		c.queue = c.queue[:0]
 	}
-	c.pending = f
+	if len(c.queue) >= MaxQueue {
+		c.Dropped += uint64(len(c.queue)) + 1
+		c.queue = c.queue[:0]
+		c.needKey = true
+		needIDR = !c.idrAsked
+		c.idrAsked = true
+		return needIDR
+	}
+	c.queue = append(c.queue, f)
 	c.needKey = false
 	c.idrAsked = false
 	c.signal()
@@ -58,7 +65,7 @@ func (c *Client) Push(f *Frame) (needIDR bool) {
 func (c *Client) WantKey() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.pending = nil
+	c.queue = c.queue[:0]
 	c.needKey = true
 	c.idrAsked = true
 }
@@ -81,9 +88,10 @@ func (c *Client) Next(ctx context.Context) (text []byte, frame *Frame, err error
 			c.mu.Unlock()
 			return text, nil, nil
 		}
-		if c.pending != nil {
-			frame = c.pending
-			c.pending = nil
+		if len(c.queue) > 0 {
+			frame = c.queue[0]
+			copy(c.queue, c.queue[1:])
+			c.queue = c.queue[:len(c.queue)-1]
 			c.Sent++
 			c.mu.Unlock()
 			return nil, frame, nil
