@@ -247,6 +247,7 @@ $("btn-stats").addEventListener("click", toggleStats);
 $("btn-fullscreen").addEventListener("click", toggleFullscreen);
 $("btn-lock").addEventListener("click", () => input.togglePointerLock());
 $("btn-cad").addEventListener("click", () => input.sendTaskManager());
+$("btn-win").addEventListener("click", () => input.sendWinKey());
 $("handle").addEventListener("click", () => $("bar").classList.toggle("open"));
 // Klick ins Bild klappt das Seitenmenü wieder ein.
 canvas.addEventListener("mousedown", () => $("bar").classList.remove("open"));

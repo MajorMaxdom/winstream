@@ -75,10 +75,30 @@ export function setupInput({ canvas, send, buffered, isLive }) {
   }, { passive: false });
 
   // Tastatur: physische Tastenposition (code); das Layout wendet der Server an.
+  // Mac: Cmd wirkt als Strg (Cmd+C kopiert in Windows). Solange Cmd gedrückt ist, meldet macOS das
+  // Loslassen anderer Tasten nicht. Solche Tasten werden deshalb sofort wieder losgelassen.
+  const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
+  const MAC_CMD = { MetaLeft: "ControlLeft", MetaRight: "ControlRight", OSLeft: "ControlLeft", OSRight: "ControlRight" };
+  const MODIFIERS = new Set(["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight",
+    "MetaLeft", "MetaRight", "OSLeft", "OSRight", "CapsLock"]);
+  let cmdDown = false;
+
   function onKey(e, down) {
     if (!ok() || e.isComposing || !e.code || e.code === "Unidentified") return;
     e.preventDefault();
-    send({ type: "key", code: e.code, down });
+    let code = e.code;
+    if (isMac && MAC_CMD[code]) {
+      cmdDown = down;
+      code = MAC_CMD[code];
+    }
+    if (isMac && cmdDown && !MODIFIERS.has(code)) {
+      if (down) {
+        send({ type: "key", code, down: true });
+        send({ type: "key", code, down: false });
+      }
+      return; // ein eventuelles echtes keyup ist dann überflüssig
+    }
+    send({ type: "key", code, down });
   }
   window.addEventListener("keydown", (e) => onKey(e, true));
   window.addEventListener("keyup", (e) => onKey(e, false));
@@ -86,6 +106,7 @@ export function setupInput({ canvas, send, buffered, isLive }) {
   // Nichts darf hängen bleiben, wenn das Fenster den Fokus verliert.
   function reset() {
     buttonsDown = 0;
+    cmdDown = false;
     send({ type: "reset" });
   }
   window.addEventListener("blur", reset);
@@ -112,6 +133,11 @@ export function setupInput({ canvas, send, buffered, isLive }) {
       const keys = ["ControlLeft", "ShiftLeft", "Escape"];
       for (const code of keys) send({ type: "key", code, down: true });
       for (const code of keys.reverse()) send({ type: "key", code, down: false });
+    },
+    // Windows-Taste (auf dem Mac ist Cmd = Strg)
+    sendWinKey() {
+      send({ type: "key", code: "MetaLeft", down: true });
+      send({ type: "key", code: "MetaLeft", down: false });
     },
     reset,
   };

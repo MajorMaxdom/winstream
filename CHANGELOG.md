@@ -2,6 +2,19 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.2.5] – 2026-12-09
+
+### Geändert
+- Mac-Clients: Cmd wirkt als Strg (Cmd+C/V/Z… wie gewohnt). Tasten, die zusammen mit Cmd gedrückt werden, werden sofort wieder losgelassen, weil macOS ihr keyup nicht meldet.
+
+### Neu
+- Button „Windows-Taste“ im Menü
+
+## [0.2.4] – 2026-12-09
+
+### Neu
+- Der Server liefert die Seite mit `Cache-Control: no-cache` aus, und die Seite lädt sich nach einem Server-Update von selbst neu (Versionsabgleich per `hello`-Nachricht). Zum Aktualisieren muss man nicht mehr hart neu laden, was mit weitergeleiteten Tasten ohnehin nicht ging.
+
 ## [0.2.3] – 2026-12-09
 
 ### Geändert

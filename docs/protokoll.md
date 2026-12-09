@@ -26,6 +26,14 @@ Wird beim Verbinden und bei jedem neuen Encoder-Lauf gesendet.
 | 10 | 4 | Sequenznummer (BE) |
 | 14 | … | Access Unit im AVCC-Format (4-Byte-Längenpräfixe) |
 
+### `hello` (Text)
+
+```json
+{"type":"hello","version":"0.2.5"}
+```
+
+Erste Nachricht jeder Verbindung. Weicht die Version bei einer neuen Verbindung von der zuvor gesehenen ab, lädt die Seite sich neu.
+
 ### `pong` (Text)
 
 ```json
