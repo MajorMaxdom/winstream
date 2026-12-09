@@ -2,6 +2,14 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.3.1] – 2026-12-09
+
+### Behoben
+- Bei schmalen, hohen Fenstern entstand ein fast quadratischer virtueller Monitor mit Rändern: Die Mindestbreite wurde stur auf 800 gesetzt (gemessen 800×920). Zu kleine und zu große Fenster werden jetzt proportional skaliert, das Seitenverhältnis bleibt erhalten. Die Mindestgröße liegt jetzt bei 640×480 (z. B. 400×1100 → 640×1760).
+
+### Geprüft
+- Das Zurückbauen nach dem Trennen funktioniert: Der virtuelle Monitor wird nach 15 s entfernt, Lenovo 1 ist wieder Hauptbildschirm, die Anordnung exakt wie vorher
+
 ## [0.3.0] – 2026-12-09
 
 ### Neu

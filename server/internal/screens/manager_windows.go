@@ -430,8 +430,18 @@ func (m *Manager) infoLocked(s *slot) Info {
 // clampSize begrenzt auf sinnvolle Werte. Die Breite muss ein Vielfaches von 8 sein: Sonst verwirft Windows
 // den Modus des virtuellen Monitors und stellt einen Standardmodus ein (gemessen: 1710×924 → 1366×768).
 // Die Höhe muss gerade sein (H.264 mit 4:2:0).
+// Zu kleine oder zu große Fenster werden proportional skaliert, damit das Seitenverhältnis erhalten bleibt
+// (sonst entstünde bei einem schmalen, hohen Fenster ein fast quadratischer Monitor mit Rändern).
 func clampSize(w, h int) (int, int) {
-	w = max(800, min(w, 3840)) &^ 7
-	h = max(600, min(h, 2160)) &^ 1
+	const minW, minH, maxW, maxH = 640, 480, 3840, 2160
+	fw, fh := float64(max(w, 1)), float64(max(h, 1))
+	if f := max(minW/fw, minH/fh); f > 1 {
+		fw, fh = fw*f, fh*f
+	}
+	if f := min(maxW/fw, maxH/fh); f < 1 {
+		fw, fh = fw*f, fh*f
+	}
+	w = max(minW, min(int(fw+0.5), maxW)) &^ 7
+	h = max(minH, min(int(fh+0.5), maxH)) &^ 1
 	return w, h
 }
