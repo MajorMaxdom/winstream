@@ -4,24 +4,27 @@ package httpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/coder/websocket"
 
+	"winstream/server/internal/display"
 	"winstream/server/internal/input"
+	"winstream/server/internal/screens"
 	"winstream/server/internal/stream"
 )
 
 type Server struct {
 	Log      *slog.Logger
-	Hub      *stream.Hub
+	Screens  *screens.Manager
 	Static   fs.FS
-	NewInput func() *input.Session // nil = Eingabe aus
+	NewInput func(rect func() (display.Rect, error)) *input.Session // nil = Eingabe aus
 	Version  string
-	Gather   func() (int, error) // Fenster auf den gestreamten Monitor holen; nil = aus
 }
 
 func (s *Server) Handler() http.Handler {
@@ -42,6 +45,13 @@ const writeTimeout = 3 * time.Second
 type clientMsg struct {
 	input.Msg
 	T int64 `json:"t"`
+	W int   `json:"w"` // "size": Fenstergröße des Clients
+	H int   `json:"h"`
+}
+
+func jsonMsg(v any) []byte {
+	b, _ := json.Marshal(v)
+	return b
 }
 
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
@@ -55,23 +65,27 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	start := time.Now()
+	idx, _ := strconv.Atoi(r.URL.Query().Get("screen"))
 	c := stream.NewClient()
-	log := s.Log.With("remote", r.RemoteAddr)
+	log := s.Log.With("remote", r.RemoteAddr, "screen", idx)
 	log.Info("Client verbunden")
 	var in *input.Session
 	if s.NewInput != nil {
-		in = s.NewInput()
+		in = s.NewInput(func() (display.Rect, error) { return s.Screens.Rect(idx) })
 		defer in.Release()
 	}
 	inputErrLogged := false
 
 	// Die Seite lädt sich neu, wenn sie zu einer älteren Serverversion gehört.
-	hello, _ := json.Marshal(map[string]string{"type": "hello", "version": s.Version})
-	c.SendText(hello)
+	c.SendText(jsonMsg(map[string]string{"type": "hello", "version": s.Version}))
 
-	s.Hub.Add(c)
+	// Der Bildschirm wird erst mit der ersten "size"-Nachricht angemeldet (virtuelle Monitore brauchen die Größe).
+	var hub *stream.Hub
 	defer func() {
-		s.Hub.Remove(c)
+		if hub != nil {
+			hub.Remove(c)
+			s.Screens.Detach(idx)
+		}
 		log.Info("Client getrennt", "dauer", time.Since(start).Round(time.Second), "gesendet", c.Sent, "verworfen", c.Dropped)
 	}()
 
@@ -105,14 +119,36 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			switch m.Type {
-			case "idr":
-				c.WantKey()
-				s.Hub.RequestIDR("Browser: " + m.Code)
-			case "gather":
-				if s.Gather != nil {
-					n, err := s.Gather()
-					log.Info("Fenster hergeholt", "anzahl", n, "err", err)
+			case "size":
+				if hub == nil {
+					h, info, err := s.Screens.Attach(idx, m.W, m.H)
+					if err != nil {
+						log.Warn("Bildschirm nicht verfügbar", "err", err)
+						c.SendText(jsonMsg(map[string]string{"type": "error", "text": err.Error()}))
+						continue
+					}
+					hub = h
+					c.SendText(jsonMsg(info))
+					hub.Add(c)
+					log.Info("Bildschirm angemeldet", "modus", info.Mode, "name", info.Name, "size", fmt.Sprintf("%dx%d", info.W, info.H))
+				} else {
+					info, changed, err := s.Screens.Resize(idx, m.W, m.H)
+					if err != nil {
+						log.Warn("Größe ändern", "err", err)
+					}
+					if changed {
+						log.Info("Bildschirmgröße geändert", "size", fmt.Sprintf("%dx%d", info.W, info.H))
+					}
+					c.SendText(jsonMsg(info))
 				}
+			case "idr":
+				if hub != nil {
+					c.WantKey()
+					hub.RequestIDR("Browser: " + m.Code)
+				}
+			case "gather":
+				n, err := s.Screens.Gather(idx)
+				log.Info("Fenster hergeholt", "anzahl", n, "err", err)
 			case "ping":
 				pong, _ := json.Marshal(map[string]any{"type": "pong", "t": m.T, "server": time.Now().UnixMicro()})
 				c.SendText(pong)

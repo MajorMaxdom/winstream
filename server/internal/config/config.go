@@ -16,6 +16,19 @@ type Config struct {
 	TLS     TLS     `yaml:"tls"`
 	Capture Capture `yaml:"capture"`
 	Encoder Encoder `yaml:"encoder"`
+	Screens Screens `yaml:"screens"`
+}
+
+type Screens struct {
+	// Mode beim Verbinden: "auto" (physische Monitore an → diese streamen, sonst virtuelle in Fenstergröße),
+	// "physical" oder "virtual".
+	Mode string `yaml:"mode"`
+	// Max ist die Zahl der Bildschirme, die gleichzeitig in eigenen Browserfenstern laufen können.
+	Max int `yaml:"max"`
+	// Refresh ist die Bildwiederholrate virtueller Monitore.
+	Refresh int `yaml:"refresh"`
+	// Idle: so lange (Sekunden) bleibt ein virtueller Monitor nach dem Trennen bestehen (Neuladen der Seite).
+	Idle int `yaml:"idle"`
 }
 
 type TLS struct {
@@ -61,6 +74,7 @@ func Default() Config {
 		// NVENC verteilt das Budget nach der Nenn-Framerate (120): 40M nominal entspricht ~42 KB pro Frame,
 		// real höchstens ~20-25 Mbit/s, bei ruhigem Bild viel weniger (VBR).
 		Encoder: Encoder{Preset: "p1", Tune: "ull", RC: "vbr", Bitrate: "40M", Bufsize: "5M", GOP: 600},
+		Screens: Screens{Mode: "auto", Max: 2, Refresh: 60, Idle: 15},
 	}
 }
 
@@ -105,6 +119,17 @@ func (c Config) Validate() error {
 	}
 	if (c.Capture.Width == 0) != (c.Capture.Height == 0) {
 		return fmt.Errorf("capture.width und capture.height nur gemeinsam setzen")
+	}
+	switch c.Screens.Mode {
+	case "auto", "physical", "virtual":
+	default:
+		return fmt.Errorf("screens.mode %q unbekannt (auto|physical|virtual)", c.Screens.Mode)
+	}
+	if c.Screens.Max < 1 || c.Screens.Max > 4 {
+		return fmt.Errorf("screens.max %d ungültig (1-4)", c.Screens.Max)
+	}
+	if c.Screens.Refresh < 24 || c.Screens.Refresh > 240 {
+		return fmt.Errorf("screens.refresh %d ungültig", c.Screens.Refresh)
 	}
 	if c.Encoder.GOP < 1 {
 		return fmt.Errorf("encoder.gop muss >= 1 sein")

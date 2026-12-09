@@ -2,6 +2,20 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.3.0] – 2026-12-09
+
+### Neu
+- **Dynamische Auflösung (aus Etappe 5 vorgezogen):** Sind die physischen Monitore aus (DDC/CI, VCP 0xD6), legt winstream beim Verbinden einen virtuellen Monitor (SudoVDA) in Größe des Browserfensters an und macht ihn zum Hauptbildschirm. Fenster werden dorthin geholt. Ändert sich die Fenstergröße und bleibt sie 1 s stabil, wird der Monitor in der neuen Größe ersetzt (auch Hochformat). Gemessen: 60–220 ms bis zum neuen Monitor, längstes Standbild 0,75 s. 15 s nach dem Trennen wird der Monitor entfernt und der vorherige Hauptbildschirm wiederhergestellt.
+- Sind die physischen Monitore an, werden diese gestreamt (Bildschirm 1 = Hauptbildschirm, 2 = nächster).
+- **Mehrere Bildschirme:** `?screen=N` wählt den Bildschirm, jeder hat einen eigenen Encoder. Der neue Button „Weiteren Bildschirm in neuem Fenster öffnen“ öffnet Bildschirm 2 als eigenes Fenster (virtuell: zweiter virtueller Monitor in dessen Fenstergröße). Eingabe und „Fenster herholen“ gelten jeweils für den Bildschirm des Fensters.
+- Konfiguration `screens` (mode auto|physical|virtual, max, refresh, idle)
+- Protokoll: `size` (Client → Server), `screen` und `error` (Server → Client), siehe docs/protokoll.md
+- Smoke-Test: `-screen`, `-w`, `-h`, `-resize WxH`; der Eingabetest übernimmt die Position des Bildschirms vom Server
+
+### Geändert
+- `capture.output` wird nicht mehr verwendet; der aufgenommene Monitor wird über seinen Namen bestimmt
+- Breite virtueller Monitore wird auf Vielfache von 8 abgerundet (sonst stellt Windows einen Standardmodus ein, gemessen 1710×924 → 1366×768)
+
 ## [0.2.9] – 2026-12-09
 
 ### Neu

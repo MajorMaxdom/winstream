@@ -26,3 +26,13 @@ encoder:
   bitrate: "40M"         # bezogen auf framerate 120: real max. ~20-25 Mbit/s
   bufsize: "5M"          # kleiner Puffer = gleichmäßigere Framegrößen
   gop: 600               # lange GOP; IDR bei Bedarf per Encoder-Neustart
+
+screens:
+  # auto: Beim Verbinden wird per DDC/CI geprüft, ob die physischen Monitore an der GPU eingeschaltet sind.
+  #       An  → die physischen Monitore streamen (Bildschirm 1 = Hauptbildschirm, 2 = nächster).
+  #       Aus → virtuelle Monitore (SudoVDA) in Größe des Browserfensters; Bildschirm 1 wird Hauptbildschirm.
+  # physical | virtual erzwingen den Modus.
+  mode: "auto"
+  max: 2                 # gleichzeitige Bildschirme (je ein Browserfenster, je ein Encoder)
+  refresh: 60            # Hz der virtuellen Monitore
+  idle: 15               # Sekunden, die ein virtueller Monitor nach dem Trennen bestehen bleibt

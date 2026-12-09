@@ -198,6 +198,16 @@ func (h *Hub) onPacket(p capture.Packet) {
 	h.mu.Unlock()
 }
 
+// Restart startet einen laufenden Encoder sofort neu, z. B. nachdem der aufgenommene Monitor ersetzt wurde.
+func (h *Hub) Restart() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.running {
+		h.cancel()
+		h.startLocked()
+	}
+}
+
 // Stop beendet den Encoder (beim Herunterfahren).
 func (h *Hub) Stop() {
 	h.mu.Lock()

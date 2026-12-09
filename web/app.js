@@ -23,6 +23,13 @@ let clockOffsetUs = null; // Serverzeit - lokale Zeit
 let rttMs = null;
 let serverVersion = null;
 
+// Bildschirm dieses Fensters (?screen=N, 0 = Hauptbildschirm) und was der Server dazu meldet.
+const screenIdx = Math.max(0, parseInt(new URLSearchParams(location.search).get("screen") || "0", 10) || 0);
+let screenInfo = null;
+let sentSize = null;
+let resizeTimer = null;
+const RESIZE_DELAY = 1000; // erst nachführen, wenn die Fenstergröße 1 s stabil ist (jede Änderung kostet ~0,7 s Standbild)
+
 const st = {
   frames: 0, bytes: 0, latSum: 0, latN: 0, idr: 0, decErr: 0, fps: 0, mbit: 0, lat: null,
   // Diagnose: Lücken beim Empfang (Netz) und Zeit vom Empfang bis zur Ausgabe (Decoder)
@@ -46,6 +53,45 @@ function showMessage(text) {
 
 function send(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+}
+
+// Größe der Bildfläche in CSS-Pixeln: Windows läuft dann mit 100 % Skalierung und Text bleibt lesbar
+// (auf Retina-Displays skaliert der Browser hoch).
+function viewSize() {
+  const s = $("stage");
+  return { w: Math.round(s.clientWidth), h: Math.round(s.clientHeight) };
+}
+
+function sendSize(force) {
+  const v = viewSize();
+  if (!force && sentSize && sentSize.w === v.w && sentSize.h === v.h) return;
+  sentSize = v;
+  send({ type: "size", w: v.w, h: v.h });
+}
+
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => sendSize(false), RESIZE_DELAY);
+});
+
+function screenLabel() {
+  return `Bildschirm ${screenIdx + 1}`;
+}
+
+function updateScreenUi() {
+  const count = screenInfo ? screenInfo.count : 1;
+  document.title = count > 1 || screenIdx > 0 ? `winstream – ${screenLabel()}` : "winstream";
+  const b = $("btn-screen");
+  b.disabled = count < 2;
+  b.title = count < 2
+    ? "Kein weiterer Bildschirm verfügbar"
+    : `Bildschirm ${((screenIdx + 1) % count) + 1} in neuem Fenster öffnen`;
+}
+
+function openNextScreen() {
+  if (!screenInfo || screenInfo.count < 2) return;
+  const next = (screenIdx + 1) % screenInfo.count;
+  window.open(`${location.pathname}?screen=${next}`, `winstream-screen-${next}`, "popup,width=1280,height=800");
 }
 
 function requestIdr(reason) {
@@ -85,7 +131,7 @@ function onFrame(frame) {
   st.frames++;
   if (connectMs === null) {
     connectMs = performance.now() - connectStart;
-    setStatus("live", "Live");
+    setStatus("live", screenInfo && screenInfo.count > 1 ? `Live · ${screenLabel()}` : "Live");
     showMessage("");
   }
 }
@@ -157,6 +203,12 @@ function onText(text) {
     if (!streamCfg || streamCfg.codec !== m.codec || streamCfg.description !== m.description) {
       configure(m, false);
     }
+  } else if (m.type === "screen") {
+    screenInfo = m;
+    updateScreenUi();
+  } else if (m.type === "error") {
+    setStatus("error", "Fehler");
+    showMessage(m.text);
   } else if (m.type === "pong") {
     const now = nowUs();
     const rtt = now - m.t;
@@ -173,12 +225,13 @@ function connect() {
   connectMs = null;
   streamCfg = null;
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  ws = new WebSocket(`${proto}//${location.host}/ws`);
+  ws = new WebSocket(`${proto}//${location.host}/ws?screen=${screenIdx}`);
   ws.binaryType = "arraybuffer";
   ws.onopen = () => {
     retryMs = 500;
     setStatus("connecting", "Warte auf Bild…");
     send({ type: "ping", t: nowUs() });
+    sendSize(true); // meldet den Bildschirm an; virtuelle Monitore entstehen in dieser Größe
   };
   ws.onmessage = (ev) => {
     if (typeof ev.data === "string") onText(ev.data);
@@ -198,6 +251,7 @@ function updateStats() {
   st.lat = st.latN ? st.latSum / st.latN : null;
   statsEl.textContent = [
     `${canvas.width}×${canvas.height}  ${streamCfg ? streamCfg.codec : "–"}`,
+    `Schirm   ${screenIdx + 1}/${screenInfo ? screenInfo.count : "–"}  ${screenInfo ? (screenInfo.mode === "virtual" ? "virtuell" : "physisch") : ""}`,
     `fps      ${st.fps}`,
     `Bitrate  ${st.mbit.toFixed(1)} Mbit/s`,
     `Latenz   ${st.lat === null ? "–" : st.lat.toFixed(1) + " ms"}  (Server→Anzeige)`,
@@ -249,6 +303,8 @@ $("btn-lock").addEventListener("click", () => input.togglePointerLock());
 $("btn-cad").addEventListener("click", () => input.sendTaskManager());
 $("btn-win").addEventListener("click", () => input.sendWinKey());
 $("btn-gather").addEventListener("click", () => send({ type: "gather" }));
+$("btn-screen").addEventListener("click", openNextScreen);
+updateScreenUi();
 $("handle").addEventListener("click", () => $("bar").classList.toggle("open"));
 // Klick ins Bild klappt das Seitenmenü wieder ein.
 canvas.addEventListener("mousedown", () => $("bar").classList.remove("open"));

@@ -1,0 +1,135 @@
+package display
+
+import (
+	"fmt"
+	"syscall"
+	"unsafe"
+)
+
+// CCD-API (QueryDisplayConfig/SetDisplayConfig), der Weg der Windows-Anzeigeeinstellungen.
+// ChangeDisplaySettingsEx scheitert in dieser VM (Proxmox-Adapter + P620) mit DISP_CHANGE_FAILED.
+
+var (
+	procGetDisplayConfigBufferSizes = user32.NewProc("GetDisplayConfigBufferSizes")
+	procQueryDisplayConfig          = user32.NewProc("QueryDisplayConfig")
+	procSetDisplayConfig            = user32.NewProc("SetDisplayConfig")
+	procDisplayConfigGetDeviceInfo  = user32.NewProc("DisplayConfigGetDeviceInfo")
+)
+
+// DISPLAYCONFIG_PATH_INFO (72 Bytes) und DISPLAYCONFIG_MODE_INFO (64 Bytes) als uint32-Felder:
+// Pfad: [0,1] Source-Adapter-LUID, [2] Source-ID, [3] Source-Modusindex, [5,6] Target-Adapter-LUID, [7] Target-ID.
+// Modus: [0] Typ (1 = Source), [1] ID, [4] Breite, [5] Höhe, [7] X, [8] Y.
+type ccdPath [18]uint32
+type ccdMode [16]uint32
+
+const (
+	qdcOnlyActivePaths    = 2
+	errInsufficientBuffer = 122
+	sdcApply              = 0x80
+	sdcUseSuppliedConfig  = 0x20
+	sdcSaveToDatabase     = 0x200
+	sdcAllowChanges       = 0x400
+	modeTypeSource        = 1
+)
+
+func queryActive() ([]ccdPath, []ccdMode, error) {
+	for range 5 {
+		var np, nm uint32
+		if r, _, _ := procGetDisplayConfigBufferSizes.Call(qdcOnlyActivePaths, uintptr(unsafe.Pointer(&np)), uintptr(unsafe.Pointer(&nm))); r != 0 {
+			return nil, nil, fmt.Errorf("GetDisplayConfigBufferSizes: %d", r)
+		}
+		paths := make([]ccdPath, np+1)
+		modes := make([]ccdMode, nm+1)
+		r, _, _ := procQueryDisplayConfig.Call(qdcOnlyActivePaths, uintptr(unsafe.Pointer(&np)), uintptr(unsafe.Pointer(&paths[0])),
+			uintptr(unsafe.Pointer(&nm)), uintptr(unsafe.Pointer(&modes[0])), 0)
+		if r == errInsufficientBuffer { // Anordnung hat sich zwischen den Aufrufen geändert
+			continue
+		}
+		if r != 0 {
+			return nil, nil, fmt.Errorf("QueryDisplayConfig: %d", r)
+		}
+		return paths[:np], modes[:nm], nil
+	}
+	return nil, nil, fmt.Errorf("QueryDisplayConfig: Anordnung ändert sich laufend")
+}
+
+type sourceDeviceName struct {
+	Type, Size uint32
+	LUIDLow    uint32
+	LUIDHigh   uint32
+	ID         uint32
+	Name       [32]uint16
+}
+
+func sourceName(luidLow, luidHigh, id uint32) (string, error) {
+	d := sourceDeviceName{Type: 1, LUIDLow: luidLow, LUIDHigh: luidHigh, ID: id} // 1 = GET_SOURCE_NAME
+	d.Size = uint32(unsafe.Sizeof(d))
+	if r, _, _ := procDisplayConfigGetDeviceInfo.Call(uintptr(unsafe.Pointer(&d))); r != 0 {
+		return "", fmt.Errorf("DisplayConfigGetDeviceInfo: %d", r)
+	}
+	return syscall.UTF16ToString(d.Name[:]), nil
+}
+
+// TargetSourceName liefert den GDI-Namen (\\.\DISPLAYn) des Monitors am Target (Adapter-LUID + Target-ID),
+// z. B. für einen eben angelegten virtuellen Monitor. "" = (noch) nicht aktiv.
+func TargetSourceName(luidLow uint32, luidHigh int32, targetID uint32) (string, error) {
+	paths, _, err := queryActive()
+	if err != nil {
+		return "", err
+	}
+	for _, p := range paths {
+		if p[5] == luidLow && int32(p[6]) == luidHigh && p[7] == targetID {
+			return sourceName(p[0], p[1], p[2])
+		}
+	}
+	return "", nil
+}
+
+// SetPrimary macht den Monitor name zum Hauptbildschirm (Position 0,0) und verschiebt alle anderen um
+// denselben Betrag, die Anordnung bleibt also erhalten.
+func SetPrimary(name string) error {
+	paths, modes, err := queryActive()
+	if err != nil {
+		return err
+	}
+	idx := -1
+	for _, p := range paths {
+		if n, err := sourceName(p[0], p[1], p[2]); err == nil && n == name && int(p[3]) < len(modes) {
+			idx = int(p[3])
+			break
+		}
+	}
+	if idx < 0 {
+		return fmt.Errorf("Monitor %s nicht aktiv", name)
+	}
+	dx, dy := int32(modes[idx][7]), int32(modes[idx][8])
+	if dx == 0 && dy == 0 {
+		return nil
+	}
+	for i := range modes {
+		if modes[i][0] == modeTypeSource {
+			modes[i][7] = uint32(int32(modes[i][7]) - dx)
+			modes[i][8] = uint32(int32(modes[i][8]) - dy)
+		}
+	}
+	r, _, _ := procSetDisplayConfig.Call(uintptr(len(paths)), uintptr(unsafe.Pointer(&paths[0])),
+		uintptr(len(modes)), uintptr(unsafe.Pointer(&modes[0])), sdcApply|sdcUseSuppliedConfig|sdcSaveToDatabase|sdcAllowChanges)
+	if r != 0 {
+		return fmt.Errorf("SetDisplayConfig: %d", r)
+	}
+	return nil
+}
+
+// FindOutput sucht einen Monitor des Adapters über seinen GDI-Namen.
+func FindOutput(adapter int, name string) (Output, error) {
+	outs, err := Outputs(adapter)
+	if err != nil {
+		return Output{}, err
+	}
+	for _, o := range outs {
+		if o.Name == name {
+			return o, nil
+		}
+	}
+	return Output{}, fmt.Errorf("Monitor %s nicht an Adapter %d", name, adapter)
+}

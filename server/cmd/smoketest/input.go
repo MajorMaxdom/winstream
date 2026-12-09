@@ -33,13 +33,9 @@ func keyDown(vk uintptr) bool {
 }
 
 // runInput prüft den Eingabeweg Ende zu Ende: WebSocket -> Server -> SendInput -> Windows.
-func runInput(url string, adapter, output int) error {
+func runInput(url string, adapter int) error {
 	display.SetDPIAware()
 	adapter, err := display.ResolveAdapter(adapter)
-	if err != nil {
-		return err
-	}
-	rect, err := display.OutputRect(adapter, output)
 	if err != nil {
 		return err
 	}
@@ -52,6 +48,32 @@ func runInput(url string, adapter, output int) error {
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(16 << 20)
+	if err := sendSize(ctx, conn); err != nil {
+		return err
+	}
+	// Welcher Monitor gestreamt wird, sagt der Server ("screen"); dessen Position gilt für die Prüfung.
+	var rect display.Rect
+	for rect.W() == 0 {
+		typ, b, err := conn.Read(ctx)
+		if err != nil {
+			return fmt.Errorf("auf Bildschirm warten: %w", err)
+		}
+		var m struct{ Type, Name, Text string }
+		if typ != websocket.MessageText || json.Unmarshal(b, &m) != nil {
+			continue
+		}
+		if m.Type == "error" {
+			return fmt.Errorf("Server: %s", m.Text)
+		}
+		if m.Type == "screen" {
+			o, err := display.FindOutput(adapter, m.Name)
+			if err != nil {
+				return err
+			}
+			rect = o.Rect
+			fmt.Printf("Bildschirm %s bei %d,%d (%dx%d)\n", m.Name, rect.Left, rect.Top, rect.W(), rect.H())
+		}
+	}
 	go func() { // Videodaten weglesen
 		for {
 			if _, _, err := conn.Read(ctx); err != nil {

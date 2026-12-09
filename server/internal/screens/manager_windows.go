@@ -1,0 +1,437 @@
+// Package screens verwaltet die streambaren Bildschirme: entweder die physischen Monitore der GPU oder
+// virtuelle Monitore (SudoVDA), deren Auflösung dem Browserfenster folgt. Jeder Bildschirm hat einen
+// eigenen Encoder (stream.Hub); jedes Browserfenster zeigt genau einen davon.
+//
+// Der Modus wird entschieden, wenn der erste Client kommt und kein Bildschirm aktiv ist:
+// physische Monitore eingeschaltet (DDC/CI) → physisch, sonst virtuell.
+package screens
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sort"
+	"sync"
+	"time"
+
+	"winstream/server/internal/capture"
+	"winstream/server/internal/config"
+	"winstream/server/internal/display"
+	"winstream/server/internal/stream"
+	"winstream/server/internal/vdisplay"
+	"winstream/server/internal/winmgmt"
+)
+
+const (
+	ModePhysical = "physical"
+	ModeVirtual  = "virtual"
+)
+
+// Info beschreibt einen Bildschirm für den Client.
+type Info struct {
+	Type  string `json:"type"` // "screen"
+	Index int    `json:"index"`
+	Count int    `json:"count"` // so viele Bildschirme sind in diesem Modus verfügbar
+	Mode  string `json:"mode"`
+	Name  string `json:"name"`
+	W     int32  `json:"w"`
+	H     int32  `json:"h"`
+}
+
+type slot struct {
+	idx      int
+	hub      *stream.Hub
+	refs     int
+	name     string // \\.\DISPLAYn, der gerade aufgenommen wird
+	virt     *vdisplay.Monitor
+	w, h     int
+	teardown *time.Timer
+}
+
+type Manager struct {
+	log *slog.Logger
+	cfg config.Config
+
+	mu          sync.Mutex
+	mode        string // "" = nichts aktiv
+	physical    []string
+	prevPrimary string
+	slots       []*slot
+	dev         *vdisplay.Device
+	pingStop    context.CancelFunc
+}
+
+func New(log *slog.Logger, cfg config.Config) *Manager {
+	m := &Manager{log: log, cfg: cfg}
+	for i := range cfg.Screens.Max {
+		s := &slot{idx: i}
+		hlog := log.With("screen", i)
+		s.hub = stream.NewHub(hlog, func(ctx context.Context, onPacket func(capture.Packet)) error {
+			a, out, virtual, err := m.output(i)
+			if err != nil {
+				return err
+			}
+			c := cfg
+			c.Capture.Output = out
+			if virtual { // Auflösung folgt schon dem Fenster, nicht skalieren
+				c.Capture.Width, c.Capture.Height = 0, 0
+			}
+			return capture.Run(ctx, c, a, hlog, onPacket)
+		})
+		m.slots = append(m.slots, s)
+	}
+	return m
+}
+
+// Attach meldet einen Client für Bildschirm idx an. w/h ist die Fenstergröße des Clients (für virtuelle Monitore).
+func (m *Manager) Attach(idx, w, h int) (*stream.Hub, Info, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if idx < 0 || idx >= len(m.slots) {
+		return nil, Info{}, fmt.Errorf("Bildschirm %d gibt es nicht (höchstens %d)", idx+1, len(m.slots))
+	}
+	if m.mode == "" {
+		if err := m.beginLocked(); err != nil {
+			return nil, Info{}, err
+		}
+	}
+	s := m.slots[idx]
+	if m.mode == ModePhysical {
+		if idx >= len(m.physical) {
+			return nil, Info{}, fmt.Errorf("Bildschirm %d: nur %d physische(r) Monitor(e)", idx+1, len(m.physical))
+		}
+		s.name = m.physical[idx]
+	} else if err := m.ensureVirtualLocked(s, w, h); err != nil {
+		m.endIfIdleLocked()
+		return nil, Info{}, err
+	}
+	s.refs++
+	if s.teardown != nil {
+		s.teardown.Stop()
+		s.teardown = nil
+	}
+	return s.hub, m.infoLocked(s), nil
+}
+
+// Resize passt einen virtuellen Bildschirm an eine neue Fenstergröße an (physisch: ohne Wirkung).
+func (m *Manager) Resize(idx, w, h int) (Info, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if idx < 0 || idx >= len(m.slots) {
+		return Info{}, false, errors.New("ungültiger Bildschirm")
+	}
+	s := m.slots[idx]
+	if m.mode != ModeVirtual || s.refs == 0 {
+		return m.infoLocked(s), false, nil
+	}
+	w, h = clampSize(w, h)
+	if s.virt != nil && w == s.w && h == s.h {
+		return m.infoLocked(s), false, nil
+	}
+	err := m.ensureVirtualLocked(s, w, h)
+	return m.infoLocked(s), err == nil, err
+}
+
+// Detach meldet einen Client ab. Ist der Bildschirm danach ungenutzt, wird er nach cfg.Screens.Idle abgebaut.
+func (m *Manager) Detach(idx int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.slots[idx]
+	if s.refs--; s.refs > 0 {
+		return
+	}
+	s.refs = 0
+	s.teardown = time.AfterFunc(time.Duration(m.cfg.Screens.Idle)*time.Second, func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if s.refs > 0 || s.teardown == nil {
+			return
+		}
+		s.teardown = nil
+		m.teardownLocked(s)
+		m.endIfIdleLocked()
+	})
+}
+
+// Rect liefert die aktuelle Position des Bildschirms auf dem Desktop (für Eingabe und Fenster-Holen).
+func (m *Manager) Rect(idx int) (display.Rect, error) {
+	a, out, _, err := m.output(idx)
+	if err != nil {
+		return display.Rect{}, err
+	}
+	return display.OutputRect(a, out)
+}
+
+// Gather holt alle Fenster auf Bildschirm idx.
+func (m *Manager) Gather(idx int) (int, error) {
+	r, err := m.Rect(idx)
+	if err != nil {
+		return 0, err
+	}
+	return winmgmt.Gather(r), nil
+}
+
+// Stop baut beim Herunterfahren alles ab.
+func (m *Manager) Stop() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.slots {
+		if s.teardown != nil {
+			s.teardown.Stop()
+			s.teardown = nil
+		}
+		m.teardownLocked(s)
+	}
+	m.endIfIdleLocked()
+}
+
+// output bestimmt Adapter und DXGI-Ausgabe für den Encoder (Indizes ändern sich mit der Anordnung).
+func (m *Manager) output(idx int) (adapter, out int, virtual bool, err error) {
+	m.mu.Lock()
+	name, virtual := m.slots[idx].name, m.slots[idx].virt != nil
+	m.mu.Unlock()
+	if name == "" {
+		return 0, 0, false, fmt.Errorf("Bildschirm %d ist nicht aktiv", idx+1)
+	}
+	a, err := display.ResolveAdapter(m.cfg.Capture.Adapter)
+	if err != nil {
+		return 0, 0, false, err
+	}
+	o, err := display.FindOutput(a, name)
+	if err != nil {
+		return 0, 0, false, err
+	}
+	return a, o.Index, virtual, nil
+}
+
+// beginLocked entscheidet den Modus für die neue Sitzung.
+func (m *Manager) beginLocked() error {
+	a, err := display.ResolveAdapter(m.cfg.Capture.Adapter)
+	if err != nil {
+		return err
+	}
+	outs, err := display.Outputs(a)
+	if err != nil {
+		return err
+	}
+	sort.Slice(outs, func(i, j int) bool {
+		if outs[i].Rect.Left != outs[j].Rect.Left {
+			return outs[i].Rect.Left < outs[j].Rect.Left
+		}
+		return outs[i].Rect.Top < outs[j].Rect.Top
+	})
+	m.physical, m.prevPrimary = nil, ""
+	for _, o := range outs {
+		m.physical = append(m.physical, o.Name)
+		if o.Rect.Left == 0 && o.Rect.Top == 0 {
+			m.prevPrimary = o.Name
+		}
+	}
+	// Liegt kein P620-Monitor auf 0,0 (z. B. nach einem Absturz mit virtuellem Hauptbildschirm hat Windows
+	// die Proxmox-Anzeige gewählt), gilt der linke als Hauptbildschirm.
+	if m.prevPrimary == "" && len(m.physical) > 0 {
+		m.prevPrimary = m.physical[0]
+	}
+	// Der Hauptbildschirm zuerst (Bildschirm 1), die übrigen von links nach rechts.
+	for i, n := range m.physical {
+		if n == m.prevPrimary && i > 0 {
+			copy(m.physical[1:i+1], m.physical[:i])
+			m.physical[0] = n
+		}
+	}
+
+	mode := m.cfg.Screens.Mode
+	if mode == "auto" {
+		on := display.PoweredOn(m.physical)
+		mode = ModeVirtual
+		if len(on) > 0 {
+			mode = ModePhysical
+		}
+		m.log.Info("Monitore geprüft (DDC/CI)", "physisch", m.physical, "eingeschaltet", len(on), "modus", mode)
+	}
+	if mode == ModeVirtual {
+		if err := m.openDeviceLocked(a); err != nil {
+			if m.cfg.Screens.Mode == "virtual" || len(m.physical) == 0 {
+				return err
+			}
+			m.log.Warn("virtuelle Monitore nicht verfügbar, streame die physischen", "err", err)
+			mode = ModePhysical
+		}
+	}
+	m.mode = mode
+	return nil
+}
+
+func (m *Manager) openDeviceLocked(adapter int) error {
+	dev, err := vdisplay.Open()
+	if err != nil {
+		return err
+	}
+	lo, hi, err := display.AdapterLUID(adapter)
+	if err == nil {
+		err = dev.SetRenderAdapter(lo, hi)
+	}
+	if err != nil {
+		dev.Close()
+		return fmt.Errorf("Render-GPU für virtuelle Monitore: %w", err)
+	}
+	m.dev = dev
+	// Ohne regelmäßigen Ping entfernt der Treiber die Monitore (Schutz, falls winstream abstürzt).
+	ctx, cancel := context.WithCancel(context.Background())
+	m.pingStop = cancel
+	go func() {
+		t := time.NewTicker(time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				_ = dev.Ping()
+			}
+		}
+	}()
+	return nil
+}
+
+// endIfIdleLocked beendet die Sitzung, wenn kein Bildschirm mehr aktiv ist.
+func (m *Manager) endIfIdleLocked() {
+	for _, s := range m.slots {
+		if s.refs > 0 || s.virt != nil || s.teardown != nil {
+			return
+		}
+	}
+	if m.pingStop != nil {
+		m.pingStop()
+		m.pingStop = nil
+	}
+	if m.dev != nil {
+		m.dev.Close()
+		m.dev = nil
+	}
+	if m.mode != "" {
+		m.log.Info("Sitzung beendet", "modus", m.mode)
+	}
+	m.mode = ""
+}
+
+func (m *Manager) teardownLocked(s *slot) {
+	s.hub.Stop()
+	if s.virt != nil {
+		m.removeVirtualLocked(s)
+		if s.idx == 0 {
+			m.restorePrimaryLocked()
+		}
+	}
+	s.name = ""
+}
+
+func (m *Manager) removeVirtualLocked(s *slot) {
+	if err := m.dev.Remove(*s.virt); err != nil {
+		m.log.Warn("virtuellen Monitor entfernen", "screen", s.idx, "err", err)
+	} else {
+		m.log.Info("virtueller Monitor entfernt", "screen", s.idx, "name", s.name)
+	}
+	s.virt = nil
+}
+
+func (m *Manager) restorePrimaryLocked() {
+	if m.prevPrimary == "" {
+		return
+	}
+	var err error
+	for range 10 { // nach dem Entfernen braucht Windows einen Moment für die neue Anordnung
+		time.Sleep(200 * time.Millisecond)
+		if err = display.SetPrimary(m.prevPrimary); err == nil {
+			m.log.Info("Hauptbildschirm zurückgesetzt", "name", m.prevPrimary)
+			return
+		}
+	}
+	m.log.Warn("Hauptbildschirm zurücksetzen", "name", m.prevPrimary, "err", err)
+}
+
+// ensureVirtualLocked legt den virtuellen Monitor für s in w×h an (ein vorhandener anderer Größe wird ersetzt).
+func (m *Manager) ensureVirtualLocked(s *slot, w, h int) error {
+	w, h = clampSize(w, h)
+	if s.virt != nil && s.w == w && s.h == h {
+		return nil
+	}
+	if s.virt != nil {
+		m.removeVirtualLocked(s)
+	}
+	t0 := time.Now()
+	mon, err := m.dev.Add(uint32(w), uint32(h), uint32(m.cfg.Screens.Refresh), fmt.Sprintf("winstream %d", s.idx+1), fmt.Sprintf("WS%04d", s.idx+1))
+	if err != nil {
+		return err
+	}
+	s.virt, s.w, s.h = &mon, w, h
+
+	// GDI-Namen bestimmen und warten, bis DXGI den Monitor kennt (ddagrab braucht ihn dort).
+	name := ""
+	var got display.Rect
+	for time.Since(t0) < 5*time.Second && got.W() == 0 {
+		if name == "" {
+			name, _ = display.TargetSourceName(mon.LUIDLow, mon.LUIDHigh, mon.TargetID)
+		}
+		if name != "" {
+			if a, err := display.ResolveAdapter(m.cfg.Capture.Adapter); err == nil {
+				if o, err := display.FindOutput(a, name); err == nil {
+					got = o.Rect
+					break
+				}
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if got.W() == 0 {
+		m.removeVirtualLocked(s)
+		return fmt.Errorf("virtueller Monitor %dx%d erscheint nicht", w, h)
+	}
+	s.name = name
+	m.log.Info("virtueller Monitor", "screen", s.idx, "name", name, "size", fmt.Sprintf("%dx%d", w, h), "ms", time.Since(t0).Milliseconds())
+	if int(got.W()) != w || int(got.H()) != h {
+		m.log.Warn("Windows hat eine andere Auflösung eingestellt", "screen", s.idx, "gewünscht", fmt.Sprintf("%dx%d", w, h),
+			"ist", fmt.Sprintf("%dx%d", got.W(), got.H()))
+	}
+
+	if s.idx == 0 {
+		if err := display.SetPrimary(name); err != nil {
+			m.log.Warn("Hauptbildschirm setzen", "name", name, "err", err)
+		}
+		// Die physischen Monitore sind aus: alle Fenster auf den neuen Hauptbildschirm holen.
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			if n, err := m.Gather(0); err == nil && n > 0 {
+				m.log.Info("Fenster hergeholt", "anzahl", n)
+			}
+		}()
+	}
+	s.hub.Restart()
+	return nil
+}
+
+func (m *Manager) infoLocked(s *slot) Info {
+	count := len(m.slots)
+	if m.mode == ModePhysical {
+		count = min(count, len(m.physical))
+	}
+	in := Info{Type: "screen", Index: s.idx, Count: count, Mode: m.mode, Name: s.name}
+	if s.name != "" { // tatsächliche Größe, nicht die gewünschte
+		if a, err := display.ResolveAdapter(m.cfg.Capture.Adapter); err == nil {
+			if o, err := display.FindOutput(a, s.name); err == nil {
+				in.W, in.H = o.Rect.W(), o.Rect.H()
+			}
+		}
+	}
+	return in
+}
+
+// clampSize begrenzt auf sinnvolle Werte. Die Breite muss ein Vielfaches von 8 sein: Sonst verwirft Windows
+// den Modus des virtuellen Monitors und stellt einen Standardmodus ein (gemessen: 1710×924 → 1366×768).
+// Die Höhe muss gerade sein (H.264 mit 4:2:0).
+func clampSize(w, h int) (int, int) {
+	w = max(800, min(w, 3840)) &^ 7
+	h = max(600, min(h, 2160)) &^ 1
+	return w, h
+}

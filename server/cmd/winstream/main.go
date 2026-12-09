@@ -23,12 +23,11 @@ import (
 	"winstream/server/internal/display"
 	"winstream/server/internal/httpserver"
 	"winstream/server/internal/input"
-	"winstream/server/internal/stream"
-	"winstream/server/internal/winmgmt"
+	"winstream/server/internal/screens"
 	"winstream/web"
 )
 
-var version = "0.2.9"
+var version = "0.3.0"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
@@ -63,8 +62,8 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	log.Info("winstream", "version", version, "config", cfgPath)
 
 	display.SetDPIAware()
-	// Der Adapterindex kann sich zur Laufzeit ÃƒÆ’Ã‚Â¤ndern (z. B. wenn ein anderer Monitor Hauptbildschirm wird),
-	// deshalb wird er bei jedem Encoder-Start und jeder Positionsabfrage neu bestimmt.
+	// Adapter- und Ausgabeindizes ändern sich zur Laufzeit (anderer Hauptbildschirm, virtuelle Monitore),
+	// deshalb werden sie bei jedem Encoder-Start über den Monitornamen neu bestimmt (siehe screens).
 	adapter, err := display.ResolveAdapter(cfg.Capture.Adapter)
 	if err != nil {
 		return err
@@ -76,10 +75,7 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	}
 	for _, o := range outs {
 		log.Info("Monitor", "output", o.Index, "name", o.Name, "pos", fmt.Sprintf("%d,%d", o.Rect.Left, o.Rect.Top),
-			"size", fmt.Sprintf("%dx%d", o.Rect.W(), o.Rect.H()), "aktiv", o.Index == cfg.Capture.Output)
-	}
-	if cfg.Capture.Output >= len(outs) {
-		return fmt.Errorf("capture.output %d: Adapter %d hat nur %d Monitor(e)", cfg.Capture.Output, adapter, len(outs))
+			"size", fmt.Sprintf("%dx%d", o.Rect.W(), o.Rect.H()))
 	}
 	if printArgs {
 		os.Stdout.WriteString(cfg.FFmpeg)
@@ -90,14 +86,8 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		return nil
 	}
 
-	hub := stream.NewHub(log, func(ctx context.Context, onPacket func(capture.Packet)) error {
-		a, err := display.ResolveAdapter(cfg.Capture.Adapter)
-		if err != nil {
-			return err
-		}
-		return capture.Run(ctx, cfg, a, log, onPacket)
-	})
-	defer hub.Stop()
+	scr := screens.New(log, cfg)
+	defer scr.Stop()
 
 	var static fs.FS = web.Files
 	if webDir != "" {
@@ -105,25 +95,10 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	}
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: (&httpserver.Server{Log: log, Hub: hub, Static: static, Version: version, Gather: func() (int, error) {
-			a, err := display.ResolveAdapter(cfg.Capture.Adapter)
-			if err != nil {
-				return 0, err
-			}
-			r, err := display.OutputRect(a, cfg.Capture.Output)
-			if err != nil {
-				return 0, err
-			}
-			return winmgmt.Gather(r), nil
-		}, NewInput: func() *input.Session {
-			return input.NewSession(input.Windows{}, func() (display.Rect, error) {
-				a, err := display.ResolveAdapter(cfg.Capture.Adapter)
-				if err != nil {
-					return display.Rect{}, err
-				}
-				return display.OutputRect(a, cfg.Capture.Output)
-			})
-		}}).Handler(),
+		Handler: (&httpserver.Server{Log: log, Screens: scr, Static: static, Version: version,
+			NewInput: func(rect func() (display.Rect, error)) *input.Session {
+				return input.NewSession(input.Windows{}, rect)
+			}}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

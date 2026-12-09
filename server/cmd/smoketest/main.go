@@ -26,10 +26,14 @@ func main() {
 	// Standard an: Ohne Änderungen am Bild entstehen keine Frames (dup_frames: false), die fps-Messung wäre sinnlos.
 	flag.BoolVar(&wiggle, "wiggle", true, "während der Messung die Maus per WebSocket im Kreis bewegen (125 Hz)")
 	adapter := flag.Int("adapter", -1, "DXGI-Adapter des gestreamten Monitors (für -input), -1 = NVIDIA automatisch")
-	output := flag.Int("output", 0, "Monitor am Adapter (für -input)")
+	screen := flag.Int("screen", 0, "Bildschirm (0 = Hauptbildschirm)")
+	flag.IntVar(&sizeW, "w", 1600, "gemeldete Fensterbreite (virtuelle Monitore)")
+	flag.IntVar(&sizeH, "h", 900, "gemeldete Fensterhöhe (virtuelle Monitore)")
+	flag.StringVar(&resizeTo, "resize", "", "nach der halben Messdauer diese Größe melden, z. B. 1080x1920")
 	flag.Parse()
+	*url = fmt.Sprintf("%s?screen=%d", *url, *screen)
 	if *inputTest {
-		if err := runInput(*url, *adapter, *output); err != nil {
+		if err := runInput(*url, *adapter); err != nil {
 			fmt.Fprintln(os.Stderr, "FEHLER:", err)
 			os.Exit(1)
 		}
@@ -53,8 +57,23 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(16 << 20)
+	if err := sendSize(ctx, conn); err != nil {
+		return err
+	}
 	if wiggle {
 		go wiggleMouse(ctx, conn)
+	}
+	if resizeTo != "" {
+		var w, h int
+		if _, err := fmt.Sscanf(resizeTo, "%dx%d", &w, &h); err != nil {
+			return fmt.Errorf("-resize: %w", err)
+		}
+		go func() {
+			time.Sleep(dur / 2)
+			b, _ := json.Marshal(map[string]any{"type": "size", "w": w, "h": h})
+			_ = conn.Write(ctx, websocket.MessageText, b)
+			fmt.Printf("Größe gemeldet   %dx%d\n", w, h)
+		}()
 	}
 
 	var (
@@ -80,9 +99,19 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 		}
 		now := time.Now()
 		if typ == websocket.MessageText {
-			var m struct{ Type, Codec string }
-			if json.Unmarshal(b, &m) == nil && m.Type == "config" {
-				codec = m.Codec
+			var m struct {
+				Type, Codec, Mode, Name, Text string
+				W, H                          int
+			}
+			if json.Unmarshal(b, &m) == nil {
+				switch m.Type {
+				case "config":
+					codec = m.Codec
+				case "screen":
+					fmt.Printf("Bildschirm       %s %s %dx%d\n", m.Mode, m.Name, m.W, m.H)
+				case "error":
+					return fmt.Errorf("Server: %s", m.Text)
+				}
 			}
 			continue
 		}
@@ -172,4 +201,15 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 	}
 	fmt.Println("OK: Abnahmekriterien Etappe 1 (Aufbau, fps) erfüllt")
 	return nil
+}
+
+var (
+	sizeW, sizeH int
+	resizeTo     string
+)
+
+// sendSize meldet den Bildschirm an (wie der Browser direkt nach dem Verbinden).
+func sendSize(ctx context.Context, conn *websocket.Conn) error {
+	b, _ := json.Marshal(map[string]any{"type": "size", "w": sizeW, "h": sizeH})
+	return conn.Write(ctx, websocket.MessageText, b)
 }

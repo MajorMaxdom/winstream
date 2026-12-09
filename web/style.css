@@ -60,6 +60,7 @@ button.icon {
 button.icon:hover { color: var(--text); border-color: var(--border); }
 button.icon[aria-pressed="true"] { color: var(--accent); }
 button.icon:focus-visible { outline: 1px solid var(--accent); }
+button.icon:disabled { opacity: 0.35; cursor: default; border-color: transparent; }
 button.icon svg {
   width: 16px;
   height: 16px;

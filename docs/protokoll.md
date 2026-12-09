@@ -34,6 +34,14 @@ Wird beim Verbinden und bei jedem neuen Encoder-Lauf gesendet.
 
 Erste Nachricht jeder Verbindung. Weicht die Version bei einer neuen Verbindung von der zuvor gesehenen ab, lädt die Seite sich neu.
 
+### `screen` (Text, seit 0.3.0)
+
+Nach der Anmeldung und nach jeder Größenänderung: `{"type":"screen","index":0,"count":2,"mode":"virtual","name":"\\\\.\\DISPLAY6","w":1704,"h":924}`. `count` = verfügbare Bildschirme im aktuellen Modus, `w`/`h` = tatsächliche Auflösung.
+
+### `error` (Text, seit 0.3.0)
+
+`{"type":"error","text":"…"}`, z. B. wenn der gewählte Bildschirm nicht existiert.
+
 ### `pong` (Text)
 
 ```json
@@ -43,6 +51,12 @@ Erste Nachricht jeder Verbindung. Weicht die Version bei einer neuen Verbindung 
 Daraus berechnet der Client RTT und Uhrenversatz und schätzt die Latenz vom Server-Empfang bis zur Anzeige.
 
 ## Client → Server (Text)
+
+### Bildschirm wählen und Größe melden (seit 0.3.0)
+
+Die WebSocket-URL wählt den Bildschirm: `/ws?screen=N` (0 = Hauptbildschirm). Direkt nach dem Öffnen schickt der Client `{"type":"size","w":1710,"h":924}` (Bildfläche in CSS-Pixeln); erst damit meldet der Server den Bildschirm an und beginnt zu streamen. Ändert sich die Fenstergröße und bleibt sie 1 s stabil, schickt der Client erneut `size`. Im virtuellen Modus ersetzt der Server dann den Monitor durch einen in der neuen Größe (Breite auf Vielfache von 8 abgerundet, 800×600 bis 3840×2160; etwa 0,2 s plus Encoder-Neustart). Melden mehrere Clients denselben Bildschirm, gilt die zuletzt gemeldete Größe.
+
+`{"type":"gather"}` holt alle Fenster auf den Bildschirm dieses Clients.
 
 - `{"type":"idr","code":"<Grund>"}`: Keyframe anfordern, nach einem Decoderfehler oder bei dauerhaftem Rückstau
 - `{"type":"ping","t":<µs>}`: Zeitabgleich
