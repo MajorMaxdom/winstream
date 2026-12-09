@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.2.8] – 2026-12-09
+
+### Neu
+- Button „Fenster herholen“: holt alle normalen Fenster, die nicht auf dem gestreamten Monitor liegen, mittig dorthin. Maximierte Fenster bleiben maximiert, Taskleiste und Desktop werden nicht angefasst.
+
 ## [0.2.7] – 2026-12-09
 
 ### Neu

@@ -23,10 +23,11 @@ import (
 	"winstream/server/internal/httpserver"
 	"winstream/server/internal/input"
 	"winstream/server/internal/stream"
+	"winstream/server/internal/winmgmt"
 	"winstream/web"
 )
 
-var version = "0.2.7"
+var version = "0.2.8"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
@@ -60,7 +61,7 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	log.Info("winstream", "version", version, "config", cfgPath)
 
 	display.SetDPIAware()
-	// Der Adapterindex kann sich zur Laufzeit ÃƒÂ¤ndern (z. B. wenn ein anderer Monitor Hauptbildschirm wird),
+	// Der Adapterindex kann sich zur Laufzeit ÃƒÆ’Ã‚Â¤ndern (z. B. wenn ein anderer Monitor Hauptbildschirm wird),
 	// deshalb wird er bei jedem Encoder-Start und jeder Positionsabfrage neu bestimmt.
 	adapter, err := display.ResolveAdapter(cfg.Capture.Adapter)
 	if err != nil {
@@ -102,7 +103,17 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	}
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: (&httpserver.Server{Log: log, Hub: hub, Static: static, Version: version, NewInput: func() *input.Session {
+		Handler: (&httpserver.Server{Log: log, Hub: hub, Static: static, Version: version, Gather: func() (int, error) {
+			a, err := display.ResolveAdapter(cfg.Capture.Adapter)
+			if err != nil {
+				return 0, err
+			}
+			r, err := display.OutputRect(a, cfg.Capture.Output)
+			if err != nil {
+				return 0, err
+			}
+			return winmgmt.Gather(r), nil
+		}, NewInput: func() *input.Session {
 			return input.NewSession(input.Windows{}, func() (display.Rect, error) {
 				a, err := display.ResolveAdapter(cfg.Capture.Adapter)
 				if err != nil {

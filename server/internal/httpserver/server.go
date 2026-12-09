@@ -21,6 +21,7 @@ type Server struct {
 	Static   fs.FS
 	NewInput func() *input.Session // nil = Eingabe aus
 	Version  string
+	Gather   func() (int, error) // Fenster auf den gestreamten Monitor holen; nil = aus
 }
 
 func (s *Server) Handler() http.Handler {
@@ -107,6 +108,11 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			case "idr":
 				c.WantKey()
 				s.Hub.RequestIDR("Browser: " + m.Code)
+			case "gather":
+				if s.Gather != nil {
+					n, err := s.Gather()
+					log.Info("Fenster hergeholt", "anzahl", n, "err", err)
+				}
 			case "ping":
 				pong, _ := json.Marshal(map[string]any{"type": "pong", "t": m.T, "server": time.Now().UnixMicro()})
 				c.SendText(pong)
