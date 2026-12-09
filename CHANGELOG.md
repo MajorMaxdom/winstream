@@ -2,6 +2,15 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.2.9] – 2026-12-09
+
+### Neu
+- Virtueller Anzeigetreiber SudoVDA 1.10.9 installiert. Paket `vdisplay` (IOCTL-Steuerung: Monitor anlegen/entfernen, Render-GPU, Watchdog) und Testprogramm `vdtest`. Ergebnis: Ein virtueller Monitor mit 1366×900 erscheint nach 270 ms als Output der P620 und wird mit ddagrab + NVENC aufgenommen.
+
+### Geändert
+- Neustart nach Encoder-Fehlern zuerst nach 100 ms, bei wiederholten Fehlern bis 2 s. Eine Änderung der Bildschirmanordnung kostet damit etwa 0,7 s statt 2,4 s Standbild.
+- Panics werden bei `-log` in die Logdatei geschrieben; Exit-Code 3, wenn die Logdatei nicht geöffnet werden kann
+
 ## [0.2.8] – 2026-12-09
 
 ### Neu

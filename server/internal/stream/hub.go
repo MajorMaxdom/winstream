@@ -136,19 +136,27 @@ func (h *Hub) startLocked() {
 	go h.run(ctx)
 }
 
-// run hält den Encoder am Leben, bis ctx beendet wird (Neustart nach Fehlern mit Pause).
+// run hält den Encoder am Leben, bis ctx beendet wird. Nach einem Fehler wird schnell neu gestartet
+// (Änderungen der Bildschirmanordnung beenden ddagrab mit ACCESS_LOST, danach klappt es meist sofort);
+// bei wiederholten Fehlern wächst die Pause bis 2 s.
 func (h *Hub) run(ctx context.Context) {
+	delay := 100 * time.Millisecond
 	for {
+		start := time.Now()
 		err := h.runner(ctx, h.onPacket)
 		if ctx.Err() != nil {
 			return
 		}
-		h.log.Error("Encoder-Fehler, Neustart in 2 s", "err", err)
+		if time.Since(start) > 10*time.Second {
+			delay = 100 * time.Millisecond // lief eine Weile: einmaliger Fehler
+		}
+		h.log.Error("Encoder-Fehler, Neustart", "in", delay, "err", err)
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(2 * time.Second):
+		case <-time.After(delay):
 		}
+		delay = min(delay*3, 2*time.Second)
 	}
 }
 

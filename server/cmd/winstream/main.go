@@ -1,4 +1,4 @@
-﻿// winstream: Windows-Desktop per NVENC und WebSocket in den Browser streamen.
+// winstream: Windows-Desktop per NVENC und WebSocket in den Browser streamen.
 package main
 
 import (
@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -27,7 +28,7 @@ import (
 	"winstream/web"
 )
 
-var version = "0.2.8"
+var version = "0.2.9"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
@@ -40,11 +41,12 @@ func main() {
 	if *logPath != "" {
 		f, err := os.OpenFile(*logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 		if err != nil {
-			os.Exit(2)
+			os.Exit(3) // 2 ist bei Go der Exit-Code einer Panic
 		}
 		defer f.Close()
 		out = f
-		stdlog.SetOutput(f) // Meldungen von net/http (z. B. TLS-Fehler) ebenfalls in die Datei
+		stdlog.SetOutput(f)                               // Meldungen von net/http (z. B. TLS-Fehler) ebenfalls in die Datei
+		_ = debug.SetCrashOutput(f, debug.CrashOptions{}) // Panics landen sonst im Nichts (kein Konsolenfenster)
 	}
 	log := slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	if err := run(log, *cfgPath, *webDir, *printArgs); err != nil {
