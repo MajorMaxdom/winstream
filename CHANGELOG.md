@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.1.1] – 2026-12-09
+
+### Behoben
+- Das Bild passt sich jetzt seitenrichtig an die Fenstergröße an und wird nicht mehr abgeschnitten
+
 ## [0.1.0] – 2026-12-09
 
 Etappe 1: Bild im Browser.

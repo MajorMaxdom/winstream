@@ -80,9 +80,14 @@ button.icon svg {
   background: #000;
 }
 
+/* Bild immer seitenrichtig ins Fenster einpassen (verkleinern und vergrößern). */
 #screen {
-  max-width: 100%;
-  max-height: 100%;
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   image-rendering: auto;
 }
 
@@ -103,6 +108,9 @@ button.icon svg {
 
 #message {
   position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
   padding: 12px 16px;
   max-width: 480px;
   background: var(--surface);
