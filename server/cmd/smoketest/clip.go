@@ -19,8 +19,8 @@ import (
 	"github.com/coder/websocket"
 )
 
-// runClip prüft die Zwischenablage Ende zu Ende: setzen und die Meldung des Servers abwarten.
-// Meldet keinen Bildschirm an, stört also laufende Nutzer nicht. Überschreibt die Windows-Zwischenablage.
+// runClip checks the clipboard end to end: set it and wait for the server's message.
+// Does not attach to a screen, so it does not disturb current users. Overwrites the Windows clipboard.
 func runClip(url string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -31,7 +31,7 @@ func runClip(url string) error {
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(16 << 20)
-	want := fmt.Sprintf("winstream-Test äöü€\n%d", time.Now().UnixNano())
+	want := fmt.Sprintf("winstream test äöü€\n%d", time.Now().UnixNano())
 	b, _ := json.Marshal(map[string]string{"type": "clip", "text": want})
 	t0 := time.Now()
 	if err := conn.Write(ctx, websocket.MessageText, b); err != nil {
@@ -40,7 +40,7 @@ func runClip(url string) error {
 	for {
 		_, b, err := conn.Read(ctx)
 		if err != nil {
-			return fmt.Errorf("keine Meldung der Zwischenablage: %w", err)
+			return fmt.Errorf("no message about the clipboard: %w", err)
 		}
 		var m struct {
 			Type, Text string
@@ -50,14 +50,14 @@ func runClip(url string) error {
 			continue
 		}
 		if m.Text != want || !m.Own {
-			return fmt.Errorf("unerwarteter Inhalt (own=%v, %d Zeichen)", m.Own, len(m.Text))
+			return fmt.Errorf("unexpected content (own=%v, %d characters)", m.Own, len(m.Text))
 		}
 		fmt.Printf("Text OK (%d ms)\n", time.Since(t0).Milliseconds())
 		return clipImage(ctx, client, conn, url)
 	}
 }
 
-// clipImage schickt ein Bild in Screenshotgröße per HTTP, wartet auf die Meldung und holt es wieder ab.
+// clipImage sends an image of screenshot size over HTTP, waits for the message and fetches it again.
 func clipImage(ctx context.Context, client *http.Client, conn *websocket.Conn, url string) error {
 	img := image.NewNRGBA(image.Rect(0, 0, 2560, 1440))
 	for y := range 1440 {
@@ -90,13 +90,13 @@ func clipImage(ctx context.Context, client *http.Client, conn *websocket.Conn, u
 	t0 := time.Now()
 	size := buf.Len()
 	if _, code, err := do("POST", "/clip", &buf); err != nil || code != http.StatusNoContent {
-		return fmt.Errorf("Bild senden: %d %w", code, err)
+		return fmt.Errorf("send image: %d %w", code, err)
 	}
 	sent := time.Since(t0)
 	for {
 		_, b, err := conn.Read(ctx)
 		if err != nil {
-			return fmt.Errorf("keine Meldung des Bildes: %w", err)
+			return fmt.Errorf("no message about the image: %w", err)
 		}
 		var m struct {
 			Type  string
@@ -108,26 +108,26 @@ func clipImage(ctx context.Context, client *http.Client, conn *websocket.Conn, u
 		t1 := time.Now()
 		b, code, err := do("GET", fmt.Sprintf("/clip?seq=%d", m.Image), nil)
 		if err != nil || code != http.StatusOK {
-			return fmt.Errorf("Bild holen: %d %w", code, err)
+			return fmt.Errorf("fetch image: %d %w", code, err)
 		}
 		fetched := time.Since(t1)
 		got, err := png.Decode(bytes.NewReader(b))
 		if err != nil || got.Bounds() != img.Bounds() {
-			return fmt.Errorf("Bild kommt verändert zurück: %v", err)
+			return fmt.Errorf("image comes back changed: %v", err)
 		}
 		for y := range 1440 {
 			for x := range 2560 {
 				if c := color.NRGBAModel.Convert(got.At(x, y)); c != img.NRGBAAt(x, y) {
-					return fmt.Errorf("Pixel %d,%d: %v statt %v", x, y, c, img.NRGBAAt(x, y))
+					return fmt.Errorf("pixel %d,%d: %v instead of %v", x, y, c, img.NRGBAAt(x, y))
 				}
 			}
 		}
 		_, code, _ = do("GET", fmt.Sprintf("/clip?seq=%d", m.Image+1), nil)
-		_, bad, _ := do("POST", "/clip", strings.NewReader("kein Bild"))
+		_, bad, _ := do("POST", "/clip", strings.NewReader("not an image"))
 		if code != http.StatusNotFound || bad != http.StatusUnsupportedMediaType {
-			return fmt.Errorf("Fehlerfälle: %d, %d", code, bad)
+			return fmt.Errorf("error cases: %d, %d", code, bad)
 		}
-		fmt.Printf("Bild OK (%.1f MB, setzen %d ms, holen %d ms)\n", float64(size)/1e6, sent.Milliseconds(), fetched.Milliseconds())
+		fmt.Printf("image OK (%.1f MB, set %d ms, fetch %d ms)\n", float64(size)/1e6, sent.Milliseconds(), fetched.Milliseconds())
 		return clipFiles(ctx, do, conn)
 	}
 }
@@ -137,9 +137,9 @@ type multipartBody struct {
 	contentType string
 }
 
-// clipFiles schickt zwei Dateien, wartet auf die Meldung und holt sie als ZIP wieder ab.
+// clipFiles sends two files, waits for the message and fetches them again as ZIP.
 func clipFiles(ctx context.Context, do func(string, string, io.Reader) ([]byte, int, error), conn *websocket.Conn) error {
-	want := map[string][]byte{"Übung 1.txt": []byte("eins"), "groß.bin": bytes.Repeat([]byte("winstream"), 2_000_000)}
+	want := map[string][]byte{"Übung 1.txt": []byte("one"), "groß.bin": bytes.Repeat([]byte("winstream"), 2_000_000)}
 	body := &multipartBody{}
 	mw := multipart.NewWriter(body)
 	for name, b := range want {
@@ -153,13 +153,13 @@ func clipFiles(ctx context.Context, do func(string, string, io.Reader) ([]byte, 
 	body.contentType = mw.FormDataContentType()
 	t0 := time.Now()
 	if b, code, err := do("POST", "/files", body); err != nil || code != http.StatusNoContent {
-		return fmt.Errorf("Dateien senden: %d %s %w", code, b, err)
+		return fmt.Errorf("send files: %d %s %w", code, b, err)
 	}
 	sent := time.Since(t0)
 	for {
 		_, b, err := conn.Read(ctx)
 		if err != nil {
-			return fmt.Errorf("keine Meldung der Dateien: %w", err)
+			return fmt.Errorf("no message about the files: %w", err)
 		}
 		var m struct {
 			Type  string
@@ -171,7 +171,7 @@ func clipFiles(ctx context.Context, do func(string, string, io.Reader) ([]byte, 
 		}
 		b, code, err := do("GET", fmt.Sprintf("/files?seq=%d", m.Seq), nil)
 		if err != nil || code != http.StatusOK {
-			return fmt.Errorf("Dateien holen: %d %w", code, err)
+			return fmt.Errorf("fetch files: %d %w", code, err)
 		}
 		z, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
 		if err != nil {
@@ -184,17 +184,17 @@ func clipFiles(ctx context.Context, do func(string, string, io.Reader) ([]byte, 
 			}
 			got, err := io.ReadAll(r)
 			if err != nil || !bytes.Equal(got, want[f.Name]) {
-				return fmt.Errorf("%s kommt verändert zurück: %v", f.Name, err)
+				return fmt.Errorf("%s comes back changed: %v", f.Name, err)
 			}
 			delete(want, f.Name)
 		}
 		if len(want) != 0 {
-			return fmt.Errorf("%d Datei(en) fehlen im ZIP", len(want))
+			return fmt.Errorf("%d file(s) missing in the ZIP", len(want))
 		}
 		if _, code, _ := do("GET", fmt.Sprintf("/files?seq=%d", m.Seq+1), nil); code != http.StatusNotFound {
-			return fmt.Errorf("veraltete Nummer: %d", code)
+			return fmt.Errorf("outdated number: %d", code)
 		}
-		fmt.Printf("Dateien OK (18 MB, senden %d ms)\n", sent.Milliseconds())
+		fmt.Printf("files OK (18 MB, send %d ms)\n", sent.Milliseconds())
 		return nil
 	}
 }

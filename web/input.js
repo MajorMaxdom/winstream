@@ -1,11 +1,11 @@
-// Eingabe: Maus, Mausrad, Tastatur und Pointer Lock -> JSON-Nachrichten an den Server (docs/protokoll.md).
+// Input: mouse, wheel, keyboard and pointer lock -> JSON messages to the server (docs/protocol.md).
 
-const MAX_BUFFERED = 256 * 1024; // Mausbewegungen verwerfen, wenn der Socket sich staut
+const MAX_BUFFERED = 256 * 1024; // drop mouse movements when the socket is backed up
 
 export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isLive, onPaste }) {
-  // Beim Einfügen muss der lokale Text vor Strg+V beim Server sein. Bis der Browser ihn per paste-Event liefert,
-  // warten alle Eingaben (auch das Loslassen von Strg) in dieser Schlange.
-  // Große Bilder liefert der Browser erst spät. Kommt gar kein Event, wartet das nächste Einfügen nur noch kurz.
+  // When pasting, the local text has to reach the server before Ctrl+V. Until the browser delivers it with the paste
+  // event, all input (also releasing Ctrl) waits in this queue.
+  // Browsers deliver large images late. If no event arrives at all, the next paste only waits briefly.
   const PASTE_WAIT = 1500, PASTE_WAIT_SHORT = 300, UPLOAD_WAIT = 15000, FILES_WAIT = 2000; // ms
   let pasteWait = PASTE_WAIT;
   let held = null;
@@ -33,7 +33,7 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
 
   const ok = () => isLive();
 
-  // Position im Bild (0..1) unter Berücksichtigung von object-fit: contain.
+  // Position in the picture (0..1), taking object-fit: contain into account.
   function normPos(e) {
     const r = canvas.getBoundingClientRect();
     const vw = canvas.width, vh = canvas.height;
@@ -48,7 +48,7 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
     return p && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
   }
 
-  // Bildpixel pro CSS-Pixel: Gefangene Bewegung soll sich wie die normale Maus anfühlen.
+  // Picture pixels per CSS pixel: captured movement should feel like the normal mouse.
   function videoScale() {
     const r = canvas.getBoundingClientRect();
     if (!canvas.width || !r.width) return 1;
@@ -84,7 +84,7 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
   });
 
   window.addEventListener("mouseup", (e) => {
-    if (e.button === 3 || e.button === 4) e.preventDefault(); // Browser-Zurück/Vor verhindern
+    if (e.button === 3 || e.button === 4) e.preventDefault(); // prevent the browser's back/forward
     if (!(buttonsDown & (1 << e.button))) return;
     buttonsDown &= ~(1 << e.button);
     send({ type: "mbtn", b: e.button, down: false });
@@ -95,14 +95,14 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
   canvas.addEventListener("wheel", (e) => {
     if (!ok()) return;
     e.preventDefault();
-    // In WHEEL_DELTA-Einheiten (120 = eine Raste). Chrome/Edge: 100 px pro Raste, Firefox: 3 Zeilen.
+    // In units of WHEEL_DELTA (120 = one notch). Chrome/Edge: 100 px per notch, Firefox: 3 lines.
     const f = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 360 : 1.2;
     send({ type: "wheel", dx: e.deltaX * f, dy: -e.deltaY * f });
   }, { passive: false });
 
-  // Tastatur: physische Tastenposition (code); das Layout wendet der Server an.
-  // Mac: Cmd wirkt als Strg (Cmd+C kopiert in Windows). Solange Cmd gedrückt ist, meldet macOS das
-  // Loslassen anderer Tasten nicht. Solche Tasten werden deshalb sofort wieder losgelassen.
+  // Keyboard: physical key position (code); the server applies the layout.
+  // Mac: Cmd acts as Ctrl (Cmd+C copies in Windows). While Cmd is held, macOS does not report the release of other
+  // keys. Such keys are therefore released at once.
   const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
   const MAC_CMD = { MetaLeft: "ControlLeft", MetaRight: "ControlRight", OSLeft: "ControlLeft", OSRight: "ControlRight" };
   const MODIFIERS = new Set(["ShiftLeft", "ShiftRight", "ControlLeft", "ControlRight", "AltLeft", "AltRight",
@@ -118,7 +118,7 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
   function onKey(e, down) {
     if (e.target.closest && e.target.closest("#manage")) return; // the panel has its own buttons and fields
     if (!ok() || e.isComposing || !e.code || e.code === "Unidentified") return;
-    if (down && !e.repeat && isPaste(e)) holdForPaste(); // ohne preventDefault, sonst kommt kein paste-Event
+    if (down && !e.repeat && isPaste(e)) holdForPaste(); // without preventDefault, otherwise there is no paste event
     else e.preventDefault();
     let code = e.code;
     if (isMac && MAC_CMD[code]) {
@@ -130,7 +130,7 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
         send({ type: "key", code, down: true });
         send({ type: "key", code, down: false });
       }
-      return; // ein eventuelles echtes keyup ist dann überflüssig
+      return; // a real keyup that may follow is superfluous then
     }
     send({ type: "key", code, down });
   }
@@ -140,11 +140,11 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
   window.addEventListener("paste", async (e) => {
     if (!ok()) return;
     e.preventDefault();
-    const viaKey = performance.now() - lastPasteKey < 2000; // auch ein verspätetes Event gehört zu Strg+V
+    const viaKey = performance.now() - lastPasteKey < 2000; // a late event belongs to Ctrl+V too
     pasteWait = PASTE_WAIT;
     const d = e.clipboardData;
     const all = d ? [...d.files] : [];
-    // Ein kopiertes Bild (kein kopiertes Dateisymbol) heißt in allen Browsern image.png.
+    // A copied image (not a copied file icon) is called image.png in all browsers.
     const isBitmap = all.length === 1 && all[0].type.startsWith("image/") && /^image\.\w+$/.test(all[0].name);
     const upload = onPaste({
       text: d ? d.getData("text/plain") : "",
@@ -152,8 +152,8 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
       files: isBitmap ? [] : all,
     });
     if (viaKey) {
-      // Bilder und Dateien müssen erst in Windows angekommen sein. Große Dateien blockieren die Eingabe nicht: Dann
-      // entfällt dieses Strg+V, und ein Hinweis meldet, sobald sie bereit sind.
+      // Images and files have to arrive in Windows first. Large files do not block the input: then this Ctrl+V is
+      // left out, and a message tells as soon as they are ready.
       clearTimeout(pasteTimer);
       if (held && upload) {
         const mine = held;
@@ -170,13 +170,13 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
       return;
     }
     if (upload && (await upload.done) === false) return;
-    // Einfügen über das Browsermenü oder die Handytastatur: Strg+V selbst auslösen.
+    // Pasting from the browser menu or the phone keyboard: trigger Ctrl+V ourselves.
     for (const down of [true, false]) {
       for (const code of down ? ["ControlLeft", "KeyV"] : ["KeyV", "ControlLeft"]) send({ type: "key", code, down });
     }
   });
 
-  // Nichts darf hängen bleiben, wenn das Fenster den Fokus verliert.
+  // Nothing may get stuck when the window loses the focus.
   function reset() {
     buttonsDown = 0;
     cmdDown = false;
@@ -186,9 +186,9 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
   document.addEventListener("visibilitychange", () => { if (document.hidden) reset(); });
 
   // ---- Touch ----
-  // Tippen = Klick, langes Drücken = Rechtsklick, Ziehen = Maus mit gedrückter Taste ziehen,
-  // zwei Finger = Scrollen (der Inhalt folgt den Fingern). Ein Doppeltipp nahe am letzten Tipp nutzt
-  // dieselbe Position, sonst erkennt Windows den Doppelklick wegen der Fingerungenauigkeit nicht.
+  // Tap = click, long press = right click, drag = drag with the button pressed,
+  // two fingers = scroll (the content follows the fingers). A double tap close to the last tap uses the same
+  // position, otherwise Windows does not recognize the double click because fingers are imprecise.
   const LONG_PRESS = 500, MOVE_TOL = 10, DOUBLE_TAP_MS = 400, DOUBLE_TAP_PX = 24, TOUCH_WHEEL = 3;
   const touches = new Map(); // pointerId -> {x, y}
   let gesture = null; // {mode: "pending"|"drag"|"scroll"|"done", sx, sy, p, timer, last}
@@ -210,7 +210,7 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
 
   canvas.addEventListener("pointerdown", (e) => {
     if (e.pointerType !== "touch" || !ok()) return;
-    e.preventDefault(); // keine zusätzlichen Maus-Events vom Browser
+    e.preventDefault(); // no additional mouse events from the browser
     canvas.setPointerCapture(e.pointerId);
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touches.size === 1) {
@@ -264,7 +264,7 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
       gesture.mode = "done";
     }
     if (gesture && gesture.mode === "scroll" && touches.size === 1) {
-      gesture.last = centroid(); // ein Finger bleibt: weiter scrollen, wenn der zweite zurückkommt
+      gesture.last = centroid(); // one finger stays: keep scrolling when the second one comes back
       return;
     }
     if (touches.size === 0) endGesture();
@@ -273,9 +273,9 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
   canvas.addEventListener("pointercancel", touchEnd);
 
   // ---- Bildschirmtastatur (Handy) ----
-  // Ein unsichtbares Textfeld holt die Tastatur. Handy-Tastaturen liefern keine Tastencodes, deshalb geht
-  // der Text als Unicode an den Server. Ein Platzhalterzeichen im Feld sorgt dafür, dass Rücktaste auch bei
-  // "leerem" Feld ein Ereignis auslöst.
+  // An invisible text field calls up the keyboard. Phone keyboards deliver no key codes, so the text goes to the
+  // server as Unicode. A placeholder character in the field makes Backspace trigger an event even when the field
+  // is "empty".
   const SENTINEL = " ";
   let kbdOpen = false;
   function resetKbd() {
@@ -317,7 +317,7 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
   kbd.addEventListener("focus", () => { kbdOpen = true; resetKbd(); document.body.classList.add("kbd-open"); });
   kbd.addEventListener("blur", () => { kbdOpen = false; document.body.classList.remove("kbd-open"); });
 
-  // Pointer Lock: relative Bewegung, z. B. für 3D-Anwendungen. Esc beendet ihn.
+  // Pointer lock: relative movement, for example for 3D applications. Esc ends it.
   document.addEventListener("pointerlockchange", () => {
     locked = document.pointerLockElement === canvas;
     document.body.classList.toggle("locked", locked);
@@ -329,17 +329,17 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
         document.exitPointerLock();
         return;
       }
-      // Ohne unadjustedMovement: Die Mausgeschwindigkeit des lokalen Systems gilt, wie gewohnt.
+      // Without unadjustedMovement: the mouse speed of the local system applies, as usual.
       const p = canvas.requestPointerLock();
       if (p && p.catch) p.catch(() => {});
     },
-    // Strg+Alt+Entf kann der Browser nicht senden und SendInput nicht auslösen: Task-Manager stattdessen.
+    // Browsers cannot send Ctrl+Alt+Del and SendInput cannot trigger it: Task Manager instead.
     sendTaskManager() {
       const keys = ["ControlLeft", "ShiftLeft", "Escape"];
       for (const code of keys) send({ type: "key", code, down: true });
       for (const code of keys.reverse()) send({ type: "key", code, down: false });
     },
-    // Windows-Taste (auf dem Mac ist Cmd = Strg)
+    // Windows key (on a Mac Cmd = Ctrl)
     sendWinKey() {
       send({ type: "key", code: "MetaLeft", down: true });
       send({ type: "key", code: "MetaLeft", down: false });

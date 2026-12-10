@@ -1,9 +1,9 @@
-// Package screens verwaltet die streambaren Bildschirme: entweder die physischen Monitore der GPU oder
-// virtuelle Monitore (SudoVDA), deren Auflösung dem Browserfenster folgt. Jeder Bildschirm hat einen
-// eigenen Encoder (stream.Hub); jedes Browserfenster zeigt genau einen davon.
+// Package screens manages the screens that can be streamed: either the physical monitors of the GPU or
+// virtual monitors (SudoVDA) whose resolution follows the browser window. Every screen has its own
+// encoder (stream.Hub); every browser window shows exactly one of them.
 //
-// Der Modus wird entschieden, wenn der erste Client kommt und kein Bildschirm aktiv ist:
-// physische Monitore eingeschaltet (DDC/CI) → physisch, sonst virtuell. Danach wacht watch_windows.go über Änderungen.
+// The mode is decided when the first client arrives and no screen is active: physical monitors
+// switched on (DDC/CI) → physical, otherwise virtual. After that watch_windows.go looks out for changes.
 package screens
 
 import (
@@ -31,21 +31,21 @@ const (
 	ModeVirtual  = "virtual"
 )
 
-// Info beschreibt einen Bildschirm für den Client.
+// Info describes a screen for the client.
 type Info struct {
 	Type  string `json:"type"` // "screen"
 	Index int    `json:"index"`
-	Count int    `json:"count"` // so viele Bildschirme sind in diesem Modus verfügbar
+	Count int    `json:"count"` // number of screens available in this mode
 	Mode  string `json:"mode"`
 	Name  string `json:"name"`
 	W     int32  `json:"w"`
 	H     int32  `json:"h"`
-	Scale int    `json:"scale"` // Windows-Skalierung in Prozent (virtuell)
-	Power bool   `json:"power"` // physische Monitore lassen sich schalten (SetMonitors)
+	Scale int    `json:"scale"` // Windows scaling in percent (virtual)
+	Power bool   `json:"power"` // physical monitors can be switched on and off (SetMonitors)
 }
 
-// capTarget ist der Monitor, den der Encoder eines Bildschirms aufnimmt. Er wird ohne Manager-Sperre gelesen:
-// Während einer Anordnungsänderung wartet der Manager mit gehaltener Sperre auf das Ende der Encoder.
+// capTarget is the monitor the encoder of a screen captures. It is read without the manager's lock:
+// while the layout changes, the manager holds the lock and waits for the encoders to end.
 type capTarget struct {
 	name    string
 	virtual bool
@@ -56,13 +56,13 @@ type slot struct {
 	idx      int
 	hub      *stream.Hub
 	refs     int
-	name     string // \\.\DISPLAYn, der gerade aufgenommen wird
+	name     string // \\.\DISPLAYn that is being captured
 	virt     *vdisplay.Monitor
 	w, h     int
-	want     int // gewünschte Windows-Skalierung in Prozent
-	scale    int // eingestellte Skalierung
+	want     int // wanted Windows scaling in percent
+	scale    int // applied scaling
 	teardown *time.Timer
-	measure  int // Clients mit laufender Latenzmessung
+	measure  int // clients with a running latency measurement
 	clock    *winmgmt.Clock
 }
 
@@ -71,15 +71,15 @@ type Manager struct {
 	cfg config.Config
 
 	mu          sync.Mutex
-	mode        string // "" = nichts aktiv
+	mode        string // "" = nothing active
 	physical    []string
 	prevPrimary string
 	slots       []*slot
 	dev         *vdisplay.Device
 	pingStop    context.CancelFunc
 	watchStop   context.CancelFunc
-	changed     chan struct{} // gehört zur laufenden Sitzung, wird beim Wechsel des Modus geschlossen
-	powering    atomic.Bool   // SetMonitors läuft
+	changed     chan struct{} // belongs to the current session, closed when the mode changes
+	powering    atomic.Bool   // SetMonitors is running
 }
 
 func New(log *slog.Logger, cfg config.Config) *Manager {
@@ -94,7 +94,7 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 			}
 			c := cfg
 			c.Capture.Output = out
-			if virtual { // Auflösung folgt schon dem Fenster, nicht skalieren
+			if virtual { // the resolution already follows the window, do not scale
 				c.Capture.Width, c.Capture.Height = 0, 0
 			}
 			c.LimitFPS(c.Screens.Framerate)
@@ -117,13 +117,13 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 	return m
 }
 
-// Attach meldet einen Client für Bildschirm idx an. w/h ist die Fenstergröße des Clients (für virtuelle Monitore).
-// Wird changed geschlossen, hat der Modus gewechselt: Der Client muss sich trennen und neu anmelden.
+// Attach registers a client for screen idx. w/h is the size of the client's window (for virtual monitors).
+// When changed is closed, the mode has changed: the client has to disconnect and register again.
 func (m *Manager) Attach(idx, w, h int, dpr float64, zoom int) (hub *stream.Hub, info Info, changed <-chan struct{}, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if idx < 0 || idx >= len(m.slots) {
-		return nil, Info{}, nil, fmt.Errorf("Bildschirm %d gibt es nicht (höchstens %d)", idx+1, len(m.slots))
+		return nil, Info{}, nil, fmt.Errorf("there is no screen %d (at most %d)", idx+1, len(m.slots))
 	}
 	if m.mode == "" {
 		if err := m.beginLocked(); err != nil {
@@ -133,7 +133,7 @@ func (m *Manager) Attach(idx, w, h int, dpr float64, zoom int) (hub *stream.Hub,
 	s := m.slots[idx]
 	if m.mode == ModePhysical {
 		if idx >= len(m.physical) {
-			return nil, Info{}, nil, fmt.Errorf("Bildschirm %d: nur %d physische(r) Monitor(e)", idx+1, len(m.physical))
+			return nil, Info{}, nil, fmt.Errorf("screen %d: only %d physical monitor(s)", idx+1, len(m.physical))
 		}
 		s.setName(m.physical[idx])
 	} else if err := m.ensureVirtualLocked(s, w, h, dpr, zoom); err != nil {
@@ -190,12 +190,12 @@ func (m *Manager) Output(idx int) (adapter, out int, err error) {
 	return
 }
 
-// Resize passt einen virtuellen Bildschirm an eine neue Fenstergröße an (physisch: ohne Wirkung).
+// Resize adapts a virtual screen to a new window size (physical: no effect).
 func (m *Manager) Resize(idx, w, h int, dpr float64, zoom int) (Info, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if idx < 0 || idx >= len(m.slots) {
-		return Info{}, false, errors.New("ungültiger Bildschirm")
+		return Info{}, false, errors.New("invalid screen")
 	}
 	s := m.slots[idx]
 	if m.mode != ModeVirtual || s.refs == 0 {
@@ -209,14 +209,14 @@ func (m *Manager) Resize(idx, w, h int, dpr float64, zoom int) (Info, bool, erro
 	return m.infoLocked(s), err == nil, err
 }
 
-// Detach meldet einen Client ab. Ist der Bildschirm danach ungenutzt, wird er nach cfg.Screens.Idle abgebaut.
-// changed stammt von Attach.
+// Detach unregisters a client. If nobody uses the screen any more, it is removed after cfg.Screens.Idle.
+// changed comes from Attach.
 func (m *Manager) Detach(idx int, changed <-chan struct{}) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	select {
 	case <-changed:
-		return // diese Sitzung ist schon abgebaut
+		return // this session is already gone
 	default:
 	}
 	s := m.slots[idx]
@@ -236,7 +236,7 @@ func (m *Manager) Detach(idx int, changed <-chan struct{}) {
 	})
 }
 
-// Rect liefert die aktuelle Position des Bildschirms auf dem Desktop (für Eingabe und Fenster-Holen).
+// Rect returns the current position of the screen on the desktop (for input and for fetching windows).
 func (m *Manager) Rect(idx int) (display.Rect, error) {
 	a, out, _, err := m.output(idx)
 	if err != nil {
@@ -245,7 +245,7 @@ func (m *Manager) Rect(idx int) (display.Rect, error) {
 	return display.OutputRect(a, out)
 }
 
-// Gather holt alle Fenster auf Bildschirm idx.
+// Gather moves all windows to screen idx.
 func (m *Manager) Gather(idx int) (int, error) {
 	r, err := m.Rect(idx)
 	if err != nil {
@@ -254,7 +254,7 @@ func (m *Manager) Gather(idx int) (int, error) {
 	return winmgmt.Gather(r), nil
 }
 
-// Stop baut beim Herunterfahren alles ab.
+// Stop removes everything when shutting down.
 func (m *Manager) Stop() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -268,14 +268,14 @@ func (m *Manager) Stop() {
 	m.endIfIdleLocked()
 }
 
-// output bestimmt Adapter und DXGI-Ausgabe für den Encoder (Indizes ändern sich mit der Anordnung).
+// output finds adapter and DXGI output for the encoder (the indices change with the layout).
 func (m *Manager) output(idx int) (adapter, out int, virtual bool, err error) {
 	if idx < 0 || idx >= len(m.slots) {
-		return 0, 0, false, errors.New("ungültiger Bildschirm")
+		return 0, 0, false, errors.New("invalid screen")
 	}
 	t := m.slots[idx].target.Load()
 	if t == nil {
-		return 0, 0, false, fmt.Errorf("Bildschirm %d ist nicht aktiv", idx+1)
+		return 0, 0, false, fmt.Errorf("screen %d is not active", idx+1)
 	}
 	name, virtual := t.name, t.virtual
 	a, err := display.ResolveAdapter(m.cfg.Capture.Adapter)
@@ -289,7 +289,7 @@ func (m *Manager) output(idx int) (adapter, out int, virtual bool, err error) {
 	return a, o.Index, virtual, nil
 }
 
-// beginLocked entscheidet den Modus für die neue Sitzung.
+// beginLocked decides the mode for the new session.
 func (m *Manager) beginLocked() error {
 	a, err := display.ResolveAdapter(m.cfg.Capture.Adapter)
 	if err != nil {
@@ -312,12 +312,12 @@ func (m *Manager) beginLocked() error {
 			m.prevPrimary = o.Name
 		}
 	}
-	// Liegt kein P620-Monitor auf 0,0 (z. B. nach einem Absturz mit virtuellem Hauptbildschirm hat Windows
-	// die Proxmox-Anzeige gewählt), gilt der linke als Hauptbildschirm.
+	// If no P620 monitor is at 0,0 (for example Windows picked the Proxmox display after a crash with a virtual
+	// primary screen), the left one counts as primary.
 	if m.prevPrimary == "" && len(m.physical) > 0 {
 		m.prevPrimary = m.physical[0]
 	}
-	// Der Hauptbildschirm zuerst (Bildschirm 1), die übrigen von links nach rechts.
+	// The primary screen first (screen 1), the others from left to right.
 	for i, n := range m.physical {
 		if n == m.prevPrimary && i > 0 {
 			copy(m.physical[1:i+1], m.physical[:i])
@@ -332,14 +332,14 @@ func (m *Manager) beginLocked() error {
 		if len(on) > 0 {
 			mode = ModePhysical
 		}
-		m.log.Info("Monitore geprüft (DDC/CI)", "physisch", m.physical, "eingeschaltet", len(on), "modus", mode)
+		m.log.Info("monitors checked (DDC/CI)", "physical", m.physical, "on", len(on), "mode", mode)
 	}
 	if mode == ModeVirtual {
 		if err := m.openDeviceLocked(a); err != nil {
 			if m.cfg.Screens.Mode == "virtual" || len(m.physical) == 0 {
 				return err
 			}
-			m.log.Warn("virtuelle Monitore nicht verfügbar, streame die physischen", "err", err)
+			m.log.Warn("virtual monitors not available, streaming the physical ones", "err", err)
 			mode = ModePhysical
 		}
 	}
@@ -360,10 +360,10 @@ func (m *Manager) openDeviceLocked(adapter int) error {
 	}
 	if err != nil {
 		dev.Close()
-		return fmt.Errorf("Render-GPU für virtuelle Monitore: %w", err)
+		return fmt.Errorf("render GPU for virtual monitors: %w", err)
 	}
 	m.dev = dev
-	// Ohne regelmäßigen Ping entfernt der Treiber die Monitore (Schutz, falls winstream abstürzt).
+	// Without a regular ping the driver removes the monitors (protection in case winstream crashes).
 	ctx, cancel := context.WithCancel(context.Background())
 	m.pingStop = cancel
 	go func() {
@@ -381,7 +381,7 @@ func (m *Manager) openDeviceLocked(adapter int) error {
 	return nil
 }
 
-// endIfIdleLocked beendet die Sitzung, wenn kein Bildschirm mehr aktiv ist.
+// endIfIdleLocked ends the session when no screen is active any more.
 func (m *Manager) endIfIdleLocked() {
 	for _, s := range m.slots {
 		if s.refs > 0 || s.virt != nil || s.teardown != nil {
@@ -401,7 +401,7 @@ func (m *Manager) endIfIdleLocked() {
 		m.dev = nil
 	}
 	if m.mode != "" {
-		m.log.Info("Sitzung beendet", "modus", m.mode)
+		m.log.Info("session ended", "mode", m.mode)
 	}
 	m.mode = ""
 }
@@ -428,8 +428,8 @@ func (s *slot) setName(name string) {
 	s.target.Store(&capTarget{name: name, virtual: s.virt != nil})
 }
 
-// pauseAll beendet alle Encoder und wartet auf ihr Ende. Jede Änderung der Anordnung entzieht ohnehin allen
-// Aufnahmen den Zugriff; so verschwindet kein Monitor, während FFmpeg ihn noch aufnimmt.
+// pauseAll ends all encoders and waits for them. Every change of the layout takes the access away from all
+// captures anyway; this way no monitor disappears while FFmpeg is still capturing it.
 func (m *Manager) pauseAll() {
 	for _, s := range m.slots {
 		s.hub.Pause()
@@ -444,9 +444,9 @@ func (m *Manager) resumeAll() {
 
 func (m *Manager) removeVirtualLocked(s *slot) {
 	if err := m.dev.Remove(*s.virt); err != nil {
-		m.log.Warn("virtuellen Monitor entfernen", "screen", s.idx, "err", err)
+		m.log.Warn("remove virtual monitor", "screen", s.idx, "err", err)
 	} else {
-		m.log.Info("virtueller Monitor entfernt", "screen", s.idx, "name", s.name)
+		m.log.Info("virtual monitor removed", "screen", s.idx, "name", s.name)
 	}
 	s.virt = nil
 	s.setName("")
@@ -456,23 +456,23 @@ func (m *Manager) restorePrimaryLocked() {
 	if m.prevPrimary == "" {
 		return
 	}
-	// Nur eine rein physische Anordnung dauerhaft in Windows speichern.
+	// Only store a purely physical layout permanently in Windows.
 	save := true
 	for _, s := range m.slots {
 		save = save && s.virt == nil
 	}
 	var err error
-	for range 10 { // nach dem Entfernen braucht Windows einen Moment für die neue Anordnung
+	for range 10 { // after removing a monitor Windows needs a moment for the new layout
 		time.Sleep(200 * time.Millisecond)
 		if err = display.SetPrimary(m.prevPrimary, save); err == nil {
-			m.log.Info("Hauptbildschirm zurückgesetzt", "name", m.prevPrimary)
+			m.log.Info("primary screen restored", "name", m.prevPrimary)
 			return
 		}
 	}
-	m.log.Warn("Hauptbildschirm zurücksetzen", "name", m.prevPrimary, "err", err)
+	m.log.Warn("restore primary screen", "name", m.prevPrimary, "err", err)
 }
 
-// ensureVirtualLocked legt den virtuellen Monitor für s in w×h an (ein vorhandener anderer Größe wird ersetzt).
+// ensureVirtualLocked creates the virtual monitor for s with w×h (an existing one of another size is replaced).
 func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64, zoom int) error {
 	w, h, pct := m.target(cssW, cssH, dpr, zoom)
 	if s.virt != nil && s.w == w && s.h == h {
@@ -484,7 +484,7 @@ func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64, zoom
 	}
 	m.pauseAll()
 	defer m.resumeAll()
-	s.hub.FullRate() // andere Größe, andere Last
+	s.hub.FullRate() // different size, different load
 	if s.virt != nil {
 		m.removeVirtualLocked(s)
 	}
@@ -495,7 +495,7 @@ func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64, zoom
 	}
 	s.virt, s.w, s.h = &mon, w, h
 
-	// GDI-Namen bestimmen und warten, bis DXGI den Monitor kennt (ddagrab braucht ihn dort).
+	// Find the GDI names and wait until DXGI knows the monitor (ddagrab needs it there).
 	name := ""
 	var got display.Rect
 	for time.Since(t0) < 5*time.Second && got.W() == 0 {
@@ -514,38 +514,38 @@ func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64, zoom
 	}
 	if got.W() == 0 {
 		m.removeVirtualLocked(s)
-		return fmt.Errorf("virtueller Monitor %dx%d erscheint nicht", w, h)
+		return fmt.Errorf("virtual monitor %dx%d does not appear", w, h)
 	}
 	s.setName(name)
-	m.log.Info("virtueller Monitor", "screen", s.idx, "name", name, "size", fmt.Sprintf("%dx%d", w, h), "ms", time.Since(t0).Milliseconds())
+	m.log.Info("virtual monitor", "screen", s.idx, "name", name, "size", fmt.Sprintf("%dx%d", w, h), "ms", time.Since(t0).Milliseconds())
 	if int(got.W()) != w || int(got.H()) != h {
 		m.fixSizeLocked(s, w, h, got)
 	}
 	s.want = pct
 	if sc, err := display.SetScale(name, pct); err != nil {
-		m.log.Warn("Skalierung setzen", "screen", s.idx, "err", err)
+		m.log.Warn("set scaling", "screen", s.idx, "err", err)
 	} else {
 		s.scale = sc
-		m.log.Info("Skalierung", "screen", s.idx, "gewünscht", pct, "ist", sc)
+		m.log.Info("scaling", "screen", s.idx, "wanted", pct, "actual", sc)
 	}
 
 	if s.idx == 0 {
 		if err := display.SetPrimary(name, false); err != nil {
-			m.log.Warn("Hauptbildschirm setzen", "name", name, "err", err)
+			m.log.Warn("set primary screen", "name", name, "err", err)
 		}
-		// Die physischen Monitore sind aus: alle Fenster auf den neuen Hauptbildschirm holen.
+		// The physical monitors are off: move all windows to the new primary screen.
 		go func() {
 			time.Sleep(300 * time.Millisecond)
 			if n, err := m.Gather(0); err == nil && n > 0 {
-				m.log.Info("Fenster hergeholt", "anzahl", n)
+				m.log.Info("windows gathered", "count", n)
 			}
 		}()
 	}
 	return nil
 }
 
-// Stalled meldet, ob an einem Bildschirm ein Client seit 30 s kein Bild bekommt. Ohne dup_frames ist das bei
-// ruhigem Bild normal. Die Sperre ist Absicht: Hängt der Manager, bleibt auch die Antwort von /healthz aus.
+// Stalled reports whether a client of some screen has not received a picture for 30 s. Without dup_frames that is
+// normal for a still picture. Taking the lock is intended: if the manager hangs, /healthz does not answer either.
 func (m *Manager) Stalled() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -557,16 +557,16 @@ func (m *Manager) Stalled() bool {
 	return false
 }
 
-// Status beschreibt einen Bildschirm für /healthz.
+// Status describes a screen for /healthz.
 type Status struct {
 	Screen int    `json:"screen"`
 	Name   string `json:"name"`
 	Size   string `json:"size"`
-	Scale  int    `json:"scale,omitempty"` // Windows-Skalierung in Prozent (virtuell)
+	Scale  int    `json:"scale,omitempty"` // Windows scaling in percent (virtual)
 	stream.Status
 }
 
-// Status liefert den Modus ("idle" ohne Sitzung) und alle Bildschirme, die gerade jemand sieht.
+// Status returns the mode ("idle" without a session) and all screens somebody is watching.
 func (m *Manager) Status() (mode string, list []Status) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -583,7 +583,7 @@ func (m *Manager) Status() (mode string, list []Status) {
 	return m.mode, list
 }
 
-// Users meldet, wie viele Clients den Bildschirm gerade benutzen.
+// Users reports how many clients are using the screen.
 func (m *Manager) Users(idx int) int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -593,24 +593,24 @@ func (m *Manager) Users(idx int) int {
 	return m.slots[idx].refs
 }
 
-// fixSizeLocked korrigiert die Auflösung, wenn Windows für den neuen Monitor eine früher gespeicherte
-// Anordnung samt alter Auflösung wiederhergestellt hat.
+// fixSizeLocked corrects the resolution when Windows has restored an older layout with an old resolution for
+// the new monitor.
 func (m *Manager) fixSizeLocked(s *slot, w, h int, got display.Rect) {
 	want := fmt.Sprintf("%dx%d", w, h)
 	err := display.SetSize(s.name, w, h)
-	ist := got
+	actual := got
 	for t := time.Now(); err == nil && time.Since(t) < 2*time.Second; time.Sleep(50 * time.Millisecond) {
 		r, e := m.Rect(s.idx)
 		if e != nil {
 			continue
 		}
-		if ist = r; int(r.W()) == w && int(r.H()) == h {
-			m.log.Info("Auflösung korrigiert", "screen", s.idx, "war", fmt.Sprintf("%dx%d", got.W(), got.H()), "ist", want)
+		if actual = r; int(r.W()) == w && int(r.H()) == h {
+			m.log.Info("resolution corrected", "screen", s.idx, "was", fmt.Sprintf("%dx%d", got.W(), got.H()), "now", want)
 			return
 		}
 	}
-	m.log.Warn("Windows hat eine andere Auflösung eingestellt", "screen", s.idx, "gewünscht", want,
-		"ist", fmt.Sprintf("%dx%d", ist.W(), ist.H()), "err", err)
+	m.log.Warn("Windows has set a different resolution", "screen", s.idx, "wanted", want,
+		"actual", fmt.Sprintf("%dx%d", actual.W(), actual.H()), "err", err)
 }
 
 func (m *Manager) infoLocked(s *slot) Info {
@@ -623,7 +623,7 @@ func (m *Manager) infoLocked(s *slot) Info {
 	if s.virt != nil {
 		in.Scale = s.scale
 	}
-	if s.name != "" { // tatsächliche Größe, nicht die gewünschte
+	if s.name != "" { // the actual size, not the wanted one
 		if a, err := display.ResolveAdapter(m.cfg.Capture.Adapter); err == nil {
 			if o, err := display.FindOutput(a, s.name); err == nil {
 				in.W, in.H = o.Rect.W(), o.Rect.H()
@@ -633,9 +633,9 @@ func (m *Manager) infoLocked(s *slot) Info {
 	return in
 }
 
-// clampSize begrenzt auf sinnvolle Werte und gerade Kantenlängen (H.264 mit 4:2:0).
-// Zu kleine oder zu große Fenster werden proportional skaliert, damit das Seitenverhältnis erhalten bleibt
-// (sonst entstünde bei einem schmalen, hohen Fenster ein fast quadratischer Monitor mit Rändern).
+// clampSize limits to sensible values and even edge lengths (H.264 with 4:2:0).
+// Windows that are too small or too large are scaled proportionally to keep the aspect ratio
+// (otherwise a narrow, tall window would get an almost square monitor with borders).
 func clampSize(w, h int) (int, int) {
 	const minW, minH, maxW, maxH = 640, 480, 3840, 2160
 	fw, fh := float64(max(w, 1)), float64(max(h, 1))
@@ -650,15 +650,15 @@ func clampSize(w, h int) (int, int) {
 	return w, h
 }
 
-// target rechnet die Fenstergröße (CSS-Pixel) mit der Pixeldichte des Clients in die Auflösung des virtuellen
-// Monitors um und liefert die passende Windows-Skalierung. So bleibt Text auf Retina-Displays und Handys
-// scharf und gleich groß. Die Pixelzahl ist begrenzt (screens.max_pixels), damit die P620 mitkommt.
+// target converts the window size (CSS pixels) with the client's pixel density into the resolution of the
+// virtual monitor and returns the matching Windows scaling. So text stays sharp and equally large on Retina
+// displays and phones. The number of pixels is limited (screens.max_pixels), so that the P620 can keep up.
 func (m *Manager) target(cssW, cssH int, dpr float64, zoom int) (w, h, pct int) {
 	if !m.cfg.Screens.HiDPI || dpr < 1 || dpr > 4 {
 		dpr = 1
 	}
-	// zoom (Prozent, Wahl des Benutzers) ändert die Größe der Inhalte, nicht die Schärfe: Über 100 steigt nur
-	// die Windows-Skalierung. Unter 100 rendert Windows bei Bedarf mehr Pixel, als das Fenster hat.
+	// zoom (percent, chosen by the user) changes the size of the content, not the sharpness: above 100 only the
+	// Windows scaling rises. Below 100 Windows renders more pixels than the window has, if necessary.
 	z := 1.0
 	if zoom > 0 {
 		z = float64(max(50, min(zoom, 300))) / 100
@@ -677,7 +677,7 @@ func (m *Manager) target(cssW, cssH int, dpr float64, zoom int) (w, h, pct int) 
 	return w, h, max(100, pct)
 }
 
-// Measure schaltet die Messuhr (Zeitstempel im Bild) auf Bildschirm idx ein oder aus (gezählt pro Client).
+// Measure switches the measuring clock (timestamp in the picture) on screen idx on or off (counted per client).
 func (m *Manager) Measure(idx int, on bool) {
 	if idx < 0 || idx >= len(m.slots) {
 		return
@@ -690,7 +690,7 @@ func (m *Manager) Measure(idx int, on bool) {
 		s.measure++
 		if s.clock == nil {
 			s.clock = winmgmt.StartClock(func() (display.Rect, error) { return m.Rect(idx) })
-			m.log.Info("Messuhr an", "screen", idx)
+			m.log.Info("measuring clock on", "screen", idx)
 		}
 	case s.measure > 0:
 		s.measure--
@@ -699,8 +699,8 @@ func (m *Manager) Measure(idx int, on bool) {
 		}
 	}
 	m.mu.Unlock()
-	if stop != nil { // außerhalb der Sperre: Die Uhr fragt beim Beenden evtl. noch Rect ab
+	if stop != nil { // outside the lock: the clock may still ask for Rect while ending
 		stop.Stop()
-		m.log.Info("Messuhr aus", "screen", idx)
+		m.log.Info("measuring clock off", "screen", idx)
 	}
 }

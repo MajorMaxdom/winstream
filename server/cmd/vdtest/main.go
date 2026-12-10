@@ -1,5 +1,5 @@
-// vdtest prüft SudoVDA mit winstream: virtuellen Monitor anlegen (P620 als Render-GPU), per DXGI finden,
-// mit ddagrab + h264_nvenc aufnehmen und wieder entfernen.
+// vdtest checks SudoVDA together with winstream: create a virtual monitor (P620 as render GPU), find it with DXGI,
+// capture it with ddagrab + h264_nvenc and remove it again.
 package main
 
 import (
@@ -17,16 +17,16 @@ import (
 )
 
 func main() {
-	w := flag.Uint("w", 1366, "Breite")
-	h := flag.Uint("h", 900, "Höhe")
-	hz := flag.Uint("hz", 60, "Bildwiederholrate")
+	w := flag.Uint("w", 1366, "width")
+	h := flag.Uint("h", 900, "height")
+	hz := flag.Uint("hz", 60, "refresh rate")
 	ffmpeg := flag.String("ffmpeg", "ffmpeg", "FFmpeg")
-	serial := flag.String("serial", "WS0001", "Seriennummer des virtuellen Monitors (Windows merkt sich Einstellungen pro Monitor)")
-	noCapture := flag.Bool("nocapture", false, "nur Monitor und Auflösung prüfen, keine Aufnahme")
-	keep := flag.Duration("keep", 0, "Monitor so lange stehen lassen (zum Anschauen)")
+	serial := flag.String("serial", "WS0001", "serial number of the virtual monitor (Windows remembers settings per monitor)")
+	noCapture := flag.Bool("nocapture", false, "only check monitor and resolution, no capture")
+	keep := flag.Duration("keep", 0, "keep the monitor for this long (to look at it)")
 	flag.Parse()
 	if err := run(uint32(*w), uint32(*h), uint32(*hz), *ffmpeg, *keep, *serial, *noCapture); err != nil {
-		fmt.Fprintln(os.Stderr, "FEHLER:", err)
+		fmt.Fprintln(os.Stderr, "FAILED:", err)
 		os.Exit(1)
 	}
 }
@@ -40,10 +40,10 @@ func run(w, h, hz uint32, ffmpeg string, keep time.Duration, serial string, noCa
 	defer dev.Close()
 	v, err := dev.Version()
 	if err != nil {
-		return fmt.Errorf("Protokollversion: %w", err)
+		return fmt.Errorf("protocol version: %w", err)
 	}
 	to, cd, _ := dev.Watchdog()
-	fmt.Printf("SudoVDA Protokoll %d.%d.%d, Watchdog %d s (Rest %d s)\n", v.Major, v.Minor, v.Incremental, to, cd)
+	fmt.Printf("SudoVDA protocol %d.%d.%d, Watchdog %d s (left %d s)\n", v.Major, v.Minor, v.Incremental, to, cd)
 
 	nv, name, err := display.FindAdapter(display.VendorNVIDIA)
 	if err != nil {
@@ -54,11 +54,11 @@ func run(w, h, hz uint32, ffmpeg string, keep time.Duration, serial string, noCa
 		return err
 	}
 	if err := dev.SetRenderAdapter(lo, hi); err != nil {
-		return fmt.Errorf("Render-GPU setzen: %w", err)
+		return fmt.Errorf("set render GPU: %w", err)
 	}
 	fmt.Printf("Render-GPU: %s (Adapter %d, LUID %08x:%08x)\n", name, nv, hi, lo)
 
-	// Watchdog bedienen, solange der Monitor existiert.
+	// Serve the watchdog as long as the monitor exists.
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -81,14 +81,14 @@ func run(w, h, hz uint32, ffmpeg string, keep time.Duration, serial string, noCa
 	}
 	defer func() {
 		if err := dev.Remove(mon); err != nil {
-			fmt.Println("Entfernen fehlgeschlagen:", err)
+			fmt.Println("removing failed:", err)
 		} else {
-			fmt.Println("Monitor entfernt")
+			fmt.Println("monitor removed")
 		}
 	}()
-	fmt.Printf("Monitor angelegt: Target %d, Adapter-LUID %08x:%08x\n", mon.TargetID, mon.LUIDHigh, mon.LUIDLow)
+	fmt.Printf("monitor created: target %d, Adapter-LUID %08x:%08x\n", mon.TargetID, mon.LUIDHigh, mon.LUIDLow)
 
-	// Warten, bis der Monitor in DXGI auftaucht (an welchem Adapter?).
+	// Wait until the monitor appears in DXGI (on which adapter?).
 	var found *display.Output
 	foundAdapter := -1
 	for time.Since(start) < 10*time.Second && found == nil {
@@ -106,13 +106,13 @@ func run(w, h, hz uint32, ffmpeg string, keep time.Duration, serial string, noCa
 		}
 	}
 	if found == nil {
-		return fmt.Errorf("virtueller Monitor %dx%d nach 10 s nicht in DXGI sichtbar", w, h)
+		return fmt.Errorf("virtual monitor %dx%d not visible in DXGI after 10 s", w, h)
 	}
-	fmt.Printf("In DXGI nach %d ms: Adapter %d, Output %d, %s bei %d,%d (%dx%d)\n",
+	fmt.Printf("in DXGI after %d ms: adapter %d, output %d, %s at %d,%d (%dx%d)\n",
 		time.Since(start).Milliseconds(), foundAdapter, found.Index, found.Name,
 		found.Rect.Left, found.Rect.Top, found.Rect.W(), found.Rect.H())
 	if foundAdapter != nv {
-		fmt.Println("WARNUNG: Monitor hängt nicht an der NVIDIA-GPU")
+		fmt.Println("WARNING: the monitor is not on the NVIDIA GPU")
 	}
 
 	if noCapture {
@@ -120,7 +120,7 @@ func run(w, h, hz uint32, ffmpeg string, keep time.Duration, serial string, noCa
 		return nil
 	}
 
-	// Aufnahme-Test: 240 Frames mit 120 Hz.
+	// Capture test: 240 frames at 120 Hz.
 	args := []string{"-hide_banner", "-nostdin", "-loglevel", "error", "-stats",
 		"-init_hw_device", "d3d11va=d3d:" + strconv.Itoa(foundAdapter), "-filter_hw_device", "d3d",
 		"-filter_complex", fmt.Sprintf("ddagrab=output_idx=%d:framerate=120[v]", found.Index), "-map", "[v]",
@@ -132,12 +132,12 @@ func run(w, h, hz uint32, ffmpeg string, keep time.Duration, serial string, noCa
 		last = last[i:]
 	}
 	if err != nil {
-		return fmt.Errorf("Aufnahme fehlgeschlagen: %v\n%s", err, out)
+		return fmt.Errorf("capture failed: %v\n%s", err, out)
 	}
-	fmt.Printf("Aufnahme OK in %d ms: %s\n", time.Since(t0).Milliseconds(), strings.ReplaceAll(last, "\r", " "))
+	fmt.Printf("capture OK in %d ms: %s\n", time.Since(t0).Milliseconds(), strings.ReplaceAll(last, "\r", " "))
 
 	if keep > 0 {
-		fmt.Printf("Monitor bleibt %s stehen...\n", keep)
+		fmt.Printf("keeping the monitor for %s...\n", keep)
 		time.Sleep(keep)
 	}
 	return nil

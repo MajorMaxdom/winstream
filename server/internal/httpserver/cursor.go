@@ -9,7 +9,7 @@ import (
 	"winstream/server/internal/stream"
 )
 
-// cursorFollower gibt Form und (auf Wunsch) Position des Mauszeigers an einen Browser weiter.
+// cursorFollower passes shape and (on request) position of the mouse pointer on to a browser.
 type cursorFollower struct {
 	rect func() (display.Rect, error)
 	c    *stream.Client
@@ -18,7 +18,7 @@ type cursorFollower struct {
 	area   display.Rect
 	have   bool
 	x, y   int32
-	cancel chan struct{} // != nil: Position gewünscht
+	cancel chan struct{} // != nil: position wanted
 }
 
 func (f *cursorFollower) event(e cursor.Event) {
@@ -39,8 +39,8 @@ func (f *cursorFollower) sendLocked() {
 	f.c.SetPos(jsonMsg(map[string]any{"type": "cpos", "x": x, "y": y}))
 }
 
-// set schaltet die Position ein oder aus. Die Lage des Bildschirms wird im Hintergrund nachgeführt, weil die Abfrage
-// mehrere Millisekunden dauern kann.
+// set switches the position on or off. The place of the screen is tracked in the background, because the query
+// can take several milliseconds.
 func (f *cursorFollower) set(on bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

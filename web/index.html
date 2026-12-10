@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=overlays-content">
@@ -10,11 +10,11 @@
   <header id="bar">
     <span class="brand">winstream</span>
     <span id="status" class="status" data-state="connecting">
-      <span class="dot"></span><span id="status-text">Verbinde…</span>
+      <span class="dot"></span><span id="status-text">Connecting…</span>
     </span>
     <span id="rec" title="This screen is being recorded" hidden><span class="dot"></span>REC</span>
     <span class="spacer"></span>
-    <select id="zoom" title="Skalierung: Größe von Text und Symbolen" aria-label="Skalierung" disabled>
+    <select id="zoom" title="Scaling: size of text and icons" aria-label="Scaling" disabled>
       <option value="75">75 %</option>
       <option value="100">100 %</option>
       <option value="125">125 %</option>
@@ -22,47 +22,47 @@
       <option value="175">175 %</option>
       <option value="200">200 %</option>
     </select>
-    <button id="btn-switch" class="icon" title="Anderen Monitor anzeigen" disabled>
+    <button id="btn-switch" class="icon" title="Show another monitor" disabled>
       <!-- Lucide: arrow-left-right -->
       <svg viewBox="0 0 24 24"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></svg>
     </button>
-    <button id="btn-screen" class="icon" title="Weiteren Bildschirm in neuem Fenster öffnen">
+    <button id="btn-screen" class="icon" title="Open another screen in a new window">
       <!-- Lucide: external-link -->
       <svg viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
     </button>
-    <button id="btn-kbd" class="icon touch-only" title="Bildschirmtastatur">
+    <button id="btn-kbd" class="icon touch-only" title="On-screen keyboard">
       <!-- Lucide: type -->
       <svg viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>
     </button>
-    <button id="btn-monitors" class="icon" title="Monitore am Server ein- oder ausschalten" aria-pressed="false" disabled>
+    <button id="btn-monitors" class="icon" title="Turn the server's monitors on or off" aria-pressed="false" disabled>
       <!-- Lucide: monitor -->
       <svg viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
     </button>
-    <button id="btn-gather" class="icon" title="Alle Fenster auf diesen Bildschirm holen">
+    <button id="btn-gather" class="icon" title="Move all windows to this screen">
       <!-- Lucide: app-window -->
       <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg>
     </button>
-    <button id="btn-clip" class="icon" title="Lokale Zwischenablage nach Windows übertragen (bei Strg+V automatisch)">
+    <button id="btn-clip" class="icon" title="Send the local clipboard to Windows (automatic with Ctrl+V)">
       <!-- Lucide: clipboard-paste -->
       <svg viewBox="0 0 24 24"><path d="M11 14h10"/><path d="M16 4h2a2 2 0 0 1 2 2v1.344"/><path d="m17 18 4-4-4-4"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
     </button>
-    <button id="btn-files" class="icon" title="Dateien herunterladen: erst in Windows kopieren" disabled>
+    <button id="btn-files" class="icon" title="Download files: copy them in Windows first" disabled>
       <!-- Lucide: download -->
       <svg viewBox="0 0 24 24"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>
     </button>
-    <button id="btn-win" class="icon" title="Windows-Taste">
+    <button id="btn-win" class="icon" title="Windows key">
       <!-- Lucide: grid-2x2 -->
       <svg viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 12h18"/><path d="M12 3v18"/></svg>
     </button>
-    <button id="btn-cad" class="icon" title="Strg+Alt+Entf-Ersatz: Task-Manager (Strg+Umschalt+Esc)">
+    <button id="btn-cad" class="icon" title="Instead of Ctrl+Alt+Del: Task Manager (Ctrl+Shift+Esc)">
       <!-- Lucide: keyboard -->
       <svg viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></svg>
     </button>
-    <button id="btn-lock" class="icon" title="Maus fangen (Pointer Lock), Esc beendet">
+    <button id="btn-lock" class="icon" title="Capture the mouse (pointer lock), Esc ends it">
       <!-- Lucide: crosshair -->
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></svg>
     </button>
-    <button id="btn-audio" class="icon" title="Ton einschalten" aria-pressed="false">
+    <button id="btn-audio" class="icon" title="Turn on sound" aria-pressed="false">
       <!-- Lucide: volume-2 -->
       <svg class="when-on" viewBox="0 0 24 24"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>
       <!-- Lucide: volume-x -->
@@ -74,7 +74,7 @@
       <!-- Lucide: mic-off -->
       <svg class="when-off" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M16.95 16.95A7 7 0 0 1 5 12v-2"/><path d="M18.89 13.23A7 7 0 0 0 19 12v-2"/><path d="m2 2 20 20"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/></svg>
     </button>
-    <button id="btn-settings" class="icon" title="Einstellungen: Farbe, Bitrate, Bildrate" aria-pressed="false">
+    <button id="btn-settings" class="icon" title="Settings: colour, bitrate, frame rate" aria-pressed="false">
       <!-- Lucide: sliders-horizontal -->
       <svg viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
     </button>
@@ -82,22 +82,22 @@
       <!-- Lucide: users -->
       <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
     </button>
-    <button id="btn-measure" class="icon" title="Latenz messen (Zeitstempel im Bild)" aria-pressed="false">
+    <button id="btn-measure" class="icon" title="Measure latency (timestamp in the picture)" aria-pressed="false">
       <!-- Lucide: timer -->
       <svg viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>
     </button>
-    <button id="btn-stats" class="icon" title="Statistik" aria-pressed="false">
+    <button id="btn-stats" class="icon" title="Statistics" aria-pressed="false">
       <!-- Lucide: activity -->
       <svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
     </button>
-    <button id="btn-fullscreen" class="icon" title="Vollbild an/aus">
+    <button id="btn-fullscreen" class="icon" title="Full screen on/off">
       <!-- Lucide: maximize -->
       <svg class="when-window" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
       <!-- Lucide: minimize -->
       <svg class="when-fullscreen" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>
     </button>
-    <!-- Lasche des Seitenmenüs, nur im Vollbild sichtbar -->
-    <button id="handle" title="Menü">
+    <!-- Tab of the side menu, only visible in full screen -->
+    <button id="handle" title="Menu">
       <!-- Lucide: chevron-right -->
       <svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
     </button>
@@ -105,18 +105,18 @@
   <main id="stage">
     <canvas id="screen" tabindex="0"></canvas>
     <img id="cursor" alt="" hidden>
-    <textarea id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Texteingabe"></textarea>
+    <textarea id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Text input"></textarea>
     <pre id="stats" hidden></pre>
-    <section id="settings" aria-label="Einstellungen" hidden>
-      <label for="set-color">Farbauflösung</label>
+    <section id="settings" aria-label="Settings" hidden>
+      <label for="set-color">Colour resolution</label>
       <select id="set-color">
-        <option value="auto">Automatisch</option>
-        <option value="full">Voll (4:4:4), Text scharf</option>
-        <option value="420">Sparsam (4:2:0)</option>
+        <option value="auto">Automatic</option>
+        <option value="full">Full (4:4:4), sharp text</option>
+        <option value="420">Economical (4:2:0)</option>
       </select>
-      <label for="set-mbit">Bitrate, höchstens</label>
+      <label for="set-mbit">Bitrate, at most</label>
       <select id="set-mbit">
-        <option value="0">Standard</option>
+        <option value="0">Default</option>
         <option value="5">5 Mbit/s</option>
         <option value="10">10 Mbit/s</option>
         <option value="20">20 Mbit/s</option>
@@ -124,21 +124,21 @@
         <option value="50">50 Mbit/s</option>
         <option value="80">80 Mbit/s</option>
       </select>
-      <label for="set-fps">Bildrate, höchstens</label>
+      <label for="set-fps">Frame rate, at most</label>
       <select id="set-fps">
-        <option value="0">Standard</option>
+        <option value="0">Default</option>
         <option value="30">30 fps</option>
         <option value="20">20 fps</option>
       </select>
-      <label for="set-fit">Bildgröße</label>
+      <label for="set-fit">Picture size</label>
       <select id="set-fit">
-        <option value="fit">An Fenster anpassen</option>
-        <option value="exact">1:1, scharf mit Rand</option>
+        <option value="fit">Fit to window</option>
+        <option value="exact">1:1, sharp with border</option>
       </select>
-      <label for="set-cursor">Mauszeiger</label>
+      <label for="set-cursor">Mouse pointer</label>
       <select id="set-cursor">
-        <option value="direct">Direkt, ohne Verzögerung</option>
-        <option value="video">Im Videobild</option>
+        <option value="direct">Direct, without delay</option>
+        <option value="video">Part of the video</option>
       </select>
       <p id="set-note"></p>
       <p id="set-now"></p>
@@ -159,7 +159,7 @@
       </div>
       <input id="m-link" readonly aria-label="View-only link" hidden>
       <h2>Recording</h2>
-      <div class="row"><button id="m-rec" data-on="false">Start recording</button><small id="m-rec-state"></small></div>
+      <div class="row"><button id="m-rec" data-on="false">Start recording</button><label><input id="m-rec-sound" type="checkbox" checked> with sound</label><small id="m-rec-state"></small></div>
       <ul id="m-files"></ul>
       <h2>Restart</h2>
       <div class="row"><button id="m-restart">winstream</button><button id="m-reboot">Windows</button></div>

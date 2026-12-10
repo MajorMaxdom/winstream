@@ -20,16 +20,16 @@ func TestKeymap(t *testing.T) {
 		}
 	}
 	if _, ok := Lookup("Unidentified"); ok {
-		t.Error("unbekannte Taste darf nicht gefunden werden")
+		t.Error("unknown key must not be found")
 	}
-	// Kein Scancode darf doppelt (gleiche Erweiterung) vergeben sein, außer den OS*-Aliasen.
+	// No scan code may be used twice (with the same extension), except for the OS* aliases.
 	seen := map[Key]string{}
 	for code, k := range keymap {
 		if code == "OSLeft" || code == "OSRight" {
 			continue
 		}
 		if prev, dup := seen[k]; dup {
-			t.Errorf("%s und %s teilen %+v", code, prev, k)
+			t.Errorf("%s and %s share %+v", code, prev, k)
 		}
 		seen[k] = code
 	}

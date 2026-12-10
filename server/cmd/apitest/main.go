@@ -148,7 +148,7 @@ func main() {
 	_, hb, _ := call(guest, "GET", "/healthz", nil)
 	check("guest sees no details", !bytes.Contains(hb, []byte("clients")))
 
-	code, b, _ = call(full, "POST", "/api/recording", map[string]any{"on": true, "screen": 1})
+	code, b, _ = call(full, "POST", "/api/recording", map[string]any{"on": true, "screen": 1, "sound": true})
 	check("start recording", code == 200, " ", strings.TrimSpace(string(b)))
 	time.Sleep(8 * time.Second)
 	t := time.Now()

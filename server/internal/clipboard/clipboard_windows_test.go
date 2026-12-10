@@ -16,10 +16,10 @@ func TestEncode(t *testing.T) {
 	}
 }
 
-// Benutzt die echte Zwischenablage, deshalb nur auf Wunsch: WINSTREAM_CLIPBOARD=1. Text wird wiederhergestellt.
+// Uses the real clipboard, so only on request: WINSTREAM_CLIPBOARD=1. Text is restored.
 func TestRoundTrip(t *testing.T) {
 	if os.Getenv("WINSTREAM_CLIPBOARD") == "" {
-		t.Skip("WINSTREAM_CLIPBOARD nicht gesetzt")
+		t.Skip("WINSTREAM_CLIPBOARD not set")
 	}
 	c, err := Start()
 	if err != nil {
@@ -34,7 +34,7 @@ func TestRoundTrip(t *testing.T) {
 	got := make(chan Update, 10)
 	cancel := c.Subscribe(func(u Update) { got <- u })
 	defer cancel()
-	const text = "Zeile 1 äöü€\nZeile 2 😀\n\tEnde"
+	const text = "line 1 äöü€\nline 2 😀\n\tend"
 	if err := c.Set(text); err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestRoundTrip(t *testing.T) {
 			t.Errorf("%+v", u)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("keine Meldung")
+		t.Fatal("no update")
 	}
 	big := make([]rune, MaxText+10)
 	for i := range big {
@@ -54,7 +54,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if u := <-got; u.Text != "" {
-		t.Errorf("zu großer Text gemeldet: %d", len(u.Text))
+		t.Errorf("text that is too large was reported: %d", len(u.Text))
 	}
 
 	p, img := testPNG(t, 64, 33)
@@ -79,6 +79,6 @@ func TestRoundTrip(t *testing.T) {
 	}
 	samePixels(t, b, img)
 	if _, err := c.Image(u.Image + 1); err != ErrImage {
-		t.Errorf("veraltete Nummer: %v", err)
+		t.Errorf("outdated number: %v", err)
 	}
 }

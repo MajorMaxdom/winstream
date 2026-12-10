@@ -19,7 +19,7 @@ func TestBrowserName(t *testing.T) {
 		"Chrome/": "Chrome", "": "unknown", "Go-http-client/1.1": "unknown",
 	} {
 		if got := browserName(ua); got != want {
-			t.Errorf("%q: %q, erwartet %q", ua, got, want)
+			t.Errorf("%q: %q, want %q", ua, got, want)
 		}
 	}
 }
@@ -38,6 +38,6 @@ func TestViewers(t *testing.T) {
 	}
 	remove()
 	if s := string(jsonIndent(v.status(now))); strings.TrimSpace(s) != "[]" {
-		t.Errorf("leer erwartet, %s", s)
+		t.Errorf("expected empty, %s", s)
 	}
 }

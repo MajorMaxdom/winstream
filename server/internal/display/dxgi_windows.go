@@ -1,5 +1,5 @@
-// Package display fragt über DXGI die Monitore eines Grafikadapters ab
-// (gleiche Adapter-/Output-Nummerierung wie FFmpeg d3d11va und ddagrab).
+// Package display asks DXGI for the monitors of a graphics adapter
+// (same adapter and output numbering as FFmpeg's d3d11va and ddagrab).
 package display
 
 import (
@@ -15,8 +15,8 @@ func (r Rect) H() int32 { return r.Bottom - r.Top }
 
 type Output struct {
 	Index    int
-	Name     string // z. B. \\.\DISPLAY2
-	Rect     Rect   // Position im virtuellen Desktop (physische Pixel)
+	Name     string // for example \\.\DISPLAY2
+	Rect     Rect   // position on the virtual desktop (physical pixels)
 	Attached bool
 	Rotation uint32
 }
@@ -34,7 +34,7 @@ var (
 	procCreateDXGIFactory1 = modDXGI.NewProc("CreateDXGIFactory1")
 )
 
-// vtable-Indizes
+// vtable indices
 const (
 	vtRelease        = 2
 	vtEnumAdapters   = 7 // IDXGIFactory
@@ -56,9 +56,9 @@ type adapterDesc struct {
 
 const VendorNVIDIA = 0x10DE
 
-// FindAdapter liefert den DXGI-Index des ersten Adapters eines Herstellers.
-// Die Reihenfolge ist nicht fest: Windows zählt ab dem Adapter des Hauptbildschirms. Deshalb bei jedem
-// Encoder-Start und jeder Positionsabfrage neu suchen, nicht einmal beim Programmstart.
+// FindAdapter returns the DXGI index of the first adapter of a vendor.
+// The order is not fixed: Windows counts from the adapter of the primary screen. So look it up again for every
+// encoder start and every position query, not once when the program starts.
 func FindAdapter(vendor uint32) (int, string, error) {
 	var factory unsafe.Pointer
 	if hr, _, _ := procCreateDXGIFactory1.Call(uintptr(unsafe.Pointer(&iidIDXGIFactory1)), uintptr(unsafe.Pointer(&factory))); int32(hr) < 0 {
@@ -81,10 +81,10 @@ func FindAdapter(vendor uint32) (int, string, error) {
 			return i, syscall.UTF16ToString(d.Description[:]), nil
 		}
 	}
-	return 0, "", fmt.Errorf("kein Adapter von Hersteller 0x%04x gefunden", vendor)
+	return 0, "", fmt.Errorf("no adapter of vendor 0x%04x found", vendor)
 }
 
-// AdapterLUID liefert die LUID eines Adapters (stabil bis zum Neustart; braucht z. B. SudoVDA als Render-GPU).
+// AdapterLUID returns the LUID of an adapter (stable until the next reboot; SudoVDA needs it for the render GPU).
 func AdapterLUID(adapter int) (low uint32, high int32, err error) {
 	var factory unsafe.Pointer
 	if hr, _, _ := procCreateDXGIFactory1.Call(uintptr(unsafe.Pointer(&iidIDXGIFactory1)), uintptr(unsafe.Pointer(&factory))); int32(hr) < 0 {
@@ -103,7 +103,7 @@ func AdapterLUID(adapter int) (low uint32, high int32, err error) {
 	return d.LUID[0], int32(d.LUID[1]), nil
 }
 
-// ResolveAdapter liefert configured, oder bei -1 den aktuellen Index der NVIDIA-GPU.
+// ResolveAdapter returns configured, or with -1 the current index of the NVIDIA GPU.
 func ResolveAdapter(configured int) (int, error) {
 	if configured >= 0 {
 		return configured, nil
@@ -112,9 +112,9 @@ func ResolveAdapter(configured int) (int, error) {
 	return i, err
 }
 
-// comCall ruft eine COM-Methode auf. Die Argumente enthalten oft Adressen von Go-Variablen als uintptr. Die
-// Direktive hält diese Variablen auf dem Heap: Lägen sie auf dem Stack, könnte er während des Aufrufs umziehen,
-// und Windows schriebe das Ergebnis in fremden Speicher (Absturz am 10.12.2026 in FindAdapter).
+// comCall calls a COM method. The arguments often contain addresses of Go variables as uintptr. The directive
+// keeps these variables on the heap: on the stack they could move during the call, and Windows would write the
+// result into foreign memory (crash on 2026-12-10 in FindAdapter).
 //
 //go:uintptrescapes
 func comCall(obj unsafe.Pointer, idx int, args ...uintptr) uintptr {
@@ -138,7 +138,7 @@ type outputDesc struct {
 	Monitor    uintptr
 }
 
-// Outputs listet die Monitore des Adapters mit DXGI-Index adapter.
+// Outputs lists the monitors of the adapter with DXGI index adapter.
 func Outputs(adapter int) ([]Output, error) {
 	var factory unsafe.Pointer
 	if hr, _, _ := procCreateDXGIFactory1.Call(uintptr(unsafe.Pointer(&iidIDXGIFactory1)), uintptr(unsafe.Pointer(&factory))); int32(hr) < 0 {
@@ -176,14 +176,14 @@ func Outputs(adapter int) ([]Output, error) {
 	return outs, nil
 }
 
-// OutputRect liefert die Desktop-Koordinaten eines Monitors.
+// OutputRect returns the desktop coordinates of a monitor.
 func OutputRect(adapter, output int) (Rect, error) {
 	outs, err := Outputs(adapter)
 	if err != nil {
 		return Rect{}, err
 	}
 	if output < 0 || output >= len(outs) {
-		return Rect{}, fmt.Errorf("Output %d nicht vorhanden (%d Monitore)", output, len(outs))
+		return Rect{}, fmt.Errorf("output %d does not exist (%d monitors)", output, len(outs))
 	}
 	return outs[output].Rect, nil
 }
@@ -194,13 +194,13 @@ var (
 	procGetSystemMetrics              = user32.NewProc("GetSystemMetrics")
 )
 
-// SetDPIAware schaltet Per-Monitor-DPI-Bewusstsein ein, damit Koordinaten echte Pixel sind.
+// SetDPIAware switches on per-monitor DPI awareness, so that coordinates are real pixels.
 func SetDPIAware() {
 	const perMonitorV2 = ^uintptr(3) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
 	procSetProcessDpiAwarenessContext.Call(perMonitorV2)
 }
 
-// VirtualScreen liefert das Rechteck des gesamten virtuellen Desktops.
+// VirtualScreen returns the rectangle of the whole virtual desktop.
 func VirtualScreen() Rect {
 	m := func(i uintptr) int32 { r, _, _ := procGetSystemMetrics.Call(i); return int32(r) }
 	x, y := m(76), m(77) // SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN

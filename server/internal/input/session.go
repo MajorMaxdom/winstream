@@ -8,31 +8,31 @@ import (
 	"winstream/server/internal/display"
 )
 
-// Injector erzeugt Eingabeereignisse im System.
+// Injector creates input events in the system.
 type Injector interface {
-	MoveAbs(x, y int32) error // Pixel im virtuellen Desktop
+	MoveAbs(x, y int32) error // pixels on the virtual desktop
 	CursorPos() (x, y int32)
 	Button(b int, down bool) error
-	Wheel(dx, dy int32) error // Einheiten von WHEEL_DELTA/120; positiv = hoch bzw. rechts
+	Wheel(dx, dy int32) error // units of WHEEL_DELTA/120; positive = up or right
 	Key(k Key, down bool) error
-	Text(s string) error // Unicode-Text ohne Tastaturlayout (Bildschirmtastaturen von Handys)
+	Text(s string) error // Unicode text without keyboard layout (on-screen keyboards of phones)
 }
 
-// Msg ist eine Eingabenachricht des Browsers (JSON).
+// Msg is an input message from the browser (JSON).
 type Msg struct {
 	Type string  `json:"type"`
-	X    float64 `json:"x"`  // mabs: 0..1 im Bild
+	X    float64 `json:"x"`  // mabs: 0..1 in the picture
 	Y    float64 `json:"y"`  //
-	DX   float64 `json:"dx"` // mrel: Pixel; wheel: 120 = eine Raste
+	DX   float64 `json:"dx"` // mrel: pixels; wheel: 120 = one notch
 	DY   float64 `json:"dy"`
 	B    int     `json:"b"`
 	Down bool    `json:"down"`
 	Code string  `json:"code"` // KeyboardEvent.code
-	Text string  `json:"text"` // text: eingegebener Text
+	Text string  `json:"text"` // text: entered text
 }
 
-// Session gehört zu einer Verbindung. Sie merkt sich gedrückte Tasten und lässt sie beim
-// Trennen oder auf Anforderung los, damit keine Taste "hängen" bleibt.
+// Session belongs to one connection. It remembers pressed keys and releases them when disconnecting or on
+// request, so that no key gets stuck.
 type Session struct {
 	inj    Injector
 	rectFn func() (display.Rect, error)
@@ -52,7 +52,7 @@ func NewSession(inj Injector, rectFn func() (display.Rect, error)) *Session {
 	return &Session{inj: inj, rectFn: rectFn, keys: map[string]Key{}}
 }
 
-// IsInput meldet, ob ein Nachrichtentyp eine Eingabe ist.
+// IsInput reports whether a message type is input.
 func IsInput(typ string) bool {
 	switch typ {
 	case "mabs", "mrel", "mbtn", "wheel", "key", "text", "reset":
@@ -63,9 +63,9 @@ func IsInput(typ string) bool {
 
 const rectTTL = 2 * time.Second
 
-const maxText = 4096 // Bytes pro text-Nachricht
+const maxText = 4096 // bytes per text message
 
-// Handle verarbeitet eine Eingabenachricht.
+// Handle processes an input message.
 func (s *Session) Handle(m Msg) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -79,8 +79,8 @@ func (s *Session) Handle(m Msg) error {
 		y := r.Top + int32(math.Round(clamp01(m.Y)*float64(r.H()-1)))
 		return s.inj.MoveAbs(x, y)
 	case "mrel":
-		// 1:1 in Pixeln statt relativer SendInput-Bewegung: Die würde Windows noch einmal beschleunigen.
-		// Der Zeiger bleibt auf dem gestreamten Monitor.
+		// 1:1 in pixels instead of relative SendInput movement: Windows would accelerate that a second time.
+		// The pointer stays on the streamed monitor.
 		r, err := s.outputRect()
 		if err != nil {
 			return err
@@ -131,7 +131,7 @@ func (s *Session) Handle(m Msg) error {
 	return nil
 }
 
-// wheel sammelt Bruchteile (Touchpads, hochauflösende Räder) und gibt ganze Einheiten weiter.
+// wheel collects fractions (touchpads, high-resolution wheels) and passes on whole units.
 func (s *Session) wheel(axis int, v float64) int32 {
 	s.wheelRem[axis] += v
 	whole := math.Trunc(s.wheelRem[axis])
@@ -139,8 +139,8 @@ func (s *Session) wheel(axis int, v float64) int32 {
 	return int32(whole)
 }
 
-// outputRect liefert die Monitorposition. Nur die erste Abfrage blockiert; danach wird im Hintergrund
-// aktualisiert, weil die DXGI-Abfrage in Spitzen >10 ms dauert und sonst die Maus kurz hängt.
+// outputRect returns the position of the monitor. Only the first query blocks; after that it is updated in the
+// background, because the DXGI query sometimes takes >10 ms and the mouse would stutter.
 func (s *Session) outputRect() (display.Rect, error) {
 	if !s.rectOK {
 		r, err := s.rectFn()
@@ -170,7 +170,7 @@ func clampI(v, lo, hi int32) int32 {
 	return max(lo, min(hi, v))
 }
 
-// Release lässt alle gedrückten Tasten und Maustasten los.
+// Release releases all pressed keys and mouse buttons.
 func (s *Session) Release() {
 	s.mu.Lock()
 	defer s.mu.Unlock()

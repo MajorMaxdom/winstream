@@ -1,13 +1,13 @@
-﻿# Installiert oder aktualisiert winstream auf diesem Rechner. Mehrfaches Ausführen ist erlaubt.
+﻿# Installs or updates winstream on this computer. Running it several times is fine.
 #
-#   .\scripts\install.ps1              alles einrichten bzw. neue Version bauen und einspielen
-#   .\scripts\install.ps1 -Check       nur Voraussetzungen prüfen, nichts ändern
-#   .\scripts\install.ps1 -Uninstall   Autostart und Firewall-Regel entfernen (Programm, config.yaml und data\ bleiben)
+#   .\scripts\install.ps1              set everything up, or build and deploy a new version
+#   .\scripts\install.ps1 -Check       only check the requirements, change nothing
+#   .\scripts\install.ps1 -Uninstall   remove autostart and firewall rule (program, config.yaml and data\ stay)
 #
-# Geändert wird: FFmpeg und Go (nur falls sie fehlen, per winget), config.yaml (nur falls sie fehlt), Passwort
-# (nur falls keines gesetzt ist), eine Firewall-Regel (ein TCP-Port, nur LAN), Aufgabe "winstream".
-# Nach Rückfrage außerdem: SudoVDA (Treiber für virtuelle Monitore) und die automatische Windows-Anmeldung.
-# Den NVIDIA-Treiber installiert das Skript nicht, es sagt nur, dass er fehlt.
+# It changes: FFmpeg and Go (only if missing, with winget), config.yaml (only if missing), the password
+# (only if none is set), one firewall rule (one TCP port, LAN only), the task "winstream".
+# After asking also: SudoVDA (driver for virtual monitors), VB-CABLE (microphone) and the automatic Windows sign-in.
+# The script does not install the NVIDIA driver, it only tells you that it is missing.
 param(
     [switch]$Check,
     [switch]$Uninstall,
@@ -23,16 +23,17 @@ $config = Join-Path $root "config.yaml"
 $script:errors = 0
 
 function Write-Ok($t) { Write-Host "  ok      $t" }
-function Write-Hint($t) { Write-Host "  HINWEIS $t" -ForegroundColor Yellow }
-function Write-Bad($t) { Write-Host "  FEHLT   $t" -ForegroundColor Red; $script:errors++ }
+function Write-Hint($t) { Write-Host "  NOTE    $t" -ForegroundColor Yellow }
+function Write-Bad($t) { Write-Host "  MISSING $t" -ForegroundColor Red; $script:errors++ }
 function Update-Path {
     $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
 }
 function Confirm-Step($title, $text) {
-    $c = [Management.Automation.Host.ChoiceDescription[]]@((New-Object Management.Automation.Host.ChoiceDescription "&Ja"), (New-Object Management.Automation.Host.ChoiceDescription "&Nein"))
-    try { $Host.UI.PromptForChoice($title, $text, $c, 0) -eq 0 } catch { Write-Hint "Keine Rückfrage möglich, übersprungen: $title"; $false }
+    $c = [Management.Automation.Host.ChoiceDescription[]]@((New-Object Management.Automation.Host.ChoiceDescription "&Yes"), (New-Object Management.Automation.Host.ChoiceDescription "&No"))
+    try { $Host.UI.PromptForChoice($title, $text, $c, 0) -eq 0 } catch { Write-Hint "Cannot ask here, skipped: $title"; $false }
 }
 function Test-SudoVDA { [bool](Get-PnpDevice -PresentOnly -Class Display -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains "root\sudomaker\sudovda" -and $_.Status -eq "OK" }) }
+function Test-VBCable { [bool](Get-PnpDevice -PresentOnly -Class MEDIA -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -like "VB-Audio Virtual Cable*" -and $_.Status -eq "OK" }) }
 function Test-Autologon { (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon").AutoAdminLogon -eq "1" }
 function Test-Tool($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 
@@ -50,11 +51,11 @@ function Stop-Winstream {
     Stop-ScheduledTask -TaskName winstream -ErrorAction SilentlyContinue
     for ($i = 0; $i -lt 20; $i++) {
         $p = @(Get-Process winstream -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
-        if (-not $p) { Start-Sleep 1; return } # der Treiber entfernt virtuelle Monitore erst nach einem Moment
-        if ($i -ge 4) { $p | Stop-Process -Force -ErrorAction SilentlyContinue } # Versionen vor 0.16 überleben die Aufgabe
+        if (-not $p) { Start-Sleep 1; return } # the driver needs a moment to remove virtual monitors
+        if ($i -ge 4) { $p | Stop-Process -Force -ErrorAction SilentlyContinue } # versions before 0.16 outlive the task
         Start-Sleep -Milliseconds 500
     }
-    throw "winstream lässt sich nicht beenden"
+    throw "winstream cannot be stopped"
 }
 
 function Wait-Health($seconds) {
@@ -65,76 +66,79 @@ function Wait-Health($seconds) {
         if ($last -match '"status"') { return $last }
         Start-Sleep 1
     }
-    throw "keine Antwort von winstream (Log: $root\data\winstream.log)"
+    throw "no answer from winstream (log: $root\data\winstream.log)"
 }
 
 function Test-Requirements {
-    Write-Host "Voraussetzungen"
+    Write-Host "Requirements"
     Update-Path
-    if (Test-Tool nvidia-smi) { Write-Ok "Grafikkarte: $(& nvidia-smi --query-gpu=name,driver_version --format=csv,noheader)" }
-    else { Write-Bad "NVIDIA-Treiber (nvidia-smi nicht gefunden)" }
+    if (Test-Tool nvidia-smi) { Write-Ok "graphics card: $(& nvidia-smi --query-gpu=name,driver_version --format=csv,noheader)" }
+    else { Write-Bad "NVIDIA driver (nvidia-smi not found)" }
 
     $ff = Get-Setting "ffmpeg" "ffmpeg"
     if (-not (Test-Tool $ff)) { Write-Bad "FFmpeg 8.0.x" }
     else {
         $v = (& $ff -hide_banner -version)[0] -replace "^ffmpeg version (\S+).*", '$1'
-        if ($v -like "8.0*") { Write-Ok "FFmpeg $v" } else { Write-Hint "FFmpeg $v, getestet ist nur 8.0.x (8.1 und neuer laufen nicht mit Pascal-Karten)" }
+        if ($v -like "8.0*") { Write-Ok "FFmpeg $v" } else { Write-Hint "FFmpeg $v, only 8.0.x is tested (8.1 and newer do not work with Pascal cards)" }
         & $ff -hide_banner -loglevel error -f lavfi -i color=s=640x480:r=30 -frames:v 5 -c:v h264_nvenc -f null -
-        if ($LASTEXITCODE -eq 0) { Write-Ok "NVENC kodiert" } else { Write-Bad "NVENC funktioniert nicht (Meldung oben)" }
-        if ((& $ff -hide_banner -filters) -match "\bddagrab\b") { Write-Ok "Bildschirmaufnahme (ddagrab)" } else { Write-Bad "FFmpeg ohne ddagrab" }
+        if ($LASTEXITCODE -eq 0) { Write-Ok "NVENC encodes" } else { Write-Bad "NVENC does not work (see the message above)" }
+        if ((& $ff -hide_banner -filters) -match "\bddagrab\b") { Write-Ok "screen capture (ddagrab)" } else { Write-Bad "FFmpeg without ddagrab" }
     }
-    if (Test-Tool go) { Write-Ok ((& go version) -replace "^go version ", "Go: ") } else { Write-Bad "Go (zum Bauen)" }
+    if (Test-Tool go) { Write-Ok ((& go version) -replace "^go version ", "Go: ") } else { Write-Bad "Go (for building)" }
 
-    if (Test-SudoVDA) { Write-Ok "SudoVDA (virtuelle Monitore)" }
-    else { Write-Hint "SudoVDA fehlt: Ohne eingeschalteten Monitor gibt es dann kein Bild (scripts\install-sudovda.ps1)." }
+    if (Test-SudoVDA) { Write-Ok "SudoVDA (virtual monitors)" }
+    else { Write-Hint "SudoVDA is missing: no picture then unless a monitor is switched on (scripts\install-sudovda.ps1)." }
 
-    if (Test-Autologon) { Write-Ok "automatische Anmeldung" }
-    else { Write-Hint "Keine automatische Anmeldung: Nach einem Neustart läuft winstream erst, wenn sich jemand anmeldet (scripts\set-autologon.ps1)." }
-    if ($env:SESSIONNAME -like "RDP*") { Write-Hint "Du bist per RDP verbunden: kein Bild, bis die Sitzung wieder an der Konsole hängt (scripts\to-console.cmd)." }
+    if (Test-VBCable) { Write-Ok "VB-CABLE (microphone)" }
+    else { Write-Hint "VB-CABLE is missing: the browser's microphone cannot be used (scripts\install-vbcable.ps1)." }
+
+    if (Test-Autologon) { Write-Ok "automatic sign-in" }
+    else { Write-Hint "No automatic sign-in: after a restart winstream only runs once somebody signs in (scripts\set-autologon.ps1)." }
+    if ($env:SESSIONNAME -like "RDP*") { Write-Hint "You are connected with RDP: no picture until the session is back on the console (scripts\to-console.cmd)." }
 }
 
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    throw "Bitte in einer PowerShell als Administrator ausführen."
+    throw "Please run this in a PowerShell as administrator."
 }
 
 if ($Uninstall) {
     if (Get-ScheduledTask winstream -ErrorAction SilentlyContinue) { Stop-Winstream }
     & "$PSScriptRoot\install-autostart.ps1" -Remove
     & "$PSScriptRoot\firewall.ps1" -Port (Get-Port) -Remove
-    Write-Host "Entfernt. Programm, Einstellungen und Passwort liegen noch in $root. Falls nicht mehr gebraucht: install-sudovda.ps1 -Remove, set-autologon.ps1 -Remove."
+    Write-Host "Removed. Program, settings and password are still in $root. If no longer needed: install-sudovda.ps1 -Remove, install-vbcable.ps1 -Remove, set-autologon.ps1 -Remove."
     return
 }
 
 if (-not $Check) {
     Update-Path
     if (-not (Test-Tool (Get-Setting "ffmpeg" "ffmpeg"))) {
-        Write-Host "Installiere FFmpeg 8.0.1 ..."
+        Write-Host "Installing FFmpeg 8.0.1 ..."
         winget install --id Gyan.FFmpeg -v 8.0.1 --exact --accept-source-agreements --accept-package-agreements
         winget pin add --id Gyan.FFmpeg --blocking
     }
     if (-not (Test-Tool go)) {
-        Write-Host "Installiere Go ..."
+        Write-Host "Installing Go ..."
         winget install --id GoLang.Go --exact --accept-source-agreements --accept-package-agreements
     }
 }
 
 Test-Requirements
-if ($errors) { throw "$errors Voraussetzung(en) fehlen, nichts eingespielt." }
+if ($errors) { throw "$errors requirement(s) missing, nothing was deployed." }
 if ($Check) {
-    Write-Host "Zustand"
+    Write-Host "State"
     $task = Get-ScheduledTask winstream -ErrorAction SilentlyContinue
-    if ($task) { Write-Ok "Aufgabe winstream: $($task.State)" } else { Write-Hint "Aufgabe winstream ist nicht eingerichtet" }
-    if (Get-NetFirewallRule -DisplayName "winstream TCP $(Get-Port)" -ErrorAction SilentlyContinue) { Write-Ok "Firewall-Regel TCP $(Get-Port)" } else { Write-Hint "Firewall-Regel fehlt" }
-    if (Test-Path "$root\data\auth.json") { Write-Ok "Passwort gesetzt" } else { Write-Hint "kein Passwort gesetzt" }
-    try { Write-Ok "winstream antwortet: $(Wait-Health 1)" } catch { Write-Hint "winstream antwortet nicht" }
+    if ($task) { Write-Ok "task winstream: $($task.State)" } else { Write-Hint "the task winstream is not set up" }
+    if (Get-NetFirewallRule -DisplayName "winstream TCP $(Get-Port)" -ErrorAction SilentlyContinue) { Write-Ok "firewall rule TCP $(Get-Port)" } else { Write-Hint "firewall rule is missing" }
+    if (Test-Path "$root\data\auth.json") { Write-Ok "password set" } else { Write-Hint "no password set" }
+    try { Write-Ok "winstream answers: $(Wait-Health 1)" } catch { Write-Hint "winstream does not answer" }
     return
 }
 
-Write-Host "Bauen (winstream läuft solange weiter)"
+Write-Host "Building (winstream keeps running meanwhile)"
 & "$PSScriptRoot\build.ps1" -Out $new
 
-Write-Host "Einrichten"
-if (-not (Test-Path $config)) { Copy-Item (Join-Path $root "config.example.yaml") $config; Write-Ok "config.yaml angelegt" }
+Write-Host "Setting up"
+if (-not (Test-Path $config)) { Copy-Item (Join-Path $root "config.example.yaml") $config; Write-Ok "config.yaml created" }
 if (-not (Test-Path "$root\data\auth.json")) { & "$PSScriptRoot\set-password.ps1" }
 if ($Subnet -or -not (Get-NetFirewallRule -DisplayName "winstream TCP $(Get-Port)" -ErrorAction SilentlyContinue)) {
     $fw = @{ Port = Get-Port }
@@ -142,14 +146,17 @@ if ($Subnet -or -not (Get-NetFirewallRule -DisplayName "winstream TCP $(Get-Port
     & "$PSScriptRoot\firewall.ps1" @fw
 }
 
-if (-not (Test-SudoVDA) -and (Confirm-Step "Virtuelle Monitore" "Treiber SudoVDA installieren? Nötig, wenn die Monitore aus sind oder keiner angeschlossen ist. Windows vertraut danach dem Zertifikat des Entwicklers (CN=sudovda@su.mk).")) {
+if (-not (Test-SudoVDA) -and (Confirm-Step "Virtual monitors" "Install the driver SudoVDA? Needed when the monitors are off or none is connected. Windows then trusts the certificate of the developer (CN=sudovda@su.mk).")) {
     & "$PSScriptRoot\install-sudovda.ps1"
 }
-if (-not (Test-Autologon) -and (Confirm-Step "Automatische Anmeldung" "Soll sich Windows nach einem Neustart selbst anmelden? Sonst läuft winstream erst, wenn sich jemand anmeldet. Wer an die Konsole kommt, ist dann ohne Passwort im System.")) {
+if (-not (Test-VBCable) -and (Confirm-Step "Microphone" "Install VB-CABLE, a virtual sound card by VB-Audio (www.vb-cable.com, donationware)? Only needed to use the browser's microphone in Windows programs.")) {
+    & "$PSScriptRoot\install-vbcable.ps1"
+}
+if (-not (Test-Autologon) -and (Confirm-Step "Automatic sign-in" "Should Windows sign in by itself after a restart? Otherwise winstream only runs once somebody signs in. Anybody with access to the console is then in the system without a password.")) {
     & "$PSScriptRoot\set-autologon.ps1"
 }
 
-Write-Host "Einspielen (das Bild ist kurz weg)"
+Write-Host "Deploying (the picture is gone for a moment)"
 Stop-Winstream
 if (Test-Path $exe) { Move-Item -Force $exe $old }
 Move-Item -Force $new $exe
@@ -158,12 +165,12 @@ Start-ScheduledTask winstream
 try { $h = Wait-Health 20 }
 catch {
     if (-not (Test-Path $old)) { throw }
-    Write-Host "Die neue Version startet nicht, zurück zur alten ..." -ForegroundColor Red
+    Write-Host "The new version does not start, going back to the old one ..." -ForegroundColor Red
     Stop-Winstream
-    Move-Item -Force $exe "$exe.defekt"
+    Move-Item -Force $exe "$exe.broken"
     Move-Item -Force $old $exe
     Start-ScheduledTask winstream
-    throw "Update zurückgenommen, die alte Version läuft wieder. $_"
+    throw "Update rolled back, the old version is running again. $_"
 }
 $ip = (Get-NetIPAddress -AddressFamily IPv4 -PrefixOrigin Dhcp, Manual -ErrorAction SilentlyContinue | Where-Object IPAddress -notlike "127.*" | Select-Object -First 1).IPAddress
-Write-Host "Fertig: https://${ip}:$(Get-Port)  Zustand: $h"
+Write-Host "Done: https://${ip}:$(Get-Port)  state: $h"

@@ -1,16 +1,16 @@
-// Package input setzt Browser-Eingaben per SendInput in Maus- und Tastaturereignisse um.
+// Package input turns browser input into mouse and keyboard events with SendInput.
 package input
 
-// Key beschreibt eine Taste als Scancode (Set 1). Tasten ohne sinnvollen Scancode (Pause) laufen über VK.
+// Key describes a key as a scan code (set 1). Keys without a sensible scan code (Pause) use the VK.
 type Key struct {
 	Scan     uint16
 	Extended bool
 	VK       uint16
 }
 
-// keymap ordnet KeyboardEvent.code (physische Tastenposition) Scancodes zu.
-// Weil Scancodes übertragen werden, gilt das Tastaturlayout des Servers (de-DE): Umlaute, AltGr und
-// Tottasten funktionieren, wenn der Client ebenfalls ein deutsches Layout hat.
+// keymap maps KeyboardEvent.code (physical key position) to scancodes.
+// Because scan codes are sent, the keyboard layout of the server applies (de-DE): umlauts, AltGr and
+// dead keys work if the client has a German layout too.
 var keymap = map[string]Key{
 	"Escape": {Scan: 0x01},
 	"Digit1": {Scan: 0x02}, "Digit2": {Scan: 0x03}, "Digit3": {Scan: 0x04}, "Digit4": {Scan: 0x05},
@@ -38,7 +38,7 @@ var keymap = map[string]Key{
 	"Numpad4": {Scan: 0x4B}, "Numpad5": {Scan: 0x4C}, "Numpad6": {Scan: 0x4D}, "NumpadAdd": {Scan: 0x4E},
 	"Numpad1": {Scan: 0x4F}, "Numpad2": {Scan: 0x50}, "Numpad3": {Scan: 0x51},
 	"Numpad0": {Scan: 0x52}, "NumpadDecimal": {Scan: 0x53},
-	"IntlBackslash": {Scan: 0x56}, // Taste <>| auf deutschen Tastaturen
+	"IntlBackslash": {Scan: 0x56}, // the <>| key on German keyboards
 	"F11":           {Scan: 0x57}, "F12": {Scan: 0x58}, "NumpadEqual": {Scan: 0x59},
 	"F13": {Scan: 0x64}, "F14": {Scan: 0x65}, "F15": {Scan: 0x66}, "F16": {Scan: 0x67},
 	"F17": {Scan: 0x68}, "F18": {Scan: 0x69}, "F19": {Scan: 0x6A}, "F20": {Scan: 0x6B},
@@ -46,10 +46,10 @@ var keymap = map[string]Key{
 	"KanaMode": {Scan: 0x70}, "IntlRo": {Scan: 0x73}, "Convert": {Scan: 0x79}, "NonConvert": {Scan: 0x7B},
 	"IntlYen": {Scan: 0x7D}, "NumpadComma": {Scan: 0x7E},
 
-	// Erweiterte Tasten (E0-Präfix)
+	// Extended keys (E0 prefix)
 	"NumpadEnter": {Scan: 0x1C, Extended: true}, "ControlRight": {Scan: 0x1D, Extended: true},
 	"NumpadDivide": {Scan: 0x35, Extended: true}, "PrintScreen": {Scan: 0x37, Extended: true},
-	"AltRight": {Scan: 0x38, Extended: true}, // AltGr bei deutschem Layout
+	"AltRight": {Scan: 0x38, Extended: true}, // AltGr on the German layout
 	"Home":     {Scan: 0x47, Extended: true}, "ArrowUp": {Scan: 0x48, Extended: true},
 	"PageUp": {Scan: 0x49, Extended: true}, "ArrowLeft": {Scan: 0x4B, Extended: true},
 	"ArrowRight": {Scan: 0x4D, Extended: true}, "End": {Scan: 0x4F, Extended: true},
@@ -63,11 +63,11 @@ var keymap = map[string]Key{
 	"MediaTrackPrevious": {Scan: 0x10, Extended: true}, "MediaStop": {Scan: 0x24, Extended: true},
 	"MediaPlayPause": {Scan: 0x22, Extended: true},
 
-	// Pause erzeugt die Sequenz E1 1D 45 und ist per Scancode nicht abbildbar.
+	// Pause produces the sequence E1 1D 45 and cannot be expressed as a scan code.
 	"Pause": {VK: 0x13},
 }
 
-// Lookup liefert die Taste zu einem KeyboardEvent.code.
+// Lookup returns the key for a KeyboardEvent.code.
 func Lookup(code string) (Key, bool) {
 	k, ok := keymap[code]
 	return k, ok

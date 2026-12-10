@@ -11,7 +11,7 @@ import (
 
 var wiggle bool
 
-// wiggleMouse bewegt die Maus im Kreis um die Bildmitte, wie ein Nutzer mit einer 125-Hz-Maus.
+// wiggleMouse moves the mouse in a circle around the centre of the picture, like a user with a 125 Hz mouse.
 func wiggleMouse(ctx context.Context, conn *websocket.Conn) {
 	t := time.NewTicker(8 * time.Millisecond)
 	defer t.Stop()
@@ -21,7 +21,7 @@ func wiggleMouse(ctx context.Context, conn *websocket.Conn) {
 		case <-ctx.Done():
 			return
 		case now := <-t.C:
-			a := now.Sub(start).Seconds() * 2 * math.Pi / 2 // eine Umdrehung in 2 s
+			a := now.Sub(start).Seconds() * 2 * math.Pi / 2 // one turn in 2 s
 			b, _ := json.Marshal(map[string]any{"type": "mabs", "x": 0.5 + 0.2*math.Cos(a), "y": 0.5 + 0.2*math.Sin(a)})
 			if conn.Write(ctx, websocket.MessageText, b) != nil {
 				return

@@ -48,6 +48,7 @@ type Recorder struct {
 
 	mu      sync.Mutex
 	screen  int
+	sound   bool
 	started time.Time
 	cancel  context.CancelFunc // != nil: recording
 	done    chan struct{}
@@ -58,6 +59,7 @@ type State struct {
 	Active  bool   `json:"active"`
 	Screen  int    `json:"screen,omitempty"` // 1-based
 	Seconds int    `json:"seconds"`          // since the start
+	Sound   bool   `json:"sound"`
 	Free    uint64 `json:"free_bytes"`
 }
 
@@ -72,12 +74,13 @@ func (r *Recorder) State() State {
 	defer r.mu.Unlock()
 	s := State{Active: r.cancel != nil, Free: freeBytes(r.Dir)}
 	if s.Active {
-		s.Screen, s.Seconds = r.screen+1, int(time.Since(r.started).Seconds())
+		s.Screen, s.Sound, s.Seconds = r.screen+1, r.sound, int(time.Since(r.started).Seconds())
 	}
 	return s
 }
 
-func (r *Recorder) Start(screen int) error {
+// Start records a screen, with or without the sound Windows plays.
+func (r *Recorder) Start(screen int, sound bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.cancel != nil {
@@ -95,10 +98,10 @@ func (r *Recorder) Start(screen int) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), maxLength)
 	done := make(chan struct{})
-	r.screen, r.started, r.cancel, r.done = screen, time.Now(), cancel, done
+	r.screen, r.sound, r.started, r.cancel, r.done = screen, sound, time.Now(), cancel, done
 	go func() {
 		defer close(done)
-		r.run(ctx, s)
+		r.run(ctx, s, sound)
 		cancel()
 		s.Release()
 		r.mu.Lock()
@@ -122,9 +125,12 @@ func (r *Recorder) Stop() {
 }
 
 // run writes one file after the other: when the monitor changes its size, FFmpeg ends and the next part begins.
-func (r *Recorder) run(ctx context.Context, s *Screen) {
-	pcm := &pcmQueue{limit: audio.Bytes(5 * time.Second)} // nobody is reading between two parts
-	go audio.CapturePCM(ctx, func(b []byte) { pcm.add(b) })
+func (r *Recorder) run(ctx context.Context, s *Screen, sound bool) {
+	var pcm *pcmQueue // nil = without sound
+	if sound {
+		pcm = &pcmQueue{limit: audio.Bytes(5 * time.Second)} // nobody is reading between two parts
+		go audio.CapturePCM(ctx, func(b []byte) { pcm.add(b) })
+	}
 	fails := 0
 	for ctx.Err() == nil {
 		path := filepath.Join(r.Dir, "winstream-"+time.Now().Format("2006-01-02_15-04-05")+".mp4")
@@ -156,18 +162,30 @@ func (r *Recorder) run(ctx context.Context, s *Screen) {
 // first frame at its real time, and the constant frame rate repeats it back to the start. So both stay in step.
 func args(adapter, output int, t0 float64, path string) []string {
 	pts := fmt.Sprintf(`if(eq(N\,0)\,st(0\,RTCTIME))*0+PTS-STARTPTS+(ld(0)/1000000-%.6f)/TB`, t0)
-	return []string{"-hide_banner", "-nostats", "-loglevel", "error", "-y",
-		"-init_hw_device", "d3d11va=d3d:" + strconv.Itoa(adapter), "-filter_hw_device", "d3d",
+	args := append(head(adapter),
 		// Without this, FFmpeg listens to the sound for 5 s before it starts to record.
-		"-probesize", "32", "-analyzeduration", "0", "-fflags", "nobuffer", "-thread_queue_size", "1024", "-f", "wav", "-max_size", "7680", "-i", "pipe:0",
-		"-filter_complex", fmt.Sprintf("ddagrab=output_idx=%d:framerate=30:draw_mouse=1,setpts='%s'[v]", output, pts), "-map", "[v]", "-map", "0:a",
-		"-fps_mode", "cfr", "-r", "30",
-		"-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", "24", "-b:v", "0", "-maxrate", "20M", "-bufsize", "40M",
-		"-g", "60", "-profile:v", "high", "-c:a", "aac", "-b:a", "160k",
-		// Fragmented: the file stays playable even if the machine crashes in the middle of a recording.
-		"-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-shortest",
+		"-probesize", "32", "-analyzeduration", "0", "-fflags", "nobuffer", "-thread_queue_size", "1024", "-f", "wav", "-max_size", "7680", "-i", "pipe:0")
+	args = append(append(args, picture(output, ",setpts='"+pts+"'")...), "-map", "0:a", "-fps_mode", "cfr", "-r", "30", "-c:a", "aac", "-b:a", "160k", "-shortest",
 		// The default of 10 s would hold back the picture for the first 10 s of sound.
-		"-shortest_buf_duration", "0.5", path}
+		"-shortest_buf_duration", "0.5")
+	return append(args, path)
+}
+
+func silentArgs(adapter, output int, path string) []string {
+	return append(append(head(adapter), picture(output, "")...), path)
+}
+
+func head(adapter int) []string {
+	return []string{"-hide_banner", "-nostats", "-loglevel", "error", "-y",
+		"-init_hw_device", "d3d11va=d3d:" + strconv.Itoa(adapter), "-filter_hw_device", "d3d"}
+}
+
+func picture(output int, filter string) []string {
+	return []string{"-filter_complex", fmt.Sprintf("ddagrab=output_idx=%d:framerate=30:draw_mouse=1%s[v]", output, filter), "-map", "[v]",
+		"-c:v", "h264_nvenc", "-preset", "p4", "-tune", "hq", "-rc", "vbr", "-cq", "24", "-b:v", "0", "-maxrate", "20M", "-bufsize", "40M",
+		"-g", "60", "-profile:v", "high",
+		// Fragmented: the file stays playable even if the machine crashes in the middle of a recording.
+		"-movflags", "+frag_keyframe+empty_moov+default_base_moof"}
 }
 
 func (r *Recorder) part(ctx context.Context, s *Screen, path string, pcm *pcmQueue) error {
@@ -176,8 +194,12 @@ func (r *Recorder) part(ctx context.Context, s *Screen, path string, pcm *pcmQue
 		return err
 	}
 	start := time.Now()
-	pcm.reset()
-	cmd := exec.Command(r.FFmpeg, args(a, o, float64(start.UnixMicro())/1e6, path)...)
+	av := silentArgs(a, o, path)
+	if pcm != nil {
+		pcm.reset()
+		av = args(a, o, float64(start.UnixMicro())/1e6, path)
+	}
+	cmd := exec.Command(r.FFmpeg, av...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -210,6 +232,14 @@ func (r *Recorder) part(ctx context.Context, s *Screen, path string, pcm *pcmQue
 	end := make(chan struct{})
 	go func() {
 		defer in.Close()
+		if pcm == nil { // FFmpeg ends when it reads a "q"
+			select {
+			case <-end:
+			case <-exited:
+			}
+			_, _ = in.Write([]byte("q"))
+			return
+		}
 		_, err := in.Write(audio.WAVHeader())
 		for err == nil {
 			if b := out.take(); len(b) > 0 {
@@ -228,7 +258,7 @@ func (r *Recorder) part(ctx context.Context, s *Screen, path string, pcm *pcmQue
 	defer tick.Stop()
 	checked := start
 	var kill *time.Timer
-	finish := func() { // the end of the sound is the end of the file (-shortest)
+	finish := func() { // with sound, its end is the end of the file (-shortest)
 		close(end)
 		kill = time.AfterFunc(stopWait, func() { _ = cmd.Process.Kill() })
 	}
@@ -252,9 +282,11 @@ func (r *Recorder) part(ctx context.Context, s *Screen, path string, pcm *pcmQue
 				continue
 			}
 			now := time.Now()
-			if b := sound.next(now.Sub(start), pcm.take()); len(b) > 0 && !out.add(b) {
-				r.Log.Warn("recording: FFmpeg is stuck")
-				_ = cmd.Process.Kill()
+			if pcm != nil {
+				if b := sound.next(now.Sub(start), pcm.take()); len(b) > 0 && !out.add(b) {
+					r.Log.Warn("recording: FFmpeg is stuck")
+					_ = cmd.Process.Kill()
+				}
 			}
 			if now.Sub(checked) > 10*time.Second {
 				checked = now

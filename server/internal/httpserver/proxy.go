@@ -7,10 +7,10 @@ import (
 	"strings"
 )
 
-// realIP ersetzt RemoteAddr durch die Client-Adresse aus X-Forwarded-For, aber nur, wenn die Verbindung von
-// einem vertrauten Proxy (Caddy) kommt. Sonst könnte jeder im LAN seine Adresse fälschen und damit die
-// Wartezeit nach Fehlversuchen umgehen. Es zählt die letzte Adresse, die kein vertrauter Proxy ist: Alles
-// links davon hat der Client selbst geschrieben.
+// realIP replaces RemoteAddr with the client address from X-Forwarded-For, but only if the connection comes from
+// a trusted proxy (Caddy). Otherwise anybody in the LAN could forge their address and get around the waiting
+// time after failed attempts. The last address that is not a trusted proxy counts: everything to the left of
+// it was written by the client itself.
 func realIP(next http.Handler, trusted []netip.Prefix) http.Handler {
 	if len(trusted) == 0 {
 		return next
@@ -37,8 +37,8 @@ func realIP(next http.Handler, trusted []netip.Prefix) http.Handler {
 			}
 			ip = ip.Unmap().WithZone("")
 			if !isTrusted(ip) {
-				r2 := *r // flache Kopie: Die Anfrage des Servers bleibt unverändert
-				// Der Port gehört zur Verbindung des Proxys und unterscheidet im Log mehrere Fenster.
+				r2 := *r // shallow copy: the server's request stays unchanged
+				// The port belongs to the proxy's connection and tells several windows apart in the log.
 				_, port, _ := net.SplitHostPort(r.RemoteAddr)
 				r2.RemoteAddr = net.JoinHostPort(ip.String(), port)
 				r = &r2

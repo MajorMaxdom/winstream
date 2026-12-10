@@ -9,18 +9,18 @@ import (
 	"image/png"
 )
 
-// Grenzen für Bilder: PNG-Datei und Pixel (schützt auch vor winzigen Dateien mit riesigen Maßen).
+// Limits for images: PNG file and pixels (also protects against tiny files with huge dimensions).
 const (
 	MaxPNG    = 32 << 20
 	maxPixels = 32_000_000
 )
 
 var (
-	ErrImage = errors.New("kein lesbares Bild oder zu groß")
+	ErrImage = errors.New("not a readable image or too large")
 	pngMagic = []byte("\x89PNG\r\n\x1a\n")
 )
 
-// dibToPNG wandelt ein Windows-DIB (BITMAPINFOHEADER oder neuer, 24/32 Bit) in PNG um.
+// dibToPNG converts a Windows DIB (BITMAPINFOHEADER or newer, 24/32 bit) to PNG.
 func dibToPNG(b []byte) ([]byte, error) {
 	if len(b) < 40 {
 		return nil, ErrImage
@@ -39,17 +39,17 @@ func dibToPNG(b []byte) ([]byte, error) {
 	off := hdr
 	switch comp {
 	case 0: // BI_RGB
-	case 3: // BI_BITFIELDS: nur die übliche Reihenfolge BGRA
+	case 3: // BI_BITFIELDS: only the usual order BGRA
 		if len(b) < 52 || u32(40) != 0xFF0000 || u32(44) != 0xFF00 || u32(48) != 0xFF {
 			return nil, ErrImage
 		}
 		if hdr == 40 {
-			off += 12 // Masken stehen hinter dem Kopf
+			off += 12 // the masks follow the header
 		}
 	default:
 		return nil, ErrImage
 	}
-	off += int(min(u32(32), 256)) * 4 // Farbtabelle (bei 24/32 Bit nur ein Hinweis)
+	off += int(min(u32(32), 256)) * 4 // colour table (only a hint with 24/32 bit)
 	bpp := bits / 8
 	stride := (w*bpp + 3) &^ 3
 	if off+stride*h > len(b) {
@@ -64,7 +64,7 @@ func dibToPNG(b []byte) ([]byte, error) {
 		src, dst := b[off+sy*stride:], img.Pix[y*img.Stride:]
 		for x := range w {
 			s, d := src[x*bpp:x*bpp+3], dst[x*4:x*4+4]
-			// Der vierte Kanal ist bei CF_DIB nicht definiert (oft 0): immer deckend.
+			// The fourth channel is undefined in CF_DIB (often 0): always opaque.
 			d[0], d[1], d[2], d[3] = s[2], s[1], s[0], 255
 		}
 	}
@@ -73,7 +73,7 @@ func dibToPNG(b []byte) ([]byte, error) {
 	return out.Bytes(), err
 }
 
-// pngToDIB liefert ein 32-Bit-DIB; Transparenz wird auf Weiß gerechnet (Paint und Co. kennen sie nicht).
+// pngToDIB returns a 32-bit DIB; transparency is blended with white (Paint and others do not know it).
 func pngToDIB(b []byte) ([]byte, error) {
 	cfg, err := png.DecodeConfig(bytes.NewReader(b))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxPixels || cfg.Height > maxPixels || cfg.Width*cfg.Height > maxPixels {

@@ -2,38 +2,38 @@ package stream
 
 import "time"
 
-// netStep ist eine Qualitätsstufe für langsame Verbindungen.
+// netStep is a quality step for slow connections.
 type netStep struct {
-	Percent int  // Anteil der Bitrate
-	Sub     bool // Farbe nur in halber Auflösung (4:2:0)
-	Small   bool // Bild auf zwei Drittel verkleinern
-	FPS     int  // > 0: höchste Bildrate
+	Percent int  // share of the bitrate
+	Sub     bool // colour only in half resolution (4:2:0)
+	Small   bool // shrink the picture to two thirds
+	FPS     int  // > 0: highest frame rate
 }
 
-// Volle Farbe fällt zuerst weg: Bei Videos hält NVENC die Bitrate damit nicht ein (46 statt 20 Mbit/s, docs/messung.md).
+// Full colour goes first: with videos NVENC does not keep the bitrate with it (46 instead of 20 Mbit/s, docs/measurements.md).
 var netSteps = []netStep{{Percent: 100}, {Percent: 50, Sub: true}, {Percent: 25, Sub: true}, {Percent: 12, Sub: true, Small: true, FPS: 20}}
 
 const (
-	netRepeat   = 20 * time.Second // zwei Staus in dieser Zeit: Das Netz schafft die Datenmenge nicht
-	netWait     = 15 * time.Second // so lange ohne Stau bis zum Versuch, die Qualität anzuheben
+	netRepeat   = 20 * time.Second // two backlogs within this time: the network cannot carry the amount of data
+	netWait     = 15 * time.Second // without a backlog for this long before trying to raise the quality
 	netWaitMax  = 10 * time.Minute
-	netSettled  = 5 * time.Minute // so lange gehalten: Die Wartezeit beginnt wieder von vorn
-	netQuietMax = 125_000         // Bytes pro Sekunde: Das Bild steht praktisch still
+	netSettled  = 5 * time.Minute // held for this long: the waiting time starts from the beginning
+	netQuietMax = 125_000         // bytes per second: the picture is practically still
 )
 
-// netControl wählt die Stufe. Jeder Wechsel kostet einen Encoder-Neustart (~350 ms Standbild). Gesenkt wird deshalb nur,
-// wenn der Stau ohnehin einen Neustart erzwingt, angehoben möglichst bei stehendem Bild, wo der Neustart nicht auffällt.
+// netControl picks the step. Every change costs an encoder restart (~350 ms of still picture). So it is only lowered when
+// the backlog forces a restart anyway, and raised preferably while the picture is still and nobody notices the restart.
 type netControl struct {
 	step   int
-	last   time.Time     // letzter Stau
-	raised time.Time     // letzte Anhebung
-	wait   time.Duration // verdoppelt sich, wenn eine Anhebung gleich wieder zum Stau führt
-	start  time.Time     // Beginn des laufenden Messfensters (1 s)
+	last   time.Time     // last congestion
+	raised time.Time     // last raise
+	wait   time.Duration // doubles when raising leads straight to the next backlog
+	start  time.Time     // start of the current measuring window (1 s)
 	bytes  int
 	quiet  bool
 }
 
-// congested meldet einen Stau (Sendepuffer voll). Rückgabe true: Die Stufe wurde gesenkt.
+// congested reports a backlog (send buffer full). Returns true if the step was lowered.
 func (n *netControl) congested(now time.Time) bool {
 	repeated := now.Sub(n.last) < netRepeat
 	tooEarly := now.Sub(n.raised) < netWait
@@ -52,7 +52,7 @@ func (n *netControl) congested(now time.Time) bool {
 	return true
 }
 
-// sent zählt die Datenmenge. Rückgabe true: Die Stufe wurde angehoben.
+// sent counts the amount of data. Returns true if the step was raised.
 func (n *netControl) sent(now time.Time, size int) bool {
 	n.bytes += size
 	if now.Sub(n.start) < time.Second {

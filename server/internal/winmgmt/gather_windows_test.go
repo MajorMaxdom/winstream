@@ -10,11 +10,11 @@ import (
 	"winstream/server/internal/display"
 )
 
-// Fenster, das auf Monitor B maximiert ist, dessen normale Lage aber auf A liegt: Gather(A) muss es holen.
-// Braucht zwei Monitore und holt auch fremde Fenster, deshalb nur auf Wunsch: WINSTREAM_GATHER=1.
+// Window that is maximized on monitor B while its normal place is on A: Gather(A) has to fetch it.
+// Needs two monitors and also moves other windows, so only on request: WINSTREAM_GATHER=1.
 func TestGatherMaximized(t *testing.T) {
 	if os.Getenv("WINSTREAM_GATHER") == "" {
-		t.Skip("WINSTREAM_GATHER nicht gesetzt")
+		t.Skip("WINSTREAM_GATHER not set")
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -25,9 +25,9 @@ func TestGatherMaximized(t *testing.T) {
 	}
 	outs, err := display.Outputs(a)
 	if err != nil || len(outs) < 2 {
-		t.Skip("zwei Monitore nötig")
+		t.Skip("needs two monitors")
 	}
-	// A = Hauptbildschirm, dort liegen die Fenster des Nutzers meist ohnehin.
+	// A = primary screen, the user's windows are usually there anyway.
 	ra, rb := outs[0].Rect, outs[1].Rect
 	if rb.Left == 0 && rb.Top == 0 {
 		ra, rb = rb, ra
@@ -57,15 +57,15 @@ func TestGatherMaximized(t *testing.T) {
 		return r
 	}
 	if !centerIn(pos(), rb) || !centerIn(place().NormalPos, ra) {
-		t.Skipf("Ausgangslage nicht herstellbar: ist %v, normal %v", pos(), place().NormalPos)
+		t.Skipf("cannot create the starting position: is %v, normal %v", pos(), place().NormalPos)
 	}
 	if n := Gather(ra); n < 1 {
-		t.Errorf("verschoben: %d", n)
+		t.Errorf("moved: %d", n)
 	}
 	if !centerIn(pos(), ra) || place().ShowCmd != swMaximized {
-		t.Errorf("Fenster bei %v, show %d, Ziel %v", pos(), place().ShowCmd, ra)
+		t.Errorf("window at %v, show %d, target %v", pos(), place().ShowCmd, ra)
 	}
 	if n := Gather(ra); n != 0 {
-		t.Errorf("zweites Mal verschoben: %d", n)
+		t.Errorf("moved a second time: %d", n)
 	}
 }

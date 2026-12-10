@@ -1,5 +1,5 @@
-// nettest empfängt einen Bildschirm über eine künstlich gedrosselte Verbindung und zeigt sekundenweise Bildrate,
-// Datenmenge, Alter der Bilder und die vom Server gewählte Qualität. Am Bildschirm muss sich dafür viel bewegen.
+// nettest receives a screen over an artificially throttled connection and shows every second the frame rate, amount of
+// data, age of the pictures and the quality chosen by the server. A lot has to move on the screen for this.
 package main
 
 import (
@@ -23,7 +23,7 @@ import (
 	"winstream/server/internal/auth"
 )
 
-// slowConn liest höchstens rate Bit/s (0 = ungebremst).
+// slowConn reads at most rate bit/s (0 = not throttled).
 type slowConn struct {
 	net.Conn
 	rate *atomic.Int64
@@ -47,13 +47,13 @@ func (c *slowConn) Read(b []byte) (int, error) {
 }
 
 func main() {
-	url := flag.String("url", "wss://localhost:8443/ws", "WebSocket-URL")
-	screen := flag.Int("screen", 1, "Bildschirm")
-	plan := flag.String("plan", "0:5,8:15,0:50", "Abschnitte Mbit/s:Sekunden, 0 = ungebremst")
-	authFile := flag.String("auth", `C:\src\winstream\data\auth.json`, "Passwortdatei des Servers")
+	url := flag.String("url", "wss://localhost:8443/ws", "WebSocket URL")
+	screen := flag.Int("screen", 1, "screen")
+	plan := flag.String("plan", "0:5,8:15,0:50", "sections Mbit/s:seconds, 0 = not throttled")
+	authFile := flag.String("auth", `C:\src\winstream\data\auth.json`, "password file of the server")
 	flag.Parse()
 	if err := run(*url, *screen, *plan, *authFile); err != nil {
-		fmt.Fprintln(os.Stderr, "FEHLER:", err)
+		fmt.Fprintln(os.Stderr, "FAILED:", err)
 		os.Exit(1)
 	}
 }
@@ -65,13 +65,13 @@ func run(url string, screen int, plan, authFile string) error {
 	}
 	var rate atomic.Int64
 	tr := &http.Transport{
-		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // nur localhost
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // localhost only
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
 			if err != nil {
 				return nil, err
 			}
-			_ = c.(*net.TCPConn).SetReadBuffer(64 << 10) // sonst puffert der Empfänger sekundenlang
+			_ = c.(*net.TCPConn).SetReadBuffer(64 << 10) // otherwise the receiver buffers for seconds
 			return &slowConn{Conn: c, rate: &rate}, nil
 		},
 	}
@@ -116,7 +116,7 @@ func run(url string, screen int, plan, authFile string) error {
 			}
 		}
 	}()
-	fmt.Println("  s   Leitung   Qualität   fps   Mbit/s   Alter p50    max")
+	fmt.Println("  s   line      quality    fps   Mbit/s   age p50    max")
 	sec := 0
 	for _, part := range strings.Split(plan, ",") {
 		r, d, _ := strings.Cut(part, ":")
@@ -130,7 +130,7 @@ func run(url string, screen int, plan, authFile string) error {
 			select {
 			case <-time.After(time.Second):
 			case <-ctx.Done():
-				return fmt.Errorf("Verbindung beendet")
+				return fmt.Errorf("connection closed")
 			}
 			sec++
 			var ages []float64

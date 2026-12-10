@@ -1,4 +1,4 @@
-// Package audio nimmt den Windows-Ton auf (WASAPI-Loopback) und kodiert ihn mit FFmpeg als Opus.
+// Package audio captures the sound of Windows (WASAPI loopback) and encodes it as Opus with FFmpeg.
 package audio
 
 import (
@@ -17,8 +17,8 @@ const (
 	frameBytes = 2 * Channels // s16le
 )
 
-// ErrNoDevice: Windows hat gerade kein Wiedergabegerät.
-var ErrNoDevice = errors.New("kein Wiedergabegerät")
+// ErrNoDevice: Windows has no playback device at the moment.
+var ErrNoDevice = errors.New("no playback device")
 
 var (
 	ole32            = syscall.NewLazyDLL("ole32.dll")
@@ -32,7 +32,7 @@ var (
 	iidCaptureClient = syscall.GUID{Data1: 0xC8ADBD64, Data2: 0xE71E, Data3: 0x48A0, Data4: [8]byte{0xA4, 0xDE, 0x18, 0x5C, 0x39, 0x5C, 0xD3, 0x17}}
 )
 
-// Plätze in den COM-Methodentabellen.
+// Slots in the COM method tables.
 const (
 	mRelease = 2
 	// IMMDeviceEnumerator
@@ -57,6 +57,10 @@ type hresult uint32
 
 func (h hresult) Error() string { return fmt.Sprintf("HRESULT 0x%08X", uint32(h)) }
 
+// call calls a COM method. The arguments contain addresses of Go variables; the directive keeps these on the heap, see
+// comCall in package display.
+//
+//go:uintptrescapes
 func (o *comObj) call(method int, args ...uintptr) error {
 	r, _, _ := syscall.SyscallN(o.vtbl[method], append([]uintptr{uintptr(unsafe.Pointer(o))}, args...)...)
 	if int32(r) < 0 {
@@ -80,11 +84,11 @@ type waveFormat struct {
 const (
 	errNotFound = hresult(0x80070490)
 	pollEvery   = 5 * time.Millisecond
-	checkDevice = time.Second // so oft wird geprüft, ob das Standardgerät gewechselt hat
+	checkDevice = time.Second // how often to check whether the default device has changed
 )
 
-// capture nimmt das Standard-Wiedergabegerät auf, bis ctx endet, das Gerät wechselt oder verschwindet.
-// onPCM bekommt 48 kHz, Stereo, 16 Bit. Spielt nichts, kommen auch keine Daten.
+// capture records the default playback device until ctx ends or the device changes or disappears.
+// onPCM gets 48 kHz, stereo, 16 bit. While nothing plays, no data arrives.
 func capture(ctx context.Context, onOpen func(id string), onPCM func([]byte) error) error {
 	return captureFrom(ctx, defaultDevice, onOpen, onPCM)
 }
@@ -115,16 +119,16 @@ func captureFrom(ctx context.Context, pick func(*comObj) (*comObj, string, error
 	defer client.release()
 	wf := waveFormat{tag: 1, channels: Channels, rate: Rate, bytesPerSec: Rate * frameBytes, align: frameBytes, bits: 16}
 	const loopback, autoConvert, goodSRC = 0x20000, 0x80000000, 0x08000000
-	const buffer = 200 * 10000 // 200 ms in 100-ns-Schritten
+	const buffer = 200 * 10000 // 200 ms in steps of 100 ns
 	if err := client.call(mInitialize, 0, loopback|autoConvert|goodSRC, buffer, 0, uintptr(unsafe.Pointer(&wf)), 0); err != nil {
-		return fmt.Errorf("Loopback öffnen: %w", err)
+		return fmt.Errorf("open loopback: %w", err)
 	}
 	if err := client.call(mGetService, uintptr(unsafe.Pointer(&iidCaptureClient)), uintptr(unsafe.Pointer(&capt))); err != nil {
 		return fmt.Errorf("IAudioCaptureClient: %w", err)
 	}
 	defer capt.release()
 	if err := client.call(mStart); err != nil {
-		return fmt.Errorf("Aufnahme starten: %w", err)
+		return fmt.Errorf("start capture: %w", err)
 	}
 	defer client.call(mStop)
 	onOpen(id)
@@ -149,7 +153,7 @@ func captureFrom(ctx context.Context, pick func(*comObj) (*comObj, string, error
 				return err
 			}
 			if cur != id {
-				return nil // Gerät gewechselt: neu öffnen
+				return nil // device changed: open again
 			}
 		}
 	}
@@ -159,7 +163,7 @@ func drain(capt *comObj, onPCM func([]byte) error) error {
 	for {
 		var n uint32
 		if err := capt.call(mNextPacket, uintptr(unsafe.Pointer(&n))); err != nil {
-			return fmt.Errorf("Aufnahme: %w", err)
+			return fmt.Errorf("capture: %w", err)
 		}
 		if n == 0 {
 			return nil
@@ -167,7 +171,7 @@ func drain(capt *comObj, onPCM func([]byte) error) error {
 		var data *byte
 		var frames, flags uint32
 		if err := capt.call(mGetBuffer, uintptr(unsafe.Pointer(&data)), uintptr(unsafe.Pointer(&frames)), uintptr(unsafe.Pointer(&flags)), 0, 0); err != nil {
-			return fmt.Errorf("Aufnahme: %w", err)
+			return fmt.Errorf("capture: %w", err)
 		}
 		pcm := make([]byte, int(frames)*frameBytes)
 		const silent = 2
@@ -175,7 +179,7 @@ func drain(capt *comObj, onPCM func([]byte) error) error {
 			copy(pcm, unsafe.Slice(data, len(pcm)))
 		}
 		if err := capt.call(mReleaseBuffer, uintptr(frames)); err != nil {
-			return fmt.Errorf("Aufnahme: %w", err)
+			return fmt.Errorf("capture: %w", err)
 		}
 		if err := onPCM(pcm); err != nil {
 			return err
@@ -189,12 +193,12 @@ func defaultDevice(enum *comObj) (*comObj, string, error) {
 		if errors.Is(err, errNotFound) {
 			return nil, "", ErrNoDevice
 		}
-		return nil, "", fmt.Errorf("Standardgerät: %w", err)
+		return nil, "", fmt.Errorf("default device: %w", err)
 	}
 	var id *uint16
 	if err := dev.call(mGetID, uintptr(unsafe.Pointer(&id))); err != nil {
 		dev.release()
-		return nil, "", fmt.Errorf("Geräte-ID: %w", err)
+		return nil, "", fmt.Errorf("device ID: %w", err)
 	}
 	defer procCoTaskFree.Call(uintptr(unsafe.Pointer(id)))
 	var s []uint16

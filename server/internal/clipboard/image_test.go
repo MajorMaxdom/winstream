@@ -31,14 +31,14 @@ func samePixels(t testing.TB, b []byte, want image.Image) {
 		t.Fatal(err)
 	}
 	if got.Bounds().Size() != want.Bounds().Size() {
-		t.Fatalf("Größe %v statt %v", got.Bounds(), want.Bounds())
+		t.Fatalf("size %v instead of %v", got.Bounds(), want.Bounds())
 	}
 	for y := range want.Bounds().Dy() {
 		for x := range want.Bounds().Dx() {
 			r, g, b, a := got.At(x, y).RGBA()
 			r2, g2, b2, a2 := want.At(x, y).RGBA()
 			if r != r2 || g != g2 || b != b2 || a != a2 {
-				t.Fatalf("Pixel %d,%d: %v statt %v", x, y, got.At(x, y), want.At(x, y))
+				t.Fatalf("pixel %d,%d: %v instead of %v", x, y, got.At(x, y), want.At(x, y))
 			}
 		}
 	}
@@ -58,7 +58,7 @@ func TestDIBRoundTrip(t *testing.T) {
 }
 
 func TestDIB24BottomUp(t *testing.T) {
-	// 1×2, 24 Bit: untere Zeile blau, obere rot; Zeilen auf 4 Bytes aufgefüllt
+	// 1×2, 24 bit: lower line blue, upper line red; lines padded to 4 bytes
 	b := make([]byte, 40, 48)
 	binary.LittleEndian.PutUint32(b[0:], 40)
 	binary.LittleEndian.PutUint32(b[4:], 1)
@@ -80,16 +80,16 @@ func TestBadImages(t *testing.T) {
 	d, _ := pngToDIB(p)
 	for n := range len(d) {
 		if _, err := dibToPNG(d[:n]); err == nil {
-			t.Fatalf("abgeschnitten auf %d: kein Fehler", n)
+			t.Fatalf("cut to %d: no error", n)
 		}
 	}
 	huge := bytes.Clone(d)
 	binary.LittleEndian.PutUint32(huge[4:], 0x7fffffff)
 	binary.LittleEndian.PutUint32(huge[8:], 0x80000000)
 	if _, err := dibToPNG(huge); err == nil {
-		t.Error("riesige Maße: kein Fehler")
+		t.Error("huge dimensions: no error")
 	}
 	if _, err := pngToDIB(p[:30]); err == nil {
-		t.Error("kaputtes PNG: kein Fehler")
+		t.Error("damaged PNG: no error")
 	}
 }

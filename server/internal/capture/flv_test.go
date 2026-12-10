@@ -10,7 +10,7 @@ func flvTag(typ byte, body []byte) []byte {
 	var b bytes.Buffer
 	b.WriteByte(typ)
 	b.Write([]byte{byte(len(body) >> 16), byte(len(body) >> 8), byte(len(body))})
-	b.Write(make([]byte, 7)) // Zeitstempel + Stream-ID
+	b.Write(make([]byte, 7)) // timestamp + stream ID
 	b.Write(body)
 	var prev [4]byte
 	binary.BigEndian.PutUint32(prev[:], uint32(11+len(body)))
@@ -33,18 +33,18 @@ func TestFLVReader(t *testing.T) {
 	}
 	p, err := r.Next()
 	if err != nil || !p.SeqHeader || !bytes.Equal(p.Data, avcC) {
-		t.Fatalf("Sequenzheader: %+v %v", p, err)
+		t.Fatalf("sequence header: %+v %v", p, err)
 	}
 	p, _ = r.Next()
 	if !p.Key || p.Data[4] != 0x65 {
-		t.Fatalf("Keyframe erwartet: %+v", p)
+		t.Fatalf("expected a keyframe: %+v", p)
 	}
 	p, _ = r.Next()
 	if p.Key || p.Data[4] != 0x41 {
-		t.Fatalf("Delta-Frame erwartet: %+v", p)
+		t.Fatalf("expected a delta frame: %+v", p)
 	}
 	if _, err := r.Next(); err == nil {
-		t.Fatal("EOF erwartet")
+		t.Fatal("expected EOF")
 	}
 }
 
@@ -54,6 +54,6 @@ func TestCodecString(t *testing.T) {
 		t.Fatalf("got %q %v", s, err)
 	}
 	if _, err := CodecString([]byte{0}); err == nil {
-		t.Fatal("Fehler erwartet")
+		t.Fatal("error expected")
 	}
 }

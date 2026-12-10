@@ -10,12 +10,12 @@ import (
 
 var authFile string
 
-// authHeader meldet den Test über die lokale Passwortdatei an (leer, wenn kein Passwort gesetzt ist).
+// authHeader signs the test in with the local password file (empty if no password is set).
 func authHeader() http.Header {
 	h := http.Header{}
 	tok, err := auth.LocalToken(authFile)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Anmeldung:", err)
+		fmt.Fprintln(os.Stderr, "sign-in:", err)
 	}
 	if tok != "" {
 		h.Set("Cookie", auth.CookieName+"="+tok)

@@ -1,4 +1,4 @@
-// Package web enthält das Browser-Frontend, eingebettet in die Server-Binary.
+// Package web contains the browser frontend, embedded into the server binary.
 package web
 
 import "embed"

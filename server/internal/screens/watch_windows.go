@@ -8,12 +8,12 @@ import (
 	"winstream/server/internal/display"
 )
 
-// Im Modus "auto" folgt winstream den physischen Monitoren auch im laufenden Betrieb: eingeschaltet → diese
-// streamen, alle aus → virtuelle. Beim Umschalten werden alle Clients getrennt; sie verbinden sich nach 0,5 s
-// von selbst neu, und der erste entscheidet den Modus frisch (beginLocked).
+// In mode "auto" winstream follows the physical monitors during operation too: switched on → stream these,
+// all off → virtual ones. All clients are disconnected for the change; they reconnect by themselves after 0.5 s,
+// and the first one decides the mode again (beginLocked).
 const (
 	watchInterval = 5 * time.Second
-	watchConfirm  = time.Second // zweite Abfrage: Ein einzelner DDC/CI-Fehler soll nicht umschalten
+	watchConfirm  = time.Second // second query: a single DDC/CI error must not cause a change
 )
 
 func (m *Manager) startWatchLocked() {
@@ -33,7 +33,7 @@ func (m *Manager) startWatchLocked() {
 			if err != nil {
 				return false
 			}
-			names := make([]string, len(outs)) // virtuelle Monitore können kein DDC/CI und zählen nie als an
+			names := make([]string, len(outs)) // virtual monitors have no DDC/CI and never count as switched on
 			for i, o := range outs {
 				names[i] = o.Name
 			}
@@ -56,16 +56,16 @@ func (m *Manager) startWatchLocked() {
 	}()
 }
 
-// reset beendet die laufende Sitzung sofort und trennt ihre Clients.
+// reset ends the current session at once and disconnects its clients.
 func (m *Manager) reset(changed chan struct{}) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.changed != changed || m.mode == "" {
-		return // inzwischen läuft eine andere Sitzung
+		return // another session is running by now
 	}
-	m.log.Info("physische Monitore ein- oder ausgeschaltet, Modus wird neu bestimmt", "bisher", m.mode)
+	m.log.Info("physical monitors switched on or off, deciding the mode again", "before", m.mode)
 	close(m.changed)
-	for _, s := range m.slots { // zuerst alle: Der Abbau eines Bildschirms startet sonst die Encoder der anderen neu
+	for _, s := range m.slots { // all of them first: removing one screen would otherwise restart the encoders of the others
 		s.hub.Drop()
 	}
 	for _, s := range m.slots {
@@ -79,8 +79,8 @@ func (m *Manager) reset(changed chan struct{}) {
 	m.endIfIdleLocked()
 }
 
-// SetMonitors schaltet alle physischen Monitore ein oder aus und wechselt danach den Modus.
-// Läuft im Hintergrund: Ein Monitor braucht nach dem Einschalten etwa 4 s, bis er antwortet.
+// SetMonitors switches all physical monitors on or off and changes the mode afterwards.
+// Runs in the background: after switching on, a monitor takes about 4 s until it answers.
 func (m *Manager) SetMonitors(on bool) {
 	m.mu.Lock()
 	names, changed, mode := append([]string(nil), m.physical...), m.changed, m.mode
@@ -88,7 +88,7 @@ func (m *Manager) SetMonitors(on bool) {
 	if m.cfg.Screens.Mode != "auto" || mode == "" || len(names) == 0 || !m.powering.CompareAndSwap(false, true) {
 		return
 	}
-	m.log.Info("physische Monitore schalten", "an", on, "namen", names)
+	m.log.Info("switching physical monitors", "on", on, "names", names)
 	go func() {
 		defer m.powering.Store(false)
 		for range 3 {
@@ -106,12 +106,12 @@ func (m *Manager) SetMonitors(on bool) {
 				}
 			}
 		}
-		m.log.Warn("Monitore reagieren nicht auf den Schaltbefehl", "an", on)
+		m.log.Warn("monitors do not react to the power command", "on", on)
 		m.broadcastInfo()
 	}()
 }
 
-// broadcastInfo meldet allen Clients den unveränderten Zustand (der Button im Browser wartet darauf).
+// broadcastInfo sends the unchanged state to all clients (the button in the browser is waiting for it).
 func (m *Manager) broadcastInfo() {
 	m.mu.Lock()
 	defer m.mu.Unlock()

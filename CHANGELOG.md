@@ -1,6 +1,19 @@
 # Changelog
 
-Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
+Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
+
+## [0.22.0] - 2026-12-10
+
+### Added
+- Recordings with or without sound: checkbox "with sound" in the panel (default on, remembered by the browser). Without it, the file has no audio track. The README explains recording
+- `install.ps1` also offers VB-CABLE for the microphone
+
+### Changed
+- Everything is in English: page, log, scripts, code and documentation. The docs are now called `docs/protocol.md` and `docs/measurements.md`
+- Log keys changed with it, for example `msg=measurement values=…` instead of `msg=Messung werte=…`
+
+### Fixed
+- Audio calls into Windows could use an outdated stack address when Go moved the stack (same kind of bug as in 0.5.1, found while reading the code, no crash observed)
 
 ## [0.21.0] - 2026-12-10
 
@@ -25,299 +38,299 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
 
 ## [0.19.0] - 2026-12-10
 
-### Neu
-- Der Browser zeigt den Mauszeiger selbst an, er folgt der Hand damit ohne Verzögerung. Form und Größe kommen von Windows. Bei gefangener Maus und Touch wird er an der gemeldeten Position gezeichnet. Einstellung „Mauszeiger“ holt ihn zurück ins Videobild
+### Added
+- The browser draws the mouse pointer itself, so it follows the hand without delay. Shape and size come from Windows. With a captured mouse and with touch it is drawn at the reported position. The setting "Mouse pointer" puts it back into the video
 
 ## [0.18.0] - 2026-12-10
 
-### Behoben
-- Ein Tab im Hintergrund galt als überlastet und senkte die Bildrate dauerhaft auf 30
+### Fixed
+- A tab in the background counted as overloaded and lowered the frame rate to 30 for good
 
-### Neu
-- Ist die Seite 10 s lang nicht sichtbar, pausiert das Bild (Ton läuft weiter). Schaut niemand sonst zu, hält auch der Encoder an. Beim Zurückkehren geht es mit voller Bildrate weiter
-- `install.ps1` richtet nach Rückfrage auch den Treiber für virtuelle Monitore (`install-sudovda.ps1`) und die automatische Windows-Anmeldung (`set-autologon.ps1`) ein
+### Added
+- If the page is not visible for 10 s, the picture pauses (sound continues). If nobody else is watching, the encoder stops too. On return it continues at full frame rate
+- `install.ps1` also sets up, after asking, the driver for virtual monitors (`install-sudovda.ps1`) and the automatic Windows sign-in (`set-autologon.ps1`)
 
 ## [0.17.0] - 2026-12-10
 
-### Neu
-- `/healthz` zeigt Angemeldeten alle Einzelheiten: Version, Laufzeit, Modus, Bildschirme (Größe, Bilder/s, Mbit/s, Farbe, Qualität) und verbundene Browser (Adresse, Dauer, Ton, gesendete und verworfene Bilder). Ohne Anmeldung bleibt es beim Zustand
+### Added
+- `/healthz` shows signed-in users all details: version, uptime, mode, screens (size, pictures/s, Mbit/s, colour, quality) and connected browsers (address, duration, sound, pictures sent and dropped). Without signing in it remains the plain state
 
 ## [0.16.0] - 2026-12-10
 
-### Neu
-- Aufpasser (`winstream.exe -watch`, so läuft jetzt der Autostart): startet den Server nach Absturz oder Hänger neu und beendet FFmpeg immer mit
-- `/healthz` sagt, ob wirklich gestreamt werden kann (Sitzung an der Konsole, GPU, Bilder kommen an), und antwortet sonst mit 503
-- `scripts/install.ps1`: Voraussetzungen prüfen, einrichten, aktualisieren (mit Rückkehr zur alten Version), entfernen
-- Die Logdatei ist auf 10 MB begrenzt, die vorige bleibt als `winstream.log.1`
+### Added
+- Supervisor (`winstream.exe -watch`, used by the autostart): restarts the server after a crash or hang and always ends FFmpeg with it
+- `/healthz` tells whether streaming is really possible (session on the console, GPU, pictures arriving) and otherwise answers 503
+- `scripts/install.ps1`: check requirements, set up, update (with a way back to the old version), remove
+- The log file is limited to 10 MB, the previous one stays as `winstream.log.1`
 
-### Geändert
-- Der Browser bemerkt eine stumme Verbindung (WLAN weg, Standby) nach rund 10 s und verbindet neu, sofort wenn das Netz zurück ist oder das Fenster wieder sichtbar wird
-- winstream und FFmpeg laufen mit normaler Priorität statt „niedriger als normal“
-- Hängt FFmpeg 10 s ohne Bild, wird es neu gestartet
-- `build.ps1` bricht bei fehlgeschlagenen Tests ab
+### Changed
+- The browser notices a silent connection (Wi-Fi gone, standby) after about 10 s and reconnects, at once when the network is back or the window becomes visible again
+- winstream and FFmpeg run with normal priority instead of "below normal"
+- If FFmpeg hangs for 10 s without a picture, it is restarted
+- `build.ps1` stops when tests fail
 
 ## [0.15.0] - 2026-12-10
 
-### Neu
-- Ton: winstream nimmt die Windows-Wiedergabe auf (WASAPI-Loopback) und überträgt sie als Opus. Button in der Leiste, beim ersten Mal aus, danach gemerkt
-- Die Statistik zeigt Alter und Puffer des Tons; `uitest -audio` prüft die Wiedergabe
+### Added
+- Sound: winstream captures what Windows plays (WASAPI loopback) and sends it as Opus. Button in the toolbar, off the first time, remembered afterwards
+- The statistics show age and buffer of the sound; `uitest -audio` checks playback
 
 ## [0.14.0] - 2026-12-10
 
-### Neu
-- Dynamische Bitrate und Auflösung: Kommt das Netz nicht mit, sinkt die Qualität in drei Stufen (50, 25, 12 %) und steigt danach von selbst wieder. Das Einstellungsfenster zeigt eine Absenkung an
-- `server/cmd/nettest`: Empfang über eine künstlich gedrosselte Verbindung
+### Added
+- Dynamic bitrate and resolution: if the network cannot keep up, the quality drops in three steps (50, 25, 12 %) and rises again by itself. The settings panel shows when it is lowered
+- `server/cmd/nettest`: receiving over an artificially throttled connection
 
-### Behoben
-- Farben im verkleinerten Bild (`capture.width`) waren leicht falsch
+### Fixed
+- Colours in the scaled-down picture (`capture.width`) were slightly wrong
 
 ## [0.13.0] - 2026-12-10
 
-### Neu
-- Volle Farbauflösung (H.264 4:4:4): farbiger Text bleibt scharf. Kommt der Browser nicht mit, schaltet er von selbst auf 4:2:0 zurück
-- Einstellungsfenster in der Leiste: Farbauflösung, Bitrate, Bildrate und Bildgröße (1:1 ohne Skalierung)
-- `encoder.chroma` (auto | 420), `latbench -chroma`, Bedientest `server/cmd/uitest`
+### Added
+- Full colour resolution (H.264 4:4:4): coloured text stays sharp. If the browser cannot keep up, it goes back to 4:2:0 by itself
+- Settings panel in the toolbar: colour resolution, bitrate, frame rate and picture size (1:1 without scaling)
+- `encoder.chroma` (auto | 420), `latbench -chroma`, UI test `server/cmd/uitest`
 
-### Behoben
-- `capture.width`/`height` funktionierte nicht (`scale_d3d11` braucht ein festes Ausgabeformat)
+### Fixed
+- `capture.width`/`height` did not work (`scale_d3d11` needs a fixed output format)
 
 ## [0.12.2] - 2026-12-10
 
-### Geändert
-- Die Statistik im Bild ist beim Start ausgeblendet (Button in der Leiste blendet sie ein)
+### Changed
+- The statistics in the picture are hidden at the start (the button in the toolbar shows them)
 
 ## [0.12.1] - 2026-12-10
 
-### Behoben
-- Ins Fenster gezogene Dateien wurden beim Strg+V vom alten Inhalt der lokalen Zwischenablage überschrieben
+### Fixed
+- Files dragged into the window were overwritten at Ctrl+V by the old content of the local clipboard
 
 ## [0.12.0] - 2026-12-10
 
-### Neu
-- Dateien nach Windows: mit Strg+V einfügen oder ins Fenster ziehen (Fortschrittsanzeige, bis 8 GB)
-- Dateien aus Windows: kopieren und über den Button in der Leiste herunterladen, mehrere Dateien und Ordner als ZIP
+### Added
+- Files to Windows: paste with Ctrl+V or drag them into the window (progress display, up to 8 GB)
+- Files from Windows: copy them and download with the button in the toolbar, several files and folders as ZIP
 
 ## [0.11.0] - 2026-12-10
 
-### Neu
-- Button zeigt in demselben Fenster den jeweils anderen physischen Monitor, auch im Vollbild
+### Added
+- A button shows the other physical monitor in the same window, also in full screen
 
 ## [0.10.0] - 2026-12-10
 
-### Neu
-- Zwischenablage überträgt auch Bilder in beide Richtungen (z. B. Screenshots), als PNG bis 32 MB
+### Added
+- The clipboard also transfers images in both directions (for example screenshots), as PNG up to 32 MB
 
 ## [0.9.1] - 2026-12-10
 
-### Behoben
-- Fenster holen (Button und beim Wechsel auf virtuelle Bildschirme) übersah maximierte Fenster, deren normale Lage schon auf dem Zielbildschirm lag
+### Fixed
+- Gathering windows (button, and when switching to virtual screens) missed maximized windows whose normal position was already on the target screen
 
 ## [0.9.0] - 2026-12-10
 
-### Neu
-- Button in der Leiste schaltet die physischen Monitore per DDC/CI ein und ganz aus, der Modus wechselt danach sofort
+### Added
+- A button in the toolbar switches the physical monitors on and completely off with DDC/CI, the mode changes right afterwards
 
 ## [0.8.0] - 2026-12-10
 
-### Neu
-- Gemeinsame Zwischenablage für Text: Kopieren in Windows landet im Browser-Rechner, Strg+V (Mac: Cmd+V) fügt dort Kopiertes in Windows ein, dazu ein Button in der Leiste
-- Modus `auto` folgt den physischen Monitoren auch im laufenden Betrieb: eingeschaltet → sie werden in ihrer eigenen Auflösung gespiegelt, alle aus → virtuelle Monitore in Fenstergröße
-- `smoketest -clip` prüft die Zwischenablage
+### Added
+- Shared clipboard for text: what is copied in Windows arrives on the browser's computer, Ctrl+V (Mac: Cmd+V) pastes what was copied there into Windows, plus a button in the toolbar
+- Mode `auto` follows the physical monitors while running too: switched on → they are mirrored in their own resolution, all off → virtual monitors in window size
+- `smoketest -clip` checks the clipboard
 
-### Geändert
-- `screens.framerate` (60) gilt auch für physische Monitore (Messwerte und Korrektur in `docs/messung.md`)
+### Changed
+- `screens.framerate` (60) also applies to physical monitors (values and correction in `docs/measurements.md`)
 
 ## [0.7.0] - 2026-12-10
 
-### Geändert
-- Latenz bei virtuellen Monitoren von rund 90 auf 31 ms gesenkt (Chrome, 1080p): Monitor mit 120 statt 60 Hz (`screens.refresh`), Stream mit 60 Bildern/s (neu: `screens.framerate`)
+### Changed
+- Latency with virtual monitors lowered from about 90 to 31 ms (Chrome, 1080p): monitor at 120 instead of 60 Hz (`screens.refresh`), stream at 60 pictures/s (new: `screens.framerate`)
 
-### Neu
-- `latbench` misst die Latenz auf dem Server ohne Browser
+### Added
+- `latbench` measures the latency on the server without a browser
 
 ## [0.6.1] - 2026-12-10
 
-### Neu
-- Latenzmessung meldet zusätzlich Bildrate und Decoder-Zeit
-- Erste Messergebnisse in `docs/messung.md`
+### Added
+- The latency measurement also reports frame rate and decoder time
+- First results in `docs/measurements.md`
 
 ## [0.6.0] - 2026-12-10
 
-### Neu
-- Betrieb hinter Caddy: `trusted_proxies` in `config.yaml` (echte Client-Adresse für Log und Wartezeit nach Fehlversuchen), Anleitung in `docs/caddy.md`
+### Added
+- Running behind Caddy: `trusted_proxies` in `config.yaml` (real client address for the log and the delay after wrong passwords), instructions in `docs/caddy.md`
 
-### Geändert
-- Authentik ist nicht mehr Teil des Plans, winstream meldet Nutzer allein über sein Passwort an
+### Changed
+- Authentik is no longer part of the plan, winstream signs users in with its own password only
 
 ## [0.5.2] - 2026-12-10
 
-### Geändert
-- Kommt der Decoder des Browsers nicht nach, senkt der Server die Bildrate dieses Bildschirms (30, dann 20 fps), statt nur den Encoder neu zu starten. Nach Neuladen oder Größenänderung gilt wieder die volle Rate.
-- Der Browser meldet bei Überlast Diagnosewerte ins Server-Log
+### Changed
+- If the browser's decoder cannot keep up, the server lowers the frame rate of this screen (30, then 20 fps) instead of only restarting the encoder. After a reload or a change of size the full rate applies again
+- On overload the browser reports diagnostic values to the server log
 
 ## [0.5.1] - 2026-12-10
 
-### Behoben
-- Absturz des Servers (Exit-Code 2) bei Monitorabfragen: Windows schrieb Ergebnisse an eine veraltete Stack-Adresse, wenn Go den Stack während des DXGI-Aufrufs verschob
+### Fixed
+- Crash of the server (exit code 2) when querying monitors: Windows wrote results to an outdated stack address when Go moved the stack during the DXGI call
 
 ## [0.5.0] - 2026-12-10
 
-### Neu
-- **Anmeldung mit Passwort** (`scripts/set-password.ps1`): PBKDF2-Hash in `data/auth.json`, signiertes Sitzungs-Cookie (7 Tage), Wartezeit nach 5 Fehlversuchen. Ohne gesetztes Passwort bleibt der Zugang offen, der Server warnt dann im Log.
-- Schutz gegen fremde Webseiten: Origin-Prüfung beim WebSocket und bei der Anmeldung, Content-Security-Policy, kein Einbetten in Frames
-- **Skalierung wählbar** (75–200 %, pro Bildschirm im Browser gemerkt). Über 100 % ändert sich nur die Windows-Skalierung, das Bild bleibt in voller Auflösung.
-- `smoketest` bricht ab, wenn der Bildschirm gerade benutzt wird
+### Added
+- **Sign-in with a password** (`scripts/set-password.ps1`): PBKDF2 hash in `data/auth.json`, signed session cookie (7 days), delay after 5 wrong attempts. Without a password access stays open, and the server warns in the log
+- Protection against foreign web pages: origin check for the WebSocket and the sign-in, Content Security Policy, no embedding in frames
+- **Selectable scaling** (75–200 %, remembered per screen in the browser). Above 100 % only the Windows scaling changes, the picture keeps its full resolution
+- `smoketest` aborts if the screen is in use
 
 ## [0.4.1] - 2026-12-10
 
-### Neu
-- Latenzmessung mit Zeitstempel im Bild (Button „Latenz messen“), noch nicht validiert
+### Added
+- Latency measurement with a timestamp in the picture (button "Measure latency"), not validated yet
 
-### Behoben
-- Virtuelle Monitore bekamen manchmal eine frühere Auflösung (gemessen: 2560×1288 gewünscht, 1704×924 erhalten). Die Auflösung wird jetzt geprüft und korrigiert, und Anordnungen mit virtuellen Monitoren werden nicht mehr in Windows gespeichert.
-- Ein zu langsamer Browser löste alle 1–2 s einen Encoder-Neustart aus. Der Abstand wächst jetzt bis 12 s.
-- Encoder werden vor jeder Änderung der Bildschirmanordnung angehalten und laufen beim Neustart nicht mehr doppelt. Anlass war ein Bluescreen (0x119, GPU-Engine ließ sich nicht zurücksetzen) während einer solchen Neustart-Serie; ein Zusammenhang ist wahrscheinlich, aber nicht bewiesen.
+### Fixed
+- Virtual monitors sometimes got an earlier resolution (measured: 2560×1288 wanted, 1704×924 received). The resolution is now checked and corrected, and arrangements with virtual monitors are no longer stored in Windows
+- A browser that was too slow caused an encoder restart every 1–2 s. The interval now grows up to 12 s
+- Encoders are stopped before every change of the screen arrangement and no longer run twice on a restart. The reason was a bluescreen (0x119, GPU engine could not be reset) during such a series of restarts; a connection is likely but not proven
 
-## [0.4.0] – 2026-12-09
+## [0.4.0] - 2026-12-09
 
-### Neu
-- **Scharfe Darstellung auf Retina-Displays und Handys:** Der virtuelle Monitor rendert in Display-Pixeln (CSS-Größe × `devicePixelRatio`, höchstens `screens.max_pixels` = 2560×1440). winstream setzt die passende Windows-Skalierung pro Monitor (undokumentierte DPI-API der Anzeigeeinstellungen). Gemessen: Macbook 1704×924 @2 → 2600×1414 bei 150 %, Handy 390×700 @3 → 1168×2100 bei 175 %. Windows lässt höchstens so viel Skalierung zu, dass die kürzere Seite logisch etwa 600 Pixel behält.
-- **Touch-Bedienung:** Tippen = Klick, langes Drücken (0,5 s) = Rechtsklick, Ziehen = Maus ziehen, zwei Finger = Scrollen (natürliche Richtung). Ein Doppeltipp an fast derselben Stelle nutzt dieselbe Position, damit Windows den Doppelklick erkennt. Browser-Zoom und -Scrollen sind auf der Seite abgeschaltet.
-- **Bildschirmtastatur:** Button (nur auf Touch-Geräten) öffnet die Tastatur des Handys. Der Text geht als Unicode an Windows (`text`-Nachricht, KEYEVENTF_UNICODE), Rücktaste und Enter als Tasten. Solange die Tastatur offen ist, wird die Auflösung nicht nachgeführt.
-- Statistik zeigt die Windows-Skalierung
-- Smoke-Test: `-dpr`
+### Added
+- **Sharp picture on Retina displays and phones:** the virtual monitor renders in display pixels (CSS size × `devicePixelRatio`, at most `screens.max_pixels` = 2560×1440). winstream sets the matching Windows scaling per monitor (undocumented DPI API of the display settings). Measured: MacBook 1704×924 @2 → 2600×1414 at 150 %, phone 390×700 @3 → 1168×2100 at 175 %. Windows allows only as much scaling as keeps about 600 logical pixels on the shorter side
+- **Touch:** tap = click, long press (0.5 s) = right click, drag = drag with the mouse, two fingers = scroll (natural direction). A double tap at almost the same spot uses the same position, so that Windows recognizes the double click. Browser zoom and scrolling are disabled on the page
+- **On-screen keyboard:** a button (touch devices only) opens the phone's keyboard. The text goes to Windows as Unicode (`text` message, KEYEVENTF_UNICODE), backspace and Enter as keys. While the keyboard is open, the resolution does not follow
+- The statistics show the Windows scaling
+- Smoke test: `-dpr`
 
-## [0.3.1] – 2026-12-09
+## [0.3.1] - 2026-12-09
 
-### Behoben
-- Bei schmalen, hohen Fenstern entstand ein fast quadratischer virtueller Monitor mit Rändern: Die Mindestbreite wurde stur auf 800 gesetzt (gemessen 800×920). Zu kleine und zu große Fenster werden jetzt proportional skaliert, das Seitenverhältnis bleibt erhalten. Die Mindestgröße liegt jetzt bei 640×480 (z. B. 400×1100 → 640×1760).
+### Fixed
+- Narrow, tall windows produced an almost square virtual monitor with borders: the minimum width was rigidly set to 800 (measured 800×920). Windows that are too small or too large are now scaled proportionally, the aspect ratio is kept. The minimum size is now 640×480 (for example 400×1100 → 640×1760)
 
-### Geprüft
-- Das Zurückbauen nach dem Trennen funktioniert: Der virtuelle Monitor wird nach 15 s entfernt, Lenovo 1 ist wieder Hauptbildschirm, die Anordnung exakt wie vorher
+### Verified
+- Cleaning up after disconnecting works: the virtual monitor is removed after 15 s, Lenovo 1 is the primary screen again, the arrangement is exactly as before
 
-## [0.3.0] – 2026-12-09
+## [0.3.0] - 2026-12-09
 
-### Neu
-- **Dynamische Auflösung (aus Etappe 5 vorgezogen):** Sind die physischen Monitore aus (DDC/CI, VCP 0xD6), legt winstream beim Verbinden einen virtuellen Monitor (SudoVDA) in Größe des Browserfensters an und macht ihn zum Hauptbildschirm. Fenster werden dorthin geholt. Ändert sich die Fenstergröße und bleibt sie 1 s stabil, wird der Monitor in der neuen Größe ersetzt (auch Hochformat). Gemessen: 60–220 ms bis zum neuen Monitor, längstes Standbild 0,75 s. 15 s nach dem Trennen wird der Monitor entfernt und der vorherige Hauptbildschirm wiederhergestellt.
-- Sind die physischen Monitore an, werden diese gestreamt (Bildschirm 1 = Hauptbildschirm, 2 = nächster).
-- **Mehrere Bildschirme:** `?screen=N` wählt den Bildschirm, jeder hat einen eigenen Encoder. Der neue Button „Weiteren Bildschirm in neuem Fenster öffnen“ öffnet Bildschirm 2 als eigenes Fenster (virtuell: zweiter virtueller Monitor in dessen Fenstergröße). Eingabe und „Fenster herholen“ gelten jeweils für den Bildschirm des Fensters.
-- Konfiguration `screens` (mode auto|physical|virtual, max, refresh, idle)
-- Protokoll: `size` (Client → Server), `screen` und `error` (Server → Client), siehe docs/protokoll.md
-- Smoke-Test: `-screen`, `-w`, `-h`, `-resize WxH`; der Eingabetest übernimmt die Position des Bildschirms vom Server
+### Added
+- **Dynamic resolution (moved up from stage 5):** if the physical monitors are off (DDC/CI, VCP 0xD6), winstream creates a virtual monitor (SudoVDA) in the size of the browser window on connecting and makes it the primary screen. Windows are moved there. If the window size changes and stays stable for 1 s, the monitor is replaced in the new size (portrait too). Measured: 60–220 ms until the new monitor, longest still picture 0.75 s. 15 s after disconnecting, the monitor is removed and the previous primary screen restored
+- If the physical monitors are on, they are streamed (screen 1 = primary screen, 2 = next one)
+- **Several screens:** `?screen=N` selects the screen, each has its own encoder. The new button "Open another screen in a new window" opens screen 2 in its own window (virtual: second virtual monitor in that window's size). Input and "gather windows" apply to the screen of the window
+- Configuration `screens` (mode auto|physical|virtual, max, refresh, idle)
+- Protocol: `size` (client → server), `screen` and `error` (server → client), see `docs/protocol.md`
+- Smoke test: `-screen`, `-w`, `-h`, `-resize WxH`; the input test takes the position of the screen from the server
 
-### Geändert
-- `capture.output` wird nicht mehr verwendet; der aufgenommene Monitor wird über seinen Namen bestimmt
-- Breite virtueller Monitore wird auf Vielfache von 8 abgerundet (Begründung war falsch, in 0.4.1 entfernt)
+### Changed
+- `capture.output` is no longer used; the captured monitor is determined by its name
+- The width of virtual monitors is rounded down to multiples of 8 (the reason was wrong, removed in 0.4.1)
 
-## [0.2.9] – 2026-12-09
+## [0.2.9] - 2026-12-09
 
-### Neu
-- Virtueller Anzeigetreiber SudoVDA 1.10.9 installiert. Paket `vdisplay` (IOCTL-Steuerung: Monitor anlegen/entfernen, Render-GPU, Watchdog) und Testprogramm `vdtest`. Ergebnis: Ein virtueller Monitor mit 1366×900 erscheint nach 270 ms als Output der P620 und wird mit ddagrab + NVENC aufgenommen.
+### Added
+- Virtual display driver SudoVDA 1.10.9 installed. Package `vdisplay` (IOCTL control: create/remove monitor, render GPU, watchdog) and test program `vdtest`. Result: a virtual monitor of 1366×900 appears after 270 ms as an output of the P620 and is captured with ddagrab + NVENC
 
-### Geändert
-- Neustart nach Encoder-Fehlern zuerst nach 100 ms, bei wiederholten Fehlern bis 2 s. Eine Änderung der Bildschirmanordnung kostet damit etwa 0,7 s statt 2,4 s Standbild.
-- Panics werden bei `-log` in die Logdatei geschrieben; Exit-Code 3, wenn die Logdatei nicht geöffnet werden kann
+### Changed
+- Restart after encoder errors first after 100 ms, with repeated errors up to 2 s. A change of the screen arrangement therefore costs about 0.7 s instead of 2.4 s of still picture
+- With `-log`, panics are written to the log file; exit code 3 if the log file cannot be opened
 
-## [0.2.8] – 2026-12-09
+## [0.2.8] - 2026-12-09
 
-### Neu
-- Button „Fenster herholen“: holt alle normalen Fenster, die nicht auf dem gestreamten Monitor liegen, mittig dorthin. Maximierte Fenster bleiben maximiert, Taskleiste und Desktop werden nicht angefasst.
+### Added
+- Button "Gather windows": moves all normal windows that are not on the streamed monitor to its centre. Maximized windows stay maximized, taskbar and desktop are not touched
 
-## [0.2.7] – 2026-12-09
+## [0.2.7] - 2026-12-09
 
-### Neu
-- Autostart (aus Etappe 7 vorgezogen): `scripts/install-autostart.ps1` legt die Aufgabe „winstream“ an. Sie startet bei Anmeldung mit höchsten Rechten im Benutzerkontext, startet bis zu 5-mal neu, eine Instanz.
-- `-log <Datei>`: Logs in eine Datei, auch die Meldungen von net/http
-- winstream.exe ist ohne Konsolenfenster gebaut (`-H windowsgui`), FFmpeg startet ebenfalls ohne Fenster (`CREATE_NO_WINDOW`)
+### Added
+- Autostart (moved up from stage 7): `scripts/install-autostart.ps1` creates the task "winstream". It starts at sign-in with highest privileges in the user's context, restarts up to 5 times, one instance
+- `-log <file>`: logs to a file, including the messages of net/http
+- winstream.exe is built without a console window (`-H windowsgui`), FFmpeg starts without a window too (`CREATE_NO_WINDOW`)
 
-### Hinweise
-- Nach einem Neustart zeigt Windows den Anmeldebildschirm nur auf dem Hauptbildschirm (jetzt Lenovo 1). Die Proxmox-Konsole bleibt dann schwarz. Notzugang ist RDP; für den Stream nach einem Neustart ist Autologon nötig.
+### Notes
+- After a restart, Windows shows the sign-in screen only on the primary screen (now Lenovo 1). The Proxmox console then stays black. Emergency access is RDP; autologon is needed for the stream after a restart
 
-## [0.2.6] – 2026-12-09
+## [0.2.6] - 2026-12-09
 
-### Behoben
-- Stream fiel aus, nachdem ein anderer Monitor Hauptbildschirm wurde: Windows zählt die DXGI-Adapter ab dem Adapter des Hauptbildschirms, und der beim Start ermittelte Index passte nicht mehr. Die NVIDIA-GPU wird jetzt bei jedem Encoder-Start und jeder Positionsabfrage neu über DXGI gesucht (Hersteller-ID 0x10DE). Die Suche per FFmpeg-Probe entfällt.
+### Fixed
+- The stream failed after another monitor became the primary screen: Windows counts the DXGI adapters starting with the adapter of the primary screen, and the index found at startup no longer matched. The NVIDIA GPU is now looked up with DXGI at every encoder start and every position query (vendor ID 0x10DE). The search with an FFmpeg probe is gone
 
-### Neu
-- `scripts/set-primary.ps1`: macht einen Monitor zum Hauptbildschirm und behält die Anordnung bei. Läuft über SetDisplayConfig, weil ChangeDisplaySettingsEx in der VM (Proxmox-Adapter + P620) mit DISP_CHANGE_FAILED scheitert. Ohne `-Apply` zeigt es nur eine Vorschau.
+### Added
+- `scripts/set-primary.ps1`: makes a monitor the primary screen and keeps the arrangement. Uses SetDisplayConfig, because ChangeDisplaySettingsEx fails in the VM (Proxmox adapter + P620) with DISP_CHANGE_FAILED. Without `-Apply` it only shows a preview
 
-## [0.2.5] – 2026-12-09
+## [0.2.5] - 2026-12-09
 
-### Geändert
-- Mac-Clients: Cmd wirkt als Strg (Cmd+C/V/Z… wie gewohnt). Tasten, die zusammen mit Cmd gedrückt werden, werden sofort wieder losgelassen, weil macOS ihr keyup nicht meldet.
+### Changed
+- Mac clients: Cmd acts as Ctrl (Cmd+C/V/Z… as usual). Keys pressed together with Cmd are released at once, because macOS does not report their keyup
 
-### Neu
-- Button „Windows-Taste“ im Menü
+### Added
+- Button "Windows key" in the menu
 
-## [0.2.4] – 2026-12-09
+## [0.2.4] - 2026-12-09
 
-### Neu
-- Der Server liefert die Seite mit `Cache-Control: no-cache` aus, und die Seite lädt sich nach einem Server-Update von selbst neu (Versionsabgleich per `hello`-Nachricht). Zum Aktualisieren muss man nicht mehr hart neu laden, was mit weitergeleiteten Tasten ohnehin nicht ging.
+### Added
+- The server delivers the page with `Cache-Control: no-cache`, and the page reloads itself after a server update (version check with the `hello` message). A hard reload is no longer needed for updates, which was not possible with forwarded keys anyway
 
-## [0.2.3] – 2026-12-09
+## [0.2.3] - 2026-12-09
 
-### Geändert
-- Wieder konstanter Takt, jetzt 120 Hz mit Verdoppeln (`dup_frames: true`). Mit 0.2.2 wirkte das Bild am Macbook (Firefox, 5-GHz-WLAN) verzögerter. Vermutete Ursachen: Bei ruhigem Bild kamen nur 1–2 Pakete pro Sekunde, das WLAN des Clients geht dann in den Stromsparmodus, und ein Decoder, der ein Bild zurückhält, zeigt es erst beim nächsten an.
-  Messung am Server (Maus bewegt, 30 s): 0 Abstände > 25 ms, 2,7 Mbit/s; ruhiges Bild ~100 fps bei 6 Mbit/s. 90 Hz war schlechter (14 Abstände > 25 ms).
+### Changed
+- Constant rhythm again, now 120 Hz with repeated pictures (`dup_frames: true`). With 0.2.2 the picture felt more delayed on the MacBook (Firefox, 5 GHz Wi-Fi). Suspected causes: with a still picture only 1–2 packets per second arrived, the client's Wi-Fi then goes into power saving, and a decoder that holds back a picture only shows it with the next one.
+  Measured on the server (mouse moving, 30 s): 0 gaps > 25 ms, 2.7 Mbit/s; still picture ~100 fps at 6 Mbit/s. 90 Hz was worse (14 gaps > 25 ms)
 
-### Neu
-- Diagnose in der Statistik: größte Empfangslücke und Lücken > 40 ms pro Sekunde (Netz) sowie Zeit vom Empfang bis zur Ausgabe (Decoder)
+### Added
+- Diagnostics in the statistics: largest receiving gap and gaps > 40 ms per second (network), and the time from receiving to output (decoder)
 
-## [0.2.2] – 2026-12-09
+## [0.2.2] - 2026-12-09
 
-### Behoben
-- Ruckeln („Mikro-Freezes“): Bei 60 Hz und verdoppelten Bildern schwebte der Abfragetakt von ddagrab gegen den Monitortakt (59,95 Hz). Etwa 9 Frames pro Sekunde kamen eine Bildperiode zu spät (gemessen am Server: 65 Abstände > 25 ms in 15 s). Jetzt fragt ddagrab mit 120 Hz ab und gibt nur echte Änderungen aus (`dup_frames: false`): 0–8 Abstände > 25 ms in 40 s.
+### Fixed
+- Stutter ("micro freezes"): at 60 Hz with repeated pictures, the polling clock of ddagrab drifted against the monitor clock (59.95 Hz). About 9 frames per second arrived one period late (measured on the server: 65 gaps > 25 ms in 15 s). Now ddagrab polls at 120 Hz and only delivers real changes (`dup_frames: false`): 0–8 gaps > 25 ms in 40 s
 
-### Geändert
-- Rate Control VBR statt CBR: Bei ruhigem Bild ~1–2 Mbit/s statt konstant 20 Mbit/s. CBR hatte jedes Frame auf ~40 KB gebracht. Nenn-Bitrate 40M (bezogen auf 120 fps, real max. ~20–25 Mbit/s).
-- Mausbewegungen ergeben eigene Frames, auch zwischen den Monitor-Updates: bis ~70 fps bei Bewegung, bei ruhigem Bild nur ein bis zwei Frames pro Sekunde (die fps-Anzeige sinkt dann, das ist gewollt)
-- Der Smoke-Test bewegt die Maus standardmäßig (`-wiggle`) und misst Frame-Abstände und Frame-Größen
+### Changed
+- Rate control VBR instead of CBR: ~1–2 Mbit/s for a still picture instead of a constant 20 Mbit/s. CBR had brought every frame to ~40 KB. Nominal bitrate 40M (related to 120 fps, at most ~20–25 Mbit/s in practice)
+- Mouse movements produce their own frames, also between monitor updates: up to ~70 fps while moving, only one or two frames per second for a still picture (the fps display then drops, which is intended)
+- The smoke test moves the mouse by default (`-wiggle`) and measures frame gaps and frame sizes
 
-## [0.2.1] – 2026-12-09
+## [0.2.1] - 2026-12-09
 
-### Behoben
-- Das Bild hakte alle 10 bis 50 s: Der Browser forderte schon bei kurzen Frame-Bündeln (Netz-Jitter) einen IDR an, und jeder IDR bedeutet ~350 ms Standbild durch den Encoder-Neustart. Jetzt erst bei über 30 Frames Rückstau.
-- Der Server puffert bis zu 4 Frames pro Client, bevor er verwirft (vorher 1). Kurze TCP-Hänger lösen keinen IDR mehr aus, die Latenz bleibt nach oben begrenzt.
-- Mit gefangener Maus war der Zeiger viel zu schnell (rohe Sensorwerte plus Windows-Beschleunigung). Jetzt gilt die lokale Mausgeschwindigkeit, umgerechnet 1:1 in Bildpixel, und der Zeiger bleibt auf dem gestreamten Monitor.
-- Die DXGI-Abfrage der Monitorposition (Spitzen > 10 ms) läuft nicht mehr im Eingabeweg
+### Fixed
+- The picture got stuck every 10 to 50 s: the browser requested an IDR even for short bursts of frames (network jitter), and every IDR means ~350 ms of still picture because of the encoder restart. Now only with a backlog of more than 30 frames
+- The server buffers up to 4 frames per client before dropping (previously 1). Short TCP hiccups no longer cause an IDR, latency keeps its upper limit
+- With a captured mouse the pointer was much too fast (raw sensor values plus Windows acceleration). Now the local mouse speed applies, converted 1:1 to picture pixels, and the pointer stays on the streamed monitor
+- The DXGI query of the monitor position (peaks > 10 ms) no longer runs in the input path
 
-### Neu
-- Ausklappbares Seitenmenü im Vollbild (Lasche am linken Rand)
-- Das Log nennt den Grund jeder IDR-Anforderung
+### Added
+- Fold-out side menu in full screen (tab at the left edge)
+- The log names the reason of every IDR request
 
-## [0.2.0] – 2026-12-09
+## [0.2.0] - 2026-12-09
 
-Etappe 2: Eingabe.
+Stage 2: input.
 
-### Neu
-- Maus (absolut, pixelgenau auf den gestreamten Monitor), alle fünf Maustasten, Mausrad inkl. horizontal und hochauflösend
-- Pointer Lock (relative Bewegung) per Button, Esc beendet ihn
-- Tastatur per Scancode: Das de-DE-Layout von Windows gilt, Umlaute, AltGr, `<>|` und Tottasten funktionieren
-- Strg+Alt+Entf-Ersatz-Button (Task-Manager), Keyboard Lock im Vollbild
-- Hängende Tasten werden verhindert: Loslassen bei Fokusverlust und beim Trennen
-- Monitore werden über DXGI ermittelt und beim Start geloggt, DPI-bewusst
-- Smoke-Test `-input` prüft den Eingabeweg Ende zu Ende
+### Added
+- Mouse (absolute, pixel-accurate on the streamed monitor), all five mouse buttons, wheel including horizontal and high resolution
+- Pointer lock (relative movement) with a button, Esc ends it
+- Keyboard by scancode: the de-DE layout of Windows applies; umlauts, AltGr, `<>|` and dead keys work
+- Button instead of Ctrl+Alt+Del (Task Manager), keyboard lock in full screen
+- No stuck keys: released on loss of focus and on disconnect
+- Monitors are found with DXGI and logged at startup, DPI-aware
+- Smoke test `-input` checks the input path end to end
 
-### Geändert
-- Der lokale Mauszeiger ist über dem Bild ausgeblendet, der Zeiger aus dem Videobild gilt
-- Die Statistik lässt sich nur noch über den Button umschalten (F2 geht jetzt an Windows)
+### Changed
+- The local mouse pointer is hidden over the picture, the pointer in the video counts
+- The statistics can only be toggled with the button (F2 now goes to Windows)
 
-## [0.1.1] – 2026-12-09
+## [0.1.1] - 2026-12-09
 
-### Behoben
-- Das Bild passt sich jetzt seitenrichtig an die Fenstergröße an und wird nicht mehr abgeschnitten
+### Fixed
+- The picture now fits the window size with the correct aspect ratio and is no longer cut off
 
-## [0.1.0] – 2026-12-09
+## [0.1.0] - 2026-12-09
 
-Etappe 1: Bild im Browser.
+Stage 1: picture in the browser.
 
-### Neu
-- Go-Server mit eingebettetem Frontend, HTTPS (selbstsigniert, Datei oder aus für Caddy) und WebSocket `/ws`
-- Aufnahme und Kodierung per FFmpeg (`ddagrab` + `h264_nvenc`, Frames bleiben auf der GPU); die NVIDIA-GPU wird automatisch erkannt
-- Backpressure: höchstens ein ausstehender Frame pro Client, nach Verlust nur Keyframes, IDR per Encoder-Neustart
-- Browser-Client: WebCodecs `VideoDecoder` → Canvas, Statistik-Overlay (fps, Bitrate, Latenz, RTT), Vollbild, automatischer Reconnect
-- Headless-Smoke-Test `smoketest` für die Abnahmekriterien
-- Skripte: `build.ps1`, `firewall.ps1`, `to-console.cmd`
+### Added
+- Go server with embedded frontend, HTTPS (self-signed, file, or off for Caddy) and WebSocket `/ws`
+- Capture and encoding with FFmpeg (`ddagrab` + `h264_nvenc`, frames stay on the GPU); the NVIDIA GPU is found automatically
+- Backpressure: at most one pending frame per client, only keyframes after a loss, IDR by restarting the encoder
+- Browser client: WebCodecs `VideoDecoder` → canvas, statistics overlay (fps, bitrate, latency, round trip), full screen, automatic reconnect
+- Headless smoke test `smoketest` for the acceptance criteria
+- Scripts: `build.ps1`, `firewall.ps1`, `to-console.cmd`
 
-### Hinweise
-- FFmpeg 8.0.x nötig: 8.1 und neuer verlangen NVENC-API 13.1 (Treiber ≥ 610), den es für Pascal (P620) nicht mehr gibt
+### Notes
+- FFmpeg 8.0.x required: 8.1 and newer need NVENC API 13.1 (driver ≥ 610), which no longer exists for Pascal (P620)

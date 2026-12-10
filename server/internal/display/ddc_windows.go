@@ -6,9 +6,9 @@ import (
 	"unsafe"
 )
 
-// Betriebszustand physischer Monitore über DDC/CI (VCP-Code 0xD6, Power Mode: 1 = an).
-// Windows meldet nur, ob ein Kabel steckt; ob der Monitor eingeschaltet ist, weiß nur der Monitor selbst.
-// Ein ausgeschalteter Monitor antwortet nicht – genauso wie einer, bei dem DDC/CI im Menü abgeschaltet ist.
+// Power state of physical monitors over DDC/CI (VCP code 0xD6, power mode: 1 = on).
+// Windows only reports whether a cable is plugged in; only the monitor itself knows whether it is switched on.
+// A monitor that is switched off does not answer, just like one with DDC/CI disabled in its menu.
 
 var (
 	modDXVA2                       = syscall.NewLazyDLL("dxva2.dll")
@@ -34,7 +34,7 @@ type physicalMonitor struct {
 	Desc   [128]uint16
 }
 
-// Ein Callback für den ganzen Prozess (Windows begrenzt die Zahl der Callbacks).
+// One callback for the whole process (Windows limits the number of callbacks).
 var (
 	monMu   sync.Mutex
 	monList map[string]uintptr
@@ -48,12 +48,12 @@ var (
 	})
 )
 
-const vcpPower = 0xD6 // 1 = an, 4 = Standby, 5 = aus
+const vcpPower = 0xD6 // 1 = on, 4 = standby, 5 = off
 
-var ddcMu sync.Mutex // DDC/CI ist langsam (~60 ms) und verträgt keine gleichzeitigen Zugriffe
+var ddcMu sync.Mutex // DDC/CI is slow (~60 ms) and cannot handle simultaneous access
 
-// PoweredOn fragt für jeden genannten Monitor (\\.\DISPLAYn) per DDC/CI ab, ob er eingeschaltet ist.
-// false heißt: aus, im Standby oder DDC/CI nicht verfügbar.
+// PoweredOn asks every named monitor (\\.\DISPLAYn) over DDC/CI whether it is switched on.
+// false means: off, in standby or DDC/CI not available.
 func PoweredOn(names []string) map[string]bool {
 	res := map[string]bool{}
 	eachPhysical(names, func(name string, h uintptr) {
@@ -67,7 +67,7 @@ func PoweredOn(names []string) map[string]bool {
 	return res
 }
 
-// SetPower schaltet Monitore ein oder ganz aus. Nicht Standby: Dort meldet der Lenovo T24d-10 weiter "an".
+// SetPower switches monitors on or completely off. Not standby: there the Lenovo T24d-10 still reports "on".
 func SetPower(names []string, on bool) {
 	v := uintptr(5)
 	if on {

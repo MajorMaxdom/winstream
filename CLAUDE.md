@@ -57,7 +57,7 @@ Windows-VM                                         Browser
 
 1. **Bild im Browser.** Ein Monitor, Stream per WebSocket, WebCodecs-Wiedergabe über HTTPS. *Abnahme:* Desktop sichtbar, mindestens 30 fps stabil, Verbindungsaufbau unter 2 s.
 2. **Eingabe.** Maus, Tastatur, Mausrad, Pointer Lock, korrektes Layout. *Abnahme:* normales Arbeiten im Desktop, Sonderzeichen und Strg+Alt+Entf-Ersatz funktionieren.
-3. **Messung und Tuning.** Ende-zu-Ende-Latenz (Zeitstempel im Bild), fps, Bitrate, CPU/GPU-Last (`nvidia-smi`). Ergebnis als `docs/messung.md`. *Abnahme:* 1080p60 bei weniger als 60 ms Glass-to-Glass im LAN, CPU-Last der VM unter 30 %.
+3. **Messung und Tuning.** Ende-zu-Ende-Latenz (Zeitstempel im Bild), fps, Bitrate, CPU/GPU-Last (`nvidia-smi`). Ergebnis als `docs/measurements.md`. *Abnahme:* 1080p60 bei weniger als 60 ms Glass-to-Glass im LAN, CPU-Last der VM unter 30 %.
 4. **Absicherung.** Anmeldung mit Passwort, Origin-Prüfung am WebSocket, Betrieb hinter Caddy, nur LAN-Bindung, Logs ohne Geheimnisse.
 5. **Komfort.** Zwischenablage (Text, später Bilder), mehrere Monitore (ein Browserfenster pro Monitor), dynamische Bitrate und Auflösung.
 6. **Audio.** WASAPI, Opus, Lippensynchronität.

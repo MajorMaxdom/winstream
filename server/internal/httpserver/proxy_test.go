@@ -14,15 +14,15 @@ func TestRealIP(t *testing.T) {
 		xff          []string
 		want         string
 	}{
-		{"direkt ohne Header", "192.168.178.20:5000", nil, "192.168.178.20:5000"},
-		{"direkt mit gefälschtem Header", "192.168.178.20:5000", []string{"1.2.3.4"}, "192.168.178.20:5000"},
-		{"über Caddy", "192.168.178.119:5000", []string{"192.168.178.225"}, "192.168.178.225:5000"},
+		{"direct without header", "192.168.178.20:5000", nil, "192.168.178.20:5000"},
+		{"direct with forged header", "192.168.178.20:5000", []string{"1.2.3.4"}, "192.168.178.20:5000"},
+		{"through Caddy", "192.168.178.119:5000", []string{"192.168.178.225"}, "192.168.178.225:5000"},
 		{"IPv4 in IPv6 (Dual-Stack-Listener)", "[::ffff:192.168.178.119]:5000", []string{"192.168.178.225"}, "192.168.178.225:5000"},
-		{"Client hat Adresse vorangestellt", "192.168.178.119:5000", []string{"1.2.3.4, 192.168.178.225"}, "192.168.178.225:5000"},
-		{"mehrere Header", "192.168.178.119:5000", []string{"1.2.3.4", "192.168.178.225"}, "192.168.178.225:5000"},
-		{"zwei Proxys", "192.168.178.119:5000", []string{"192.168.178.225, 172.18.0.5"}, "192.168.178.225:5000"},
-		{"Caddy ohne Header", "192.168.178.119:5000", nil, "192.168.178.119:5000"},
-		{"unlesbarer Eintrag", "192.168.178.119:5000", []string{"1.2.3.4, quatsch"}, "192.168.178.119:5000"},
+		{"client has put an address in front", "192.168.178.119:5000", []string{"1.2.3.4, 192.168.178.225"}, "192.168.178.225:5000"},
+		{"several headers", "192.168.178.119:5000", []string{"1.2.3.4", "192.168.178.225"}, "192.168.178.225:5000"},
+		{"two proxies", "192.168.178.119:5000", []string{"192.168.178.225, 172.18.0.5"}, "192.168.178.225:5000"},
+		{"Caddy without header", "192.168.178.119:5000", nil, "192.168.178.119:5000"},
+		{"unreadable entry", "192.168.178.119:5000", []string{"1.2.3.4, nonsense"}, "192.168.178.119:5000"},
 		{"IPv6-Client", "192.168.178.119:5000", []string{"fd48::1"}, "[fd48::1]:5000"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -35,7 +35,7 @@ func TestRealIP(t *testing.T) {
 			realIP(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.RemoteAddr }), trusted).
 				ServeHTTP(httptest.NewRecorder(), r)
 			if got != c.want {
-				t.Errorf("RemoteAddr = %q, erwartet %q", got, c.want)
+				t.Errorf("RemoteAddr = %q, want %q", got, c.want)
 			}
 		})
 	}

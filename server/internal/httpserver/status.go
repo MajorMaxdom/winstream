@@ -17,7 +17,7 @@ import (
 	"winstream/server/internal/stream"
 )
 
-// details ergänzt /healthz für angemeldete Aufrufer.
+// details adds to /healthz for callers who are signed in.
 type details struct {
 	health.Report
 	Version string           `json:"version"`
@@ -35,15 +35,15 @@ type clientStatus struct {
 	Address   string `json:"address"`
 	Browser   string `json:"browser"`
 	Connected string `json:"connected"`
-	Window    string `json:"window,omitempty"` // CSS-Pixel @ Pixeldichte
+	Window    string `json:"window,omitempty"` // CSS pixels @ pixel density
 	Audio     bool   `json:"audio"`
 	Mic       bool   `json:"mic"`
-	Paused    bool   `json:"paused"` // Tab im Hintergrund, bekommt keine Bilder
+	Paused    bool   `json:"paused"` // tab in the background, gets no pictures
 	Sent      uint64 `json:"frames_sent"`
 	Dropped   uint64 `json:"frames_dropped"`
 }
 
-// viewer ist ein verbundener Browser.
+// viewer is a connected browser.
 type viewer struct {
 	id      string
 	share   string // ID of the view-only link, "" = regular user
@@ -61,7 +61,7 @@ type viewer struct {
 
 type viewers struct {
 	mu   sync.Mutex
-	list []*viewer // in der Reihenfolge der Verbindung
+	list []*viewer // in the order of connecting
 }
 
 func (v *viewers) add(x *viewer) (remove func()) {
@@ -113,7 +113,7 @@ func (v *viewers) update(f func()) {
 func (v *viewers) status(now time.Time) []clientStatus {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	out := []clientStatus{} // leer statt null im JSON
+	out := []clientStatus{} // empty instead of null in JSON
 	for _, x := range v.list {
 		sent, dropped := x.c.Counts()
 		out = append(out, clientStatus{ID: x.id, Guest: x.share != "", Screen: x.screen + 1, Address: x.address, Browser: x.browser, Connected: since(now, x.start),
@@ -134,7 +134,7 @@ func newViewer(c *stream.Client, screen int, r *http.Request, now time.Time) *vi
 	return &viewer{id: hex.EncodeToString(id), c: c, screen: screen, address: host, browser: browserName(r.UserAgent()), start: now}
 }
 
-// browserName kürzt den User-Agent auf "Firefox 162, macOS".
+// browserName shortens the user agent to "Firefox 162, macOS".
 func browserName(ua string) string {
 	name := "unknown"
 	for _, b := range [][2]string{{"Edg/", "Edge"}, {"OPR/", "Opera"}, {"Firefox/", "Firefox"}, {"Chrome/", "Chrome"}, {"Version/", "Safari"}} {
@@ -152,7 +152,7 @@ func browserName(ua string) string {
 	return name
 }
 
-// handleHealth ist ohne Anmeldung erreichbar und verrät dann nur den Zustand. Angemeldete bekommen alle Einzelheiten.
+// handleHealth is reachable without sign-in and then only reveals the state. Those signed in get all details.
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	rep := s.Health()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// LimitFPS senkt die Bildrate auf fps (0 = unverändert). Die Bitrate sinkt im selben Verhältnis, denn FFmpeg
-// verteilt sie auf die eingestellte Bildrate: Das Budget pro Bild bleibt damit gleich.
+// LimitFPS lowers the frame rate to fps (0 = unchanged). The bitrate sinks in proportion, because FFmpeg spreads
+// it over the configured frame rate: the budget per picture stays the same.
 func (c *Config) LimitFPS(fps int) {
 	if fps <= 0 || fps >= c.Capture.Framerate {
 		return
@@ -16,7 +16,7 @@ func (c *Config) LimitFPS(fps int) {
 	c.Capture.Framerate = fps
 }
 
-// SetBitrate begrenzt die Bitrate auf mbit (0 = unverändert). Der Puffer bleibt wie im Standard bei einer Viertelsekunde.
+// SetBitrate limits the bitrate to mbit (0 = unchanged). The buffer stays at a quarter of a second as by default.
 func (c *Config) SetBitrate(mbit int) {
 	if mbit <= 0 {
 		return
@@ -25,7 +25,7 @@ func (c *Config) SetBitrate(mbit int) {
 	c.Encoder.Bufsize = fmt.Sprintf("%dk", mbit*250)
 }
 
-// Throttle senkt Bitrate und Puffer auf percent Prozent. Der kleinere Puffer hält auch die Keyframes klein.
+// Throttle lowers bitrate and buffer to percent. The smaller buffer also keeps the keyframes small.
 func (c *Config) Throttle(percent int) {
 	if percent <= 0 || percent >= 100 {
 		return

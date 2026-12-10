@@ -1,5 +1,5 @@
-// winstream-Client: WebSocket -> WebCodecs VideoDecoder -> Canvas, Eingabe zurück per JSON.
-// Protokoll: siehe docs/protokoll.md
+// winstream client: WebSocket -> WebCodecs VideoDecoder -> canvas, input goes back as JSON.
+// Protocol: see docs/protocol.md
 import { setupInput } from "./input.js";
 import { setupClipboard } from "./clipboard.js";
 import { setupCursor } from "./cursor.js";
@@ -10,8 +10,8 @@ import { setupMic } from "./mic.js";
 const MSG_VIDEO = 1, MSG_AUDIO = 2;
 const FLAG_KEY = 1;
 const HEADER = 14;
-const BACKLOG_LIMIT = 30; // Frames in der Decoder-Warteschlange (~0,5 s)
-const CLOSE_MODE = 4001; // wie closeMode im Server
+const BACKLOG_LIMIT = 30; // frames in the decoder queue (~0.5 s)
+const CLOSE_MODE = 4001; // like closeMode in the server
 const CLOSE_ENDED = 4002; // closeEnded on the server: do not reconnect automatically
 
 const $ = (id) => document.getElementById(id);
@@ -24,24 +24,24 @@ let decoder = null;
 let streamCfg = null;
 let waitKey = true;
 let retryMs = 500, retryTimer = 0;
-let waitSince = 0; // so lange warten wir schon auf ein Lebenszeichen des Servers (0 = gerade eines bekommen)
+let waitSince = 0; // how long we have been waiting for a sign of life from the server (0 = just got one)
 let connectStart = 0;
 let connectMs = null;
-let clockOffsetUs = null; // Serverzeit - lokale Zeit
+let clockOffsetUs = null; // server time - local time
 let rttMs = null;
 let serverVersion = null;
 let guest = false; // opened through a view-only link
 
-// Bildschirm dieses Fensters (?screen=N, 0 = Hauptbildschirm) und was der Server dazu meldet.
+// Screen of this window (?screen=N, 0 = primary screen) and what the server reports about it.
 const homeIdx = Math.max(0, parseInt(new URLSearchParams(location.search).get("screen") || "0", 10) || 0);
-let screenIdx = homeIdx; // der Button "anderer Monitor" wechselt nur dieses Fenster, siehe switchScreen
+let screenIdx = homeIdx; // the button "other monitor" only changes this window, see switchScreen
 let screenInfo = null;
-let netPercent = 100; // Anteil der Bitrate, vom Server bei langsamem Netz gesenkt
+let netPercent = 100; // share of the bitrate, lowered by the server on a slow network
 let sentSize = null;
 let resizeTimer = null;
-const RESIZE_DELAY = 1000; // erst nachführen, wenn die Fenstergröße 1 s stabil ist (jede Änderung kostet ~0,7 s Standbild)
+const RESIZE_DELAY = 1000; // only follow once the window size has been stable for 1 s (every change costs ~0.7 s of still picture)
 
-// Einstellungen, gemerkt pro Browser (nicht pro Fenster). Bitrate und Bildrate: 0 = Standard des Servers.
+// Settings, remembered per browser (not per window). Bitrate and frame rate: 0 = default of the server.
 const PREFS_KEY = "winstream.settings";
 const prefs = { color: "auto", mbit: 0, fps: 0, fit: "fit", cursor: "direct" };
 function loadPrefs() {
@@ -49,15 +49,15 @@ function loadPrefs() {
 }
 loadPrefs();
 
-// Volle Farbauflösung (H.264 4:4:4) hält farbigen Text scharf, geht im Browser aber nur per Software. Kommt er
-// nicht mit, bleibt dieser Browser bei "Automatisch" einen Tag lang bei 4:2:0.
+// Full colour resolution (H.264 4:4:4) keeps coloured text sharp, but browsers only decode it in software. If one
+// cannot keep up, it stays at 4:2:0 for a day with "Automatic".
 const FULL_CODEC = "avc1.f40032", NO_FULL_KEY = "winstream.no444", NO_FULL_MS = 24 * 3600 * 1000;
 let fullSupported = false;
 async function detectFullColor() {
   try {
     const s = await VideoDecoder.isConfigSupported({ codec: FULL_CODEC, optimizeForLatency: true, codedWidth: 1920, codedHeight: 1200 });
     fullSupported = !!s.supported;
-  } catch { /* dann 4:2:0 */ }
+  } catch { /* then 4:2:0 */ }
 }
 const fullPaused = () => Date.now() - (+localStorage.getItem(NO_FULL_KEY) || 0) < NO_FULL_MS;
 const isFull = () => !!streamCfg && streamCfg.codec.startsWith("avc1.f4");
@@ -65,7 +65,7 @@ function serverPrefs() {
   const full = fullSupported && (prefs.color === "full" || (prefs.color === "auto" && !fullPaused()));
   return { full, mbit: prefs.mbit, fps: prefs.fps, cursor: prefs.cursor === "direct" };
 }
-// Der Server startet den Encoder neu, wenn sich etwas ändert; ein Keyframe kommt damit von selbst.
+// The server restarts the encoder if anything changes; so a keyframe arrives by itself.
 function sendPrefs(reason) {
   send({ type: "settings", ...serverPrefs(), code: reason });
 }
@@ -78,12 +78,12 @@ function pauseFullColor(reason) {
 
 const st = {
   frames: 0, bytes: 0, latSum: 0, latN: 0, idr: 0, decErr: 0, fps: 0, mbit: 0, lat: null,
-  // Diagnose: Lücken beim Empfang (Netz) und Zeit vom Empfang bis zur Ausgabe (Decoder)
+  // Diagnosis: gaps while receiving (network) and time from receiving to output (decoder)
   maxGap: 0, gaps40: 0, decSum: 0, decN: 0, decMax: 0,
 };
 let lastArrival = 0;
 const pings = []; // {rtt, offset} in µs
-const arrivals = new Map(); // Frame-Zeitstempel -> Empfangszeit
+const arrivals = new Map(); // frame timestamp -> arrival time
 
 const nowUs = () => (performance.timeOrigin + performance.now()) * 1000;
 
@@ -102,20 +102,20 @@ function send(obj) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
 }
 
-// Größe der Bildfläche in CSS-Pixeln plus Pixeldichte. Der Server rendert in Display-Pixeln und stellt die
-// Windows-Skalierung passend ein: Text bleibt auf Retina-Displays und Handys scharf und gleich groß.
+// Size of the picture area in CSS pixels plus pixel density. The server renders in display pixels and sets the
+// Windows scaling to match: text stays sharp and equally large on Retina displays and phones.
 const fixedSize = (new URLSearchParams(location.search).get("size") || "").match(/^(\d+)x(\d+)$/);
-const zoomKey = `winstream.zoom.${homeIdx}`; // pro Bildschirm gemerkt
+const zoomKey = `winstream.zoom.${homeIdx}`; // remembered per screen
 let zoom = parseInt(localStorage.getItem(zoomKey) || "100", 10) || 100;
 function viewSize() {
-  // ?size=1920x1080 erzwingt eine Größe (Messungen mit genau 1080p).
+  // ?size=1920x1080 forces a size (measurements with exactly 1080p).
   if (fixedSize) return { w: +fixedSize[1], h: +fixedSize[2], dpr: 1, zoom: 100 };
   const s = $("stage");
   return { w: Math.round(s.clientWidth), h: Math.round(s.clientHeight), dpr: window.devicePixelRatio || 1, zoom };
 }
 
 function sendSize(force) {
-  // Solange die Bildschirmtastatur des Handys offen ist, schrumpft das Fenster nur scheinbar.
+  // While the on-screen keyboard of a phone is open, the window only seems to shrink.
   if (!force && input && input.keyboardOpen()) return;
   const v = viewSize();
   if (!force && sentSize && sentSize.w === v.w && sentSize.h === v.h && sentSize.dpr === v.dpr && sentSize.zoom === v.zoom) return;
@@ -128,7 +128,7 @@ function scheduleSize() {
   resizeTimer = setTimeout(() => sendSize(false), RESIZE_DELAY);
 }
 window.addEventListener("resize", scheduleSize);
-// Fenster auf einen Monitor mit anderer Pixeldichte geschoben (löst nicht immer resize aus).
+// Window moved to a monitor with a different pixel density (does not always trigger resize).
 (function watchDpr() {
   matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener("change", () => {
     scheduleSize();
@@ -137,32 +137,32 @@ window.addEventListener("resize", scheduleSize);
 })();
 
 function screenLabel() {
-  return `Bildschirm ${screenIdx + 1}`;
+  return `Screen ${screenIdx + 1}`;
 }
 
 function updateScreenUi() {
   const count = screenInfo ? screenInfo.count : 1;
   document.title = count > 1 || screenIdx > 0 ? `winstream – ${screenLabel()}` : "winstream";
-  $("zoom").disabled = !screenInfo || screenInfo.mode !== "virtual"; // echte Monitore bleiben unverändert
+  $("zoom").disabled = !screenInfo || screenInfo.mode !== "virtual"; // real monitors stay unchanged
   const on = !!screenInfo && screenInfo.mode === "physical";
   const mon = $("btn-monitors");
   mon.disabled = !screenInfo || !screenInfo.power;
   mon.setAttribute("aria-pressed", String(on));
-  mon.title = on ? "Monitore am Server ausschalten" : "Monitore am Server einschalten";
+  mon.title = on ? "Turn off the server's monitors" : "Turn on the server's monitors";
   const sw = $("btn-switch");
   sw.disabled = !on || count < 2;
   sw.title = sw.disabled
-    ? "Anderen Monitor anzeigen (nur bei eingeschalteten Monitoren)"
-    : `Monitor ${((screenIdx + 1) % count) + 1} in diesem Fenster anzeigen`;
+    ? "Show another monitor (only while the monitors are on)"
+    : `Show monitor ${((screenIdx + 1) % count) + 1} in this window`;
   const b = $("btn-screen");
   b.disabled = count < 2;
   b.title = count < 2
-    ? "Kein weiterer Bildschirm verfügbar"
-    : `Bildschirm ${((screenIdx + 1) % count) + 1} in neuem Fenster öffnen`;
+    ? "No other screen available"
+    : `Open screen ${((screenIdx + 1) % count) + 1} in a new window`;
 }
 
-// Zeigt in diesem Fenster den nächsten physischen Monitor. Virtuelle entstehen erst mit ihrem Fenster und
-// verschwinden ohne es, dort gibt es nichts umzuschalten.
+// Shows the next physical monitor in this window. Virtual ones only come into being with their window and
+// disappear without it, there is nothing to switch between.
 function switchScreen() {
   if (!ws || !screenInfo || screenInfo.mode !== "physical" || screenInfo.count < 2) return;
   input.reset();
@@ -178,16 +178,16 @@ function openNextScreen() {
   window.open(`${location.pathname}?screen=${next}`, `winstream-screen-${next}`, "popup,width=1280,height=800");
 }
 
-// Diagnose fürs Server-Log: Wie schnell dekodiert dieser Browser, und mit welcher Hardware?
+// Diagnosis for the server log: how fast does this browser decode, and with which hardware?
 async function reportOverload() {
   const r = {
-    kind: "überlastet", w: canvas.width, h: canvas.height, outFrames: st.frames, queue: decoder.decodeQueueSize,
+    kind: "overloaded", w: canvas.width, h: canvas.height, outFrames: st.frames, queue: decoder.decodeQueueSize,
     decMs: st.decN ? Math.round(st.decSum / st.decN) : null, hidden: document.hidden, hwDecode: null, ua: navigator.userAgent.slice(0, 120),
   };
   try {
     const s = await VideoDecoder.isConfigSupported({ codec: streamCfg.codec, hardwareAcceleration: "prefer-hardware", codedWidth: r.w, codedHeight: r.h });
     r.hwDecode = s.supported;
-  } catch { /* nur Diagnose */ }
+  } catch { /* only diagnostics */ }
   send({ type: "report", text: JSON.stringify(r) });
 }
 
@@ -204,11 +204,11 @@ function b64ToBytes(s) {
   return out;
 }
 
-// ---- Latenzmessung (Etappe 3) ----
-// Der Server blendet oben links einen Strichcode mit seiner Uhrzeit ein (winmgmt/clock_windows.go).
-// Gelesen wird er aus dem dekodierten Bild, direkt nachdem es aufs Canvas gezeichnet wurde. Die Differenz
-// zur synchronisierten Serverzeit ist die Latenz vom Bildschirm des Servers bis zum Canvas
-// (ohne die Ausgabe auf den Bildschirm des Clients, die noch etwa eine Bildwiederholung dazulegt).
+// ---- Latency measurement ----
+// In the upper left corner the server shows a bar code with its time (winmgmt/clock_windows.go). It is read from
+// the decoded picture right after it has been drawn to the canvas. The difference to the synchronized server
+// time is the latency from the server's screen to the canvas (without the output to the client's screen,
+// which adds about one more refresh).
 const CLOCK_CELL = 8, CLOCK_H = 16, CLOCK_CELLS = 34;
 const meas = { on: false, samples: [], dec: [], since: 0, misses: 0, secs: 0, canvas: null, ctx: null };
 
@@ -221,10 +221,10 @@ function readStamp(frame) {
   meas.ctx.drawImage(frame, 0, 0, w, CLOCK_H, 0, 0, w, CLOCK_H);
   const d = meas.ctx.getImageData(0, CLOCK_H / 2, w, 1).data;
   const lum = (i) => { const o = (i * CLOCK_CELL + CLOCK_CELL / 2) * 4; return (d[o] + d[o + 1] + d[o + 2]) / 3; };
-  if (lum(0) < 160 || lum(1) > 96) return null; // Erkennungsmuster fehlt
+  if (lum(0) < 160 || lum(1) > 96) return null; // pattern is missing
   let v = 0;
   for (let i = 2; i < CLOCK_CELLS; i++) v = (v * 2) + (lum(i) > 128 ? 1 : 0);
-  return v; // Server-UnixMilli mod 2^32
+  return v; // server UnixMilli mod 2^32
 }
 
 function measureFrame(frame) {
@@ -256,7 +256,7 @@ function measureSummary() {
   const r = {
     n: s.length, misses: meas.misses, p50: pct(s, 0.5), p95: pct(s, 0.95), min: s[0] ?? null, max: s[s.length - 1] ?? null,
     fps: +((s.length + meas.misses) * 1000 / (performance.now() - meas.since)).toFixed(1),
-    dec50: dec.length ? +pct(dec, 0.5).toFixed(1) : null, dec95: dec.length ? +pct(dec, 0.95).toFixed(1) : null, // Ankunft bis Bild fertig
+    dec50: dec.length ? +pct(dec, 0.5).toFixed(1) : null, dec95: dec.length ? +pct(dec, 0.95).toFixed(1) : null, // arrival until the picture is ready
     w: canvas.width, h: canvas.height, rtt: rttMs === null ? null : +rttMs.toFixed(1),
     screen: screenIdx, mode: screenInfo ? screenInfo.mode : null, ua: navigator.userAgent.slice(0, 120),
   };
@@ -274,18 +274,18 @@ function setMeasure(on) {
   if (on && statsEl.hidden) toggleStats();
 }
 
-// Größe des Windows-Bildschirms. Bei sehr langsamem Netz kommt das Bild kleiner an und wird hier wieder vergrößert.
+// Size of the Windows screen. On a very slow network the picture arrives smaller and is enlarged again here.
 function fullSize() {
   return screenInfo && screenInfo.w > canvas.width ? screenInfo : { w: canvas.width, h: canvas.height };
 }
 
-// 1:1: Ein Bildpixel belegt genau einen Displaypixel, dadurch bleibt Text scharf. Passt das Bild so nicht ins Fenster,
-// wird es wie sonst eingepasst (style.css).
+// 1:1: one picture pixel covers exactly one display pixel, so text stays sharp. If the picture does not fit into the
+// window like that, it is fitted as usual (style.css).
 function layoutCanvas() {
   const s = $("stage"), dpr = window.devicePixelRatio || 1, c = canvas.style;
   const size = fullSize(), w = size.w / dpr, h = size.h / dpr;
   const exact = prefs.fit === "exact" && connectMs !== null && w <= s.clientWidth + 1 && h <= s.clientHeight + 1;
-  const mid = (free) => `${Math.max(0, Math.floor((free * dpr) / 2) / dpr)}px`; // auf ganze Displaypixel
+  const mid = (free) => `${Math.max(0, Math.floor((free * dpr) / 2) / dpr)}px`; // to whole display pixels
   c.inset = exact ? `${mid(s.clientHeight - h)} auto auto ${mid(s.clientWidth - w)}` : "";
   c.width = exact ? `${w}px` : "";
   c.height = exact ? `${h}px` : "";
@@ -293,7 +293,7 @@ function layoutCanvas() {
 }
 const cursor = setupCursor({ canvas, overlay: $("cursor"), fullSize, send });
 cursor.setDirect(prefs.cursor === "direct");
-// Bei gefangener Maus und nach einer Berührung gibt es keinen eigenen Zeiger.
+// With a captured mouse and after a touch there is no pointer of our own.
 let lastPointer = matchMedia("(pointer: coarse)").matches ? "touch" : "mouse";
 const updateFollow = () => cursor.setFollow(guest || lastPointer === "touch" || document.pointerLockElement === canvas);
 for (const t of ["pointerdown", "pointermove"]) {
@@ -323,7 +323,7 @@ function onFrame(frame) {
     st.decMax = Math.max(st.decMax, d);
   }
   if (clockOffsetUs !== null) {
-    // Server-Empfang des Frames bis Anzeige im Browser (ohne Capture/Encode).
+    // From the server receiving the frame until it is shown in the browser (without capture/encoding).
     const lat = (nowUs() + clockOffsetUs - frame.timestamp) / 1000;
     st.latSum += lat;
     st.latN++;
@@ -347,11 +347,11 @@ function makeDecoder() {
       console.error("Decoder:", e);
       st.decErr++;
       if (isFull()) {
-        fullSupported = false; // angeblich möglich, scheitert aber: auch bei "Voll" nicht weiter versuchen
-        pauseFullColor(`Decoderfehler: ${e.message}`.slice(0, 200));
+        fullSupported = false; // supposedly possible, but it fails: do not keep trying with "Full" either
+        pauseFullColor(`decoder error: ${e.message}`.slice(0, 200));
       }
       if (streamCfg) configure(streamCfg, true);
-      requestIdr("Decoderfehler");
+      requestIdr("decoder error");
     },
   });
 }
@@ -382,22 +382,22 @@ function onVideo(buf) {
   lastArrival = now;
   if (waitKey && !key) return;
   if (!key && decoder.decodeQueueSize > BACKLOG_LIMIT) {
-    // Decoder kommt dauerhaft nicht hinterher: verwerfen statt Latenz aufbauen.
-    // Kurze Bündel (Netz-Jitter) bauen sich von selbst ab und dürfen keinen IDR auslösen,
-    // denn der kostet ~350 ms Standbild.
-    if (document.hidden) { // Browser bremsen Tabs im Hintergrund: kein Grund, die Bildrate dauerhaft zu senken
+    // The decoder permanently lags behind: drop pictures instead of building up latency.
+    // Short bursts (network jitter) clear up by themselves and must not cause an IDR,
+    // because that costs ~350 ms of still picture.
+    if (document.hidden) { // browsers slow down background tabs: no reason to lower the frame rate permanently
       setPaused(true);
       return;
     }
     reportOverload();
-    if (isFull() && prefs.color === "auto") pauseFullColor("Decoder-Rückstau");
-    else requestIdr("Decoder-Rückstau");
+    if (isFull() && prefs.color === "auto") pauseFullColor("decoder backlog");
+    else requestIdr("decoder backlog");
     return;
   }
   waitKey = false;
   const ts = Number(dv.getBigUint64(2));
   arrivals.set(ts, now);
-  if (arrivals.size > 500) arrivals.clear(); // Schutz, falls der Decoder Frames verschluckt
+  if (arrivals.size > 500) arrivals.clear(); // protection in case the decoder swallows frames
   decoder.decode(new EncodedVideoChunk({
     type: key ? "key" : "delta",
     timestamp: ts,
@@ -409,7 +409,7 @@ function onText(text) {
   let m;
   try { m = JSON.parse(text); } catch { return; }
   if (m.type === "hello") {
-    // Neue Serverversion seit dem Laden der Seite: neu laden, damit Client und Server zusammenpassen.
+    // New server version since the page was loaded: reload, so that client and server match.
     if (serverVersion !== null && serverVersion !== m.version) location.reload();
     serverVersion = m.version;
     guest = !!m.guest;
@@ -437,14 +437,14 @@ function onText(text) {
   } else if (m.type === "clip") {
     clipboard.onServer(m);
   } else if (m.type === "error") {
-    setStatus("error", "Fehler");
+    setStatus("error", "Error");
     showMessage(m.text);
   } else if (m.type === "pong") {
     const now = nowUs();
     const rtt = now - m.t;
     const offset = m.server - (m.t + rtt / 2);
-    // Die Messung mit der kürzesten Laufzeit ist am genauesten (am wenigsten Warteschlange, am
-    // symmetrischsten). Deshalb gilt der Versatz des schnellsten Pings der letzten 20.
+    // The measurement with the shortest round trip is the most accurate (least queueing, most symmetric).
+    // So the offset of the fastest of the last 20 pings applies.
     pings.push({ rtt, offset });
     if (pings.length > 20) pings.shift();
     clockOffsetUs = pings.reduce((a, b) => (b.rtt < a.rtt ? b : a)).offset;
@@ -452,7 +452,7 @@ function onText(text) {
   }
 }
 
-// Gibt die Verbindung auf, ohne auf den Server zu warten: close() allein meldet sich bei totem Netz erst nach Minuten.
+// Gives up the connection without waiting for the server: close() alone only reports back after minutes on a dead network.
 function dropSocket() {
   const old = ws;
   ws = null;
@@ -461,8 +461,8 @@ function dropSocket() {
   old.close();
 }
 
-// Der Server schickt ständig Bilder und beantwortet jede Sekunde einen Ping. Schweigt er, ist die Verbindung tot
-// (WLAN weg, Rechner aus dem Standby, VM hart neu gestartet), auch wenn der Browser sie noch für offen hält.
+// The server sends pictures all the time and answers a ping every second. If it is silent, the connection is dead
+// (Wi-Fi gone, computer back from standby, VM restarted hard), even if the browser still thinks it is open.
 const DEAD_MS = 10000;
 function checkAlive() {
   if (ws && waitSince && performance.now() - waitSince > DEAD_MS) {
@@ -478,18 +478,18 @@ function onLost(code, reason = "") {
     showMessage(reason || "Disconnected", true);
     return;
   }
-  // Monitore aus- oder eingeschaltet: Jedes Fenster beginnt wieder mit seinem eigenen Bildschirm.
+  // Monitors switched off or on: every window starts with its own screen again.
   if (code === CLOSE_MODE) screenIdx = homeIdx;
-  // Anmeldung abgelaufen oder Passwort geändert: neu laden, der Server leitet zur Anmeldung.
+  // Sign-in expired or password changed: reload, the server redirects to the sign-in page.
   fetch("app.js", { method: "HEAD", cache: "no-store" })
     .then((r) => { if (r.status === 401) location.reload(); }).catch(() => {});
-  setStatus("error", "Getrennt, neuer Versuch…");
+  setStatus("error", "Disconnected, trying again…");
   clearTimeout(retryTimer);
   retryTimer = setTimeout(connect, retryMs);
   retryMs = Math.min(retryMs * 2, 5000);
 }
 
-// Netz wieder da oder Fenster wieder im Blick: nicht auf den nächsten Versuch warten.
+// Network is back or the window is visible again: do not wait for the next attempt.
 function retryNow() {
   checkAlive();
   if (ws || !retryTimer) return;
@@ -498,8 +498,8 @@ function retryNow() {
 }
 window.addEventListener("online", retryNow);
 
-// Sieht niemand hin (Tab im Hintergrund, Fenster minimiert), schickt der Server nach kurzer Zeit keine Bilder mehr, nur
-// noch Ton. Beim Zurückkehren startet der Encoder neu (rund eine halbe Sekunde), deshalb nicht bei jedem kurzen Tabwechsel.
+// If nobody is looking (tab in the background, window minimized), the server soon stops sending pictures and only
+// sends sound. Coming back restarts the encoder (about half a second), so not for every short change of tabs.
 const PAUSE_AFTER_MS = 10000;
 let paused = false, pauseTimer = 0;
 function setPaused(on) {
@@ -521,7 +521,7 @@ document.addEventListener("visibilitychange", () => {
 function connect() {
   retryTimer = 0;
   waitSince = performance.now();
-  setStatus("connecting", "Verbinde…");
+  setStatus("connecting", "Connecting…");
   connectStart = performance.now();
   connectMs = null;
   streamCfg = null;
@@ -530,9 +530,9 @@ function connect() {
   ws.binaryType = "arraybuffer";
   ws.onopen = () => {
     retryMs = 500;
-    setStatus("connecting", "Warte auf Bild…");
+    setStatus("connecting", "Waiting for picture…");
     send({ type: "ping", t: nowUs() });
-    sendSize(true); // meldet den Bildschirm an; virtuelle Monitore entstehen in dieser Größe
+    sendSize(true); // registers the screen; virtual monitors are created in this size
     if (paused) send({ type: "visible", down: false });
     audio.onOpen();
     mic.onOpen();
@@ -547,11 +547,11 @@ function connect() {
   ws.onclose = (ev) => onLost(ev.code, ev.reason);
 }
 
-// Alter des gerade hörbaren Tons, zum Vergleich mit der Latenz des Bildes.
+// Age of the sound that can be heard right now, to compare it with the latency of the picture.
 function audioLine() {
   const a = audio.stats;
   const age = a.ts === null || clockOffsetUs === null ? "–" : `${((performance.timeOrigin + a.at) + (clockOffsetUs - a.ts) / 1000 + a.outputMs).toFixed(0)} ms`;
-  return `Ton      Alter ${age}, Puffer ${(a.buffered * 1000).toFixed(0)}/${(a.target * 1000).toFixed(0)} ms, Aussetzer ${a.underruns}`;
+  return `Sound    age ${age}, buffer ${(a.buffered * 1000).toFixed(0)}/${(a.target * 1000).toFixed(0)} ms, dropouts ${a.underruns}`;
 }
 
 function updateStats() {
@@ -561,22 +561,22 @@ function updateStats() {
   st.lat = st.latN ? st.latSum / st.latN : null;
   statsEl.textContent = [
     `${canvas.width}×${canvas.height}  ${streamCfg ? `${streamCfg.codec} ${isFull() ? "4:4:4" : "4:2:0"}` : "–"}`,
-    `Schirm   ${screenIdx + 1}/${screenInfo ? screenInfo.count : "–"}  ${screenInfo ? (screenInfo.mode === "virtual" ? `virtuell, ${screenInfo.scale || 100} %` : "physisch") : ""}`,
+    `Screen   ${screenIdx + 1}/${screenInfo ? screenInfo.count : "–"}  ${screenInfo ? (screenInfo.mode === "virtual" ? `virtual, ${screenInfo.scale || 100} %` : "physical") : ""}`,
     `fps      ${st.fps}`,
-    `Bitrate  ${st.mbit.toFixed(1)} Mbit/s${netPercent < 100 ? `  (Netz: ${netPercent} %)` : ""}`,
-    `Latenz   ${st.lat === null ? "–" : st.lat.toFixed(1) + " ms"}  (Server→Anzeige)`,
+    `Bitrate  ${st.mbit.toFixed(1)} Mbit/s${netPercent < 100 ? `  (network: ${netPercent} %)` : ""}`,
+    `Latency  ${st.lat === null ? "–" : st.lat.toFixed(1) + " ms"}  (server→display)`,
     `RTT      ${rttMs === null ? "–" : rttMs.toFixed(1) + " ms"}`,
-    `Empfang  max Lücke ${st.maxGap.toFixed(0)} ms, >40 ms: ${st.gaps40}`,
+    `Receive  max gap ${st.maxGap.toFixed(0)} ms, >40 ms: ${st.gaps40}`,
     `Decoder  Ø ${st.decN ? (st.decSum / st.decN).toFixed(1) : "–"} ms, max ${st.decMax.toFixed(0)} ms`,
     `Queue    ${decoder ? decoder.decodeQueueSize : 0}`,
-    `Aufbau   ${connectMs === null ? "–" : Math.round(connectMs) + " ms"}`,
+    `Connect  ${connectMs === null ? "–" : Math.round(connectMs) + " ms"}`,
     ...(audio.state() === "on" ? [audioLine()] : []),
     `IDR/Err  ${st.idr}/${st.decErr}`,
     ...(meas.on ? [
       lastMeasReport
-        ? `G2G      p50 ${lastMeasReport.p50} ms, p95 ${lastMeasReport.p95} ms, max ${lastMeasReport.max} ms (${lastMeasReport.n} Bilder)`
-        : `G2G      messe… (${meas.samples.length} Bilder, ${meas.misses} ohne Zeitstempel)`,
-      `         + Bildausgabe des Clients (~1 Bildwiederholung)`,
+        ? `G2G      p50 ${lastMeasReport.p50} ms, p95 ${lastMeasReport.p95} ms, max ${lastMeasReport.max} ms (${lastMeasReport.n} pictures)`
+        : `G2G      measuring… (${meas.samples.length} pictures, ${meas.misses} without timestamp)`,
+      `         + the client's display (~1 refresh)`,
     ] : []),
   ].join("\n");
   updateSettingsNow();
@@ -604,7 +604,7 @@ document.addEventListener("fullscreenchange", () => {
   const fs = !!document.fullscreenElement;
   document.body.classList.toggle("fullscreen", fs);
   $("bar").classList.remove("open");
-  // Im Vollbild auch Win, Esc, Strg+W usw. an Windows weitergeben (nur Chromium-Browser).
+  // In full screen also pass Win, Esc, Ctrl+W and so on to Windows (only Chromium browsers).
   if (navigator.keyboard && navigator.keyboard.lock) {
     if (fs) navigator.keyboard.lock().catch(() => {});
     else navigator.keyboard.unlock();
@@ -612,20 +612,20 @@ document.addEventListener("fullscreenchange", () => {
 });
 
 let toastTimer = 0;
-function toast(text, ms) { // ms = 0: bleibt bis zur nächsten Meldung
+function toast(text, ms) { // ms = 0: stays until the next message
   clearTimeout(toastTimer);
   $("toast").textContent = text;
   $("toast").hidden = false;
   if (ms) toastTimer = setTimeout(() => { $("toast").hidden = true; }, ms);
 }
 
-let remoteFiles = null; // in Windows kopierte Dateien
+let remoteFiles = null; // files copied in Windows
 function onFiles(f) {
   remoteFiles = f;
   const b = $("btn-files");
   b.disabled = !f;
-  b.title = !f ? "Dateien herunterladen: erst in Windows kopieren"
-    : f.count === 1 ? `${f.name} herunterladen` : `${f.count} Dateien als ZIP herunterladen`;
+  b.title = !f ? "Download files: copy them in Windows first"
+    : f.count === 1 ? `Download ${f.name}` : `Download ${f.count} files as ZIP`;
 }
 $("btn-files").addEventListener("click", () => {
   if (!remoteFiles) return;
@@ -636,8 +636,8 @@ $("btn-files").addEventListener("click", () => {
 });
 
 const AUDIO_TITLE = {
-  off: "Ton einschalten", on: "Ton ausschalten",
-  other: "Ton läuft in einem anderen winstream-Fenster", gesture: "Ton startet mit dem nächsten Klick",
+  off: "Turn on sound", on: "Turn off sound",
+  other: "Sound is playing in another winstream window", gesture: "Sound starts with the next click",
 };
 function onAudio(state) {
   const b = $("btn-audio");
@@ -660,7 +660,7 @@ $("btn-mic").addEventListener("click", () => mic.toggle());
 
 const clipboard = setupClipboard({ send, toast, onFiles });
 
-// Dateien ins Fenster ziehen. Ohne preventDefault würde der Browser die Datei öffnen und winstream verlassen.
+// Drag files into the window. Without preventDefault the browser would open the file and leave winstream.
 window.addEventListener("dragover", (e) => {
   e.preventDefault();
   e.dataTransfer.dropEffect = e.dataTransfer.types.includes("Files") ? "copy" : "none";
@@ -683,7 +683,7 @@ const input = setupInput({
   isLive: () => !guest && connectMs !== null && ws !== null && ws.readyState === WebSocket.OPEN,
 });
 
-// Buttons nehmen keinen Fokus, damit Leertaste/Enter beim Remote-Desktop landen.
+// Buttons do not take the focus, so that Space and Enter reach the remote desktop.
 for (const b of document.querySelectorAll("#bar button")) b.addEventListener("mousedown", (e) => e.preventDefault());
 $("btn-stats").addEventListener("click", toggleStats);
 $("btn-fullscreen").addEventListener("click", toggleFullscreen);
@@ -692,8 +692,8 @@ $("btn-cad").addEventListener("click", () => input.sendTaskManager());
 $("btn-win").addEventListener("click", () => input.sendWinKey());
 $("btn-monitors").addEventListener("click", () => {
   const on = screenInfo.mode !== "physical";
-  $("btn-monitors").disabled = true; // bis der Server den neuen Zustand meldet
-  setStatus("connecting", on ? "Schalte Monitore ein…" : "Schalte Monitore aus…");
+  $("btn-monitors").disabled = true; // until the server reports the new state
+  setStatus("connecting", on ? "Turning monitors on…" : "Turning monitors off…");
   send({ type: "monitors", down: on });
 });
 $("btn-gather").addEventListener("click", () => send({ type: "gather" }));
@@ -713,16 +713,16 @@ $("zoom").addEventListener("change", (e) => {
   zoom = parseInt(e.target.value, 10);
   localStorage.setItem(zoomKey, String(zoom));
   sendSize(false);
-  canvas.focus(); // Tastatur gehört wieder dem Remote-Desktop
+  canvas.focus(); // the keyboard belongs to the remote desktop again
 });
 $("btn-kbd").addEventListener("click", () => input.toggleKeyboard());
 $("btn-measure").addEventListener("click", () => setMeasure(!meas.on));
-// ?measure=1 startet die Messung automatisch (für scripts/measure.ps1 mit Headless-Browser).
+// ?measure=1 starts the measurement automatically (for scripts/measure.ps1 with a headless browser).
 const autoMeasure = new URLSearchParams(location.search).get("measure") === "1";
-// Touch-Geräte: Tastatur-Button zeigen, Pointer Lock ist dort sinnlos.
+// Touch devices: show the keyboard button, pointer lock makes no sense there.
 if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("touch");
 updateScreenUi();
-// Einstellungsfenster: Änderungen gelten sofort.
+// Settings panel: changes apply at once.
 function updateSettingsUi() {
   $("set-color").value = prefs.color;
   $("set-mbit").value = String(prefs.mbit);
@@ -730,15 +730,15 @@ function updateSettingsUi() {
   $("set-fit").value = prefs.fit;
   $("set-cursor").value = prefs.cursor;
   $("set-color").disabled = !fullSupported;
-  $("set-note").textContent = !fullSupported ? "Dieser Browser kann keine volle Farbauflösung."
-    : prefs.color === "auto" && fullPaused() ? "Volle Farbauflösung pausiert: Der Browser kam nicht mit. „Voll“ erzwingt sie." : "";
+  $("set-note").textContent = !fullSupported ? "This browser cannot decode full colour resolution."
+    : prefs.color === "auto" && fullPaused() ? "Full colour resolution is paused: the browser could not keep up. “Full” forces it." : "";
 }
 function updateSettingsNow() {
   if ($("settings").hidden || !canvas.width) return;
   const r = canvas.getBoundingClientRect();
   const zoomed = Math.round(Math.min(r.width / canvas.width, r.height / canvas.height) * (window.devicePixelRatio || 1) * 100);
-  $("set-now").textContent = (netPercent < 100 ? `Netz zu langsam: Bitrate auf ${netPercent} % gesenkt\n` : "") + `${canvas.width}×${canvas.height}, ${isFull() ? "4:4:4" : "4:2:0"}, ${st.fps} fps, ${st.mbit.toFixed(1)} Mbit/s`
-    + (Math.abs(zoomed - 100) > 1 ? `\nim Fenster auf ${zoomed} % skaliert, dadurch etwas weicher` : "\n1:1, ohne Skalierung");
+  $("set-now").textContent = (netPercent < 100 ? `Network too slow: bitrate lowered to ${netPercent} %\n` : "") + `${canvas.width}×${canvas.height}, ${isFull() ? "4:4:4" : "4:2:0"}, ${st.fps} fps, ${st.mbit.toFixed(1)} Mbit/s`
+    + (Math.abs(zoomed - 100) > 1 ? `\nscaled to ${zoomed} % in the window, so a little softer` : "\n1:1, not scaled");
 }
 function toggleSettings(open) {
   if (open) manage.close();
@@ -755,11 +755,11 @@ for (const id of ["set-color", "set-mbit", "set-fps", "set-cursor"]) {
     prefs.fps = +$("set-fps").value;
     prefs.cursor = $("set-cursor").value;
     cursor.setDirect(prefs.cursor === "direct");
-    if (id === "set-color") localStorage.removeItem(NO_FULL_KEY); // neu gewählt: neuer Versuch
+    if (id === "set-color") localStorage.removeItem(NO_FULL_KEY); // chosen again: new attempt
     localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-    sendPrefs("geändert");
+    sendPrefs("changed");
     updateSettingsUi();
-    canvas.focus(); // Tastatur gehört wieder dem Remote-Desktop
+    canvas.focus(); // the keyboard belongs to the remote desktop again
   });
 }
 $("set-fit").addEventListener("change", () => {
@@ -769,27 +769,27 @@ $("set-fit").addEventListener("change", () => {
   updateSettingsNow();
   canvas.focus();
 });
-// In einem anderen Fenster dieses Browsers geändert.
+// Changed in another window of this browser.
 window.addEventListener("storage", (e) => {
   if (e.key !== PREFS_KEY) return;
   const before = JSON.stringify(serverPrefs());
   loadPrefs();
   cursor.setDirect(prefs.cursor === "direct");
-  if (JSON.stringify(serverPrefs()) !== before) sendPrefs("anderes Fenster");
+  if (JSON.stringify(serverPrefs()) !== before) sendPrefs("other window");
   layoutCanvas();
   updateSettingsUi();
 });
 
 $("handle").addEventListener("click", () => $("bar").classList.toggle("open"));
-// Klick ins Bild klappt das Seitenmenü wieder ein.
+// A click into the picture closes the side menu again.
 canvas.addEventListener("mousedown", () => $("bar").classList.remove("open"));
 
 if (!window.isSecureContext) {
-  setStatus("error", "Kein sicherer Kontext");
-  showMessage("WebCodecs braucht HTTPS (oder localhost). Bitte die Seite über https:// aufrufen.");
+  setStatus("error", "No secure context");
+  showMessage("WebCodecs needs HTTPS (or localhost). Please open this page with https://.");
 } else if (!("VideoDecoder" in window)) {
-  setStatus("error", "WebCodecs fehlt");
-  showMessage("Dieser Browser unterstützt WebCodecs (VideoDecoder) nicht. Bitte aktuelles Chrome, Edge oder Firefox verwenden.");
+  setStatus("error", "WebCodecs missing");
+  showMessage("This browser does not support WebCodecs (VideoDecoder). Please use a current version of Chrome, Edge or Firefox.");
 } else {
   updateFollow();
   detectFullColor().then(connect);

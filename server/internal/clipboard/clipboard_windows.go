@@ -1,5 +1,5 @@
-// Package clipboard liest und setzt die Windows-Zwischenablage (Text und Bilder) und meldet Änderungen.
-// Inhalte gehören nie ins Log.
+// Package clipboard reads and sets the Windows clipboard (text and images) and reports changes.
+// Contents never belong in the log.
 package clipboard
 
 import (
@@ -14,7 +14,7 @@ import (
 	"unsafe"
 )
 
-// MaxText begrenzt den übertragenen Text (UTF-16-Einheiten). Größere Inhalte bleiben auf ihrer Seite.
+// MaxText limits the transferred text (UTF-16 units). Larger contents stay on their side.
 const MaxText = 1_000_000
 
 var (
@@ -41,9 +41,9 @@ var (
 	procGlobalUnlock    = kernel32.NewProc("GlobalUnlock")
 	procGlobalSize      = kernel32.NewProc("GlobalSize")
 	procMoveMemory      = kernel32.NewProc("RtlMoveMemory")
-	errBusy             = errors.New("Zwischenablage ist von einem anderen Programm belegt")
-	errSize             = errors.New("Inhalt der Zwischenablage ist leer oder zu groß")
-	errStopped          = errors.New("Zwischenablage nicht verfügbar")
+	errBusy             = errors.New("the clipboard is in use by another program")
+	errSize             = errors.New("the clipboard is empty or its content is too large")
+	errStopped          = errors.New("clipboard not available")
 )
 
 const (
@@ -56,13 +56,13 @@ const (
 	hwndMessage       = ^uintptr(2) // HWND_MESSAGE = -3
 )
 
-// Update meldet einen neuen Inhalt.
+// Update reports new content.
 type Update struct {
-	Text  string   // Zeilenenden als \n; leer, wenn der Inhalt kein (übertragbarer) Text ist
-	Image uint32   // Nummer für Image(), wenn der Inhalt ein Bild ohne Text ist, sonst 0
-	Files []string // Pfade, wenn Dateien kopiert wurden
-	Seq   uint32   // Nummer des Inhalts für Files()
-	Own   bool     // von winstream selbst gesetzt, also von einem Browser gekommen
+	Text  string   // line ends as \n; empty if the content is not (transferable) text
+	Image uint32   // number for Image() if the content is an image without text, otherwise 0
+	Files []string // paths, if files were copied
+	Seq   uint32   // number of the content for Files()
+	Own   bool     // set by winstream itself, so it came from a browser
 }
 
 type request struct {
@@ -80,10 +80,10 @@ type msg struct {
 	_       uint32
 }
 
-// Clipboard beobachtet die Zwischenablage. Alle Zugriffe laufen über den Thread des Fensters.
+// Clipboard watches the clipboard. All access goes through the thread of the window.
 type Clipboard struct {
 	hwnd   uintptr
-	secret uintptr // Format, mit dem Passwortmanager vertrauliche Inhalte markieren
+	secret uintptr // format that password managers use to mark confidential content
 	png    uintptr // Format "PNG" (Browser, Office)
 	reqs   chan request
 
@@ -92,7 +92,7 @@ type Clipboard struct {
 	next int
 }
 
-// Start legt das unsichtbare Fenster an und beginnt zu beobachten. Läuft bis zum Prozessende.
+// Start creates the invisible window and begins to watch. Runs until the process ends.
 func Start() (*Clipboard, error) {
 	c := &Clipboard{reqs: make(chan request, 8), subs: map[int]func(Update){}}
 	ready := make(chan error, 1)
@@ -100,7 +100,7 @@ func Start() (*Clipboard, error) {
 	return c, <-ready
 }
 
-// Subscribe ruft fn bei jeder Änderung auf (fn darf nicht blockieren). Die Rückgabe meldet wieder ab.
+// Subscribe calls fn on every change (fn must not block). The returned function unsubscribes.
 func (c *Clipboard) Subscribe(fn func(Update)) (cancel func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -114,14 +114,14 @@ func (c *Clipboard) Subscribe(fn func(Update)) (cancel func()) {
 	}
 }
 
-// Set legt Text in die Zwischenablage und kehrt erst danach zurück: Ein folgendes Strg+V fügt ihn ein.
+// Set puts text into the clipboard and only then returns: a following Ctrl+V pastes it.
 func (c *Clipboard) Set(text string) error {
 	buf := encode(text)
 	b := unsafe.Slice((*byte)(unsafe.Pointer(&buf[0])), len(buf)*2)
 	return c.do(func() error { return write(c.hwnd, entry{cfUnicodeText, b}) })
 }
 
-// SetImage legt ein PNG-Bild in die Zwischenablage, zusätzlich als DIB für Programme ohne PNG.
+// SetImage puts a PNG image into the clipboard, additionally as DIB for programs without PNG.
 func (c *Clipboard) SetImage(p []byte) error {
 	dib, err := pngToDIB(p)
 	if err != nil {
@@ -130,7 +130,7 @@ func (c *Clipboard) SetImage(p []byte) error {
 	return c.do(func() error { return write(c.hwnd, entry{c.png, p}, entry{cfDIB, dib}) })
 }
 
-// Image liefert das Bild mit der Nummer aus Update als PNG; ErrImage, wenn inzwischen etwas anderes kopiert wurde.
+// Image returns the image with the number from Update as PNG; ErrImage if something else has been copied since.
 func (c *Clipboard) Image(seq uint32) ([]byte, error) {
 	var b []byte
 	isPNG := false
@@ -151,16 +151,16 @@ func (c *Clipboard) Image(seq uint32) ([]byte, error) {
 	if err != nil || isPNG {
 		return b, err
 	}
-	return dibToPNG(b) // außerhalb des Fenster-Threads: dauert bei großen Bildern
+	return dibToPNG(b) // outside the window thread: takes a while for large images
 }
 
-// SetFiles legt Dateien in die Zwischenablage, als hätte man sie im Explorer kopiert.
+// SetFiles puts files into the clipboard as if they had been copied in Explorer.
 func (c *Clipboard) SetFiles(paths []string) error {
 	b := encodeDrop(paths)
 	return c.do(func() error { return write(c.hwnd, entry{cfHDROP, b}) })
 }
 
-// Files liefert die Pfade zur Nummer aus Update; Fehler, wenn inzwischen etwas anderes kopiert wurde.
+// Files returns the paths for the number from Update; an error if something else has been copied since.
 func (c *Clipboard) Files(seq uint32) (paths []string, err error) {
 	err = c.do(func() error {
 		if s, _, _ := procSequence.Call(); uint32(s) != seq || !c.hasFiles() {
@@ -181,7 +181,7 @@ func readFiles(hwnd uintptr) ([]string, error) {
 	return decodeDrop(b)
 }
 
-// Text und Bilder haben Vorrang: Manche Programme legen zu einem Bild zusätzlich eine temporäre Datei ab.
+// Text and images come first: some programs add a temporary file to an image.
 func (c *Clipboard) hasFiles() bool {
 	return !available(c.secret) && !available(cfUnicodeText) && !c.hasImage() && available(cfHDROP)
 }
@@ -195,7 +195,7 @@ func available(format uintptr) bool {
 	return r != 0
 }
 
-// do führt fn auf dem Thread des Fensters aus.
+// do runs fn on the thread of the window.
 func (c *Clipboard) do(fn func() error) error {
 	r := request{fn: fn, done: make(chan error, 1)}
 	select {
@@ -228,7 +228,7 @@ func (c *Clipboard) run(ready chan<- error) {
 		ready <- err
 		return
 	}
-	// Passwortmanager markieren Inhalte, die Zwischenablage-Monitore nicht verarbeiten sollen.
+	// Password managers mark content that clipboard monitors should not process.
 	register := func(name string) uintptr {
 		p, _ := syscall.UTF16PtrFromString(name)
 		r, _, _ := procRegisterFormat.Call(uintptr(unsafe.Pointer(p)))
@@ -281,7 +281,7 @@ func (c *Clipboard) run(ready chan<- error) {
 	}
 }
 
-// open wartet kurz, falls ein anderes Programm die Zwischenablage gerade offen hat.
+// open waits briefly in case another program has the clipboard open.
 func open(hwnd uintptr) bool {
 	for range 20 {
 		if r, _, _ := procOpen.Call(hwnd); r != 0 {
@@ -304,7 +304,7 @@ func readText(hwnd uintptr) string {
 	return strings.ReplaceAll(syscall.UTF16ToString(u), "\r\n", "\n")
 }
 
-// read kopiert die Daten eines Formats; mehr als max Bytes gelten als zu groß.
+// read copies the data of a format; more than max bytes count as too large.
 func read(hwnd, format, max uintptr) ([]byte, error) {
 	if !open(hwnd) {
 		return nil, errBusy
@@ -333,7 +333,7 @@ type entry struct {
 	data   []byte
 }
 
-// write ersetzt den Inhalt durch dieselben Daten in einem oder mehreren Formaten.
+// write replaces the content with the same data in one or more formats.
 func write(hwnd uintptr, entries ...entry) error {
 	if !open(hwnd) {
 		return errBusy
@@ -353,14 +353,14 @@ func write(hwnd uintptr, entries ...entry) error {
 		procMoveMemory.Call(p, uintptr(unsafe.Pointer(&e.data[0])), uintptr(len(e.data)))
 		procGlobalUnlock.Call(h)
 		if r, _, err := procSetData.Call(e.format, h); r == 0 {
-			procGlobalFree.Call(h) // sonst gehört der Speicher jetzt Windows
+			procGlobalFree.Call(h) // otherwise the memory now belongs to Windows
 			return err
 		}
 	}
 	return nil
 }
 
-// encode liefert nullterminiertes UTF-16 mit Windows-Zeilenenden.
+// encode returns null-terminated UTF-16 with Windows line ends.
 func encode(text string) []uint16 {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\n", "\r\n")

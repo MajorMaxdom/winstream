@@ -1,4 +1,4 @@
-// Package stream verteilt Encoder-Frames an verbundene Clients und steuert den Encoder-Lebenszyklus.
+// Package stream distributes encoder frames to the connected clients and controls the life of the encoder.
 package stream
 
 import (
@@ -15,7 +15,7 @@ import (
 	"winstream/server/internal/capture"
 )
 
-// Nachrichtentyp im Binärprotokoll (siehe docs/protokoll.md).
+// Message type in the binary protocol (see docs/protocol.md).
 const (
 	MsgVideo   = 1
 	MsgAudio   = 2
@@ -23,13 +23,13 @@ const (
 	HeaderSize = 14
 )
 
-// Frame ist eine fertig serialisierte Video-Nachricht, die alle Clients gemeinsam (nur lesend) nutzen.
+// Frame is a fully serialized video message that all clients share (read-only).
 type Frame struct {
 	Key bool
 	Msg []byte
 }
 
-// AudioMessage verpackt ein Opus-Paket mit demselben Kopf wie ein Bild.
+// AudioMessage wraps an Opus packet with the same header as a picture.
 func AudioMessage(seq uint32, opus []byte) []byte {
 	msg := make([]byte, HeaderSize, HeaderSize+len(opus))
 	msg[0] = MsgAudio
@@ -38,7 +38,7 @@ func AudioMessage(seq uint32, opus []byte) []byte {
 	return append(msg, opus...)
 }
 
-// StreamConfig wird als JSON-Textnachricht an Clients geschickt.
+// StreamConfig is sent to clients as a JSON text message.
 type StreamConfig struct {
 	Type        string `json:"type"`
 	Codec       string `json:"codec"`
@@ -46,25 +46,25 @@ type StreamConfig struct {
 	Gen         int    `json:"gen"`
 }
 
-// Prefs sind die Einstellungen eines Browsers.
+// Prefs are the settings of a browser.
 type Prefs struct {
-	Full   bool // kann und will volle Farbauflösung (4:4:4)
-	Cursor bool // zeichnet den Mauszeiger selbst, im Video fällt er weg
-	Mbit   int  // höchste Bitrate in Mbit/s, 0 = wie konfiguriert
-	FPS    int  // höchste Bildrate, 0 = wie konfiguriert
+	Full   bool // can and wants full colour resolution (4:4:4)
+	Cursor bool // draws the mouse pointer itself, it is left out of the video
+	Mbit   int  // highest bitrate in Mbit/s, 0 = as configured
+	FPS    int  // highest frame rate, 0 = as configured
 }
 
-// Limits passt einen Encoder-Lauf an die Clients an. Alle Clients eines Bildschirms teilen sich einen Encoder,
-// deshalb gilt jeweils der sparsamste Wunsch.
+// Limits adapts an encoder run to the clients. All clients of a screen share one encoder, so the most modest
+// wish applies.
 type Limits struct {
 	Prefs
-	SlowFPS int  // > 0: Bildrate wegen eines überlasteten Browsers gesenkt
-	Percent int  // Anteil der Bitrate, gesenkt bei langsamem Netz
-	Small   bool // Bild auf zwei Drittel verkleinern (sehr langsames Netz)
-	NetFPS  int  // > 0: Bildrate wegen des Netzes begrenzt, ohne die Bitrate weiter zu senken
+	SlowFPS int  // > 0: frame rate lowered because a browser is overloaded
+	Percent int  // share of the bitrate, lowered on a slow network
+	Small   bool // shrink the picture to two thirds (very slow network)
+	NetFPS  int  // > 0: frame rate limited because of the network, without lowering the bitrate further
 }
 
-// rate zählt Bilder und Daten in Fenstern von einer Sekunde.
+// rate counts pictures and data in windows of one second.
 type rate struct {
 	start         time.Time
 	frames, bytes int
@@ -80,12 +80,12 @@ func (r *rate) add(now time.Time, size int) {
 	r.bytes += size
 }
 
-// Status beschreibt den laufenden Strom eines Bildschirms.
+// Status describes the running stream of a screen.
 type Status struct {
 	FPS     float64 `json:"fps"`
 	Mbit    float64 `json:"mbit"`
 	Color   string  `json:"color"`   // 4:4:4 | 4:2:0
-	Quality int     `json:"quality"` // Prozent, gesenkt bei langsamem Netz
+	Quality int     `json:"quality"` // percent, lowered on a slow network
 }
 
 func (h *Hub) Status() Status {
@@ -95,13 +95,13 @@ func (h *Hub) Status() Status {
 	if h.cfgFull {
 		s.Color = "4:4:4"
 	}
-	if time.Since(h.rate.start) < 3*time.Second { // sonst kommt gerade nichts
+	if time.Since(h.rate.start) < 3*time.Second { // otherwise nothing is arriving at the moment
 		s.FPS, s.Mbit = math.Round(h.rate.fps), math.Round(h.rate.mbit*10)/10
 	}
 	return s
 }
 
-// Runner startet einen Encoder-Lauf; er endet, wenn ctx beendet wird.
+// Runner starts an encoder run; it ends when ctx ends.
 type Runner func(ctx context.Context, lim Limits, onPacket func(capture.Packet)) error
 
 type Hub struct {
@@ -111,18 +111,18 @@ type Hub struct {
 	mu       sync.Mutex
 	clients  map[*Client]struct{}
 	cfgMsg   []byte
-	cfgFull  bool // cfgMsg beschreibt einen 4:4:4-Strom
+	cfgFull  bool // cfgMsg describes a 4:4:4 stream
 	gen      int
 	seq      uint32
 	rate     rate
-	lastPkt  time.Time          // letztes Bild des Encoders (oder Beginn des Wartens darauf)
-	cancel   context.CancelFunc // laufender Encoder
+	lastPkt  time.Time          // last picture of the encoder (or the start of waiting for one)
+	cancel   context.CancelFunc // running encoder
 	running  bool
-	paused   bool          // Bildschirmanordnung wird gerade geändert
-	done     chan struct{} // geschlossen, wenn der letzte Encoder-Lauf wirklich beendet ist
-	idrGap   time.Duration // aktueller Mindestabstand für IDR-Neustarts
+	paused   bool          // the monitor layout is being changed
+	done     chan struct{} // closed when the last encoder run has really ended
+	idrGap   time.Duration // current minimum distance of IDR restarts
 	lastIDR  time.Time
-	slow     int // Index in slowFPS: so weit ist die Bildrate wegen eines überlasteten Browsers gesenkt
+	slow     int // index in slowFPS: how far the frame rate is lowered because of an overloaded browser
 	net      netControl
 	idrTimer *time.Timer
 	stopTmr  *time.Timer
@@ -134,28 +134,29 @@ func NewHub(log *slog.Logger, r Runner) *Hub {
 
 const (
 	minIDRInterval = 750 * time.Millisecond
-	// Kommt ein Client dauerhaft nicht mit, fordert er ständig neue IDRs an. Jeder kostet einen
-	// Encoder-Neustart; der Abstand wächst deshalb bis maxIDRInterval und fällt nach idrCalm zurück.
+	// A client that permanently cannot keep up requests IDRs all the time. Each one costs an encoder restart;
+	// the distance therefore grows up to maxIDRInterval and falls back after idrCalm.
 	maxIDRInterval = 12 * time.Second
 	idrCalm        = 20 * time.Second
-	idrNewClient   = "neuer Client"
-	idrSlower      = "niedrigere Bildrate"
-	idrPrefs       = "andere Einstellungen"
-	idrNet         = "Netz: andere Qualitätsstufe"
+	idrBacklog     = "decoder backlog" // also sent by the browser, see web/app.js
+	idrNewClient   = "new client"
+	idrSlower      = "lower frame rate"
+	idrPrefs       = "other settings"
+	idrNet         = "network: different quality step"
 	idleStop       = 10 * time.Second
 )
 
-// slowFPS sind die Stufen der Bildrate (0 = wie konfiguriert). Meldet der Browser, dass sein Decoder nicht
-// nachkommt, hilft ein neuer Keyframe allein nicht: Der Rückstand entsteht sofort wieder.
+// slowFPS are the steps of the frame rate (0 = as configured). When the browser reports that its decoder cannot
+// keep up, a new keyframe alone does not help: the backlog would be back at once.
 var slowFPS = []int{0, 30, 20}
 
-// Add registriert einen Client. Läuft der Encoder schon, wird ein IDR angefordert.
+// Add registers a client. If the encoder is already running, an IDR is requested.
 func (h *Hub) Add(c *Client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if len(h.clients) == 0 {
 		h.net = netControl{}
-		h.slow = 0 // neuer Versuch mit voller Bildrate
+		h.slow = 0 // try again with the full frame rate
 		h.lastPkt = time.Now()
 	}
 	h.clients[c] = struct{}{}
@@ -164,7 +165,7 @@ func (h *Hub) Add(c *Client) {
 		h.stopTmr.Stop()
 		h.stopTmr = nil
 	}
-	if h.cfgMsg != nil && (c.prefs.Full || !h.cfgFull) { // sonst kommt mit dem Neustart ein passender Strom
+	if h.cfgMsg != nil && (c.prefs.Full || !h.cfgFull) { // otherwise the restart brings a suitable stream
 		c.SendText(h.cfgMsg)
 	}
 	if !h.running {
@@ -182,14 +183,14 @@ func (h *Hub) Remove(c *Client) {
 	before := h.prefsLocked()
 	delete(h.clients, c)
 	if len(h.clients) > 0 && h.prefsLocked() != before {
-		h.requestIDRLocked(idrPrefs) // dieser Client hat die anderen gebremst
+		h.requestIDRLocked(idrPrefs) // this client has slowed down the others
 	}
 	if len(h.clients) == 0 && h.running && h.stopTmr == nil {
 		h.stopTmr = time.AfterFunc(idleStop, func() {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			if len(h.clients) == 0 && h.stopTmr != nil {
-				h.log.Info("keine Clients mehr, Encoder gestoppt")
+				h.log.Info("no clients left, encoder stopped")
 				h.stopTmr = nil
 				h.cancel()
 				h.running = false
@@ -198,8 +199,8 @@ func (h *Hub) Remove(c *Client) {
 	}
 }
 
-// RequestIDR fordert einen Keyframe an. NVENC unter FFmpeg kennt keinen IDR-Befehl zur Laufzeit,
-// daher wird der Encoder neu gestartet (~300 ms); Anfragen werden auf minIDRInterval begrenzt.
+// RequestIDR requests a keyframe. NVENC under FFmpeg has no IDR command at run time, so the encoder is
+// restarted (~300 ms); requests are limited to one per minIDRInterval.
 func (h *Hub) RequestIDR(reason string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -210,12 +211,12 @@ func (h *Hub) requestIDRLocked(reason string) {
 	if !h.running || h.idrTimer != nil {
 		return
 	}
-	h.log.Info("IDR angefordert", "grund", reason)
+	h.log.Info("IDR requested", "reason", reason)
 	since := time.Since(h.lastIDR)
 	h.idrGap = nextIDRGap(h.idrGap, since)
 	gap := h.idrGap
 	if reason == idrNewClient || reason == idrSlower || reason == idrPrefs || reason == idrNet {
-		gap = minIDRInterval // wer neu verbindet, soll nicht auf einen langsamen Client warten
+		gap = minIDRInterval // whoever reconnects should not have to wait for a slow client
 	}
 	wait := gap - since
 	if wait < 0 {
@@ -226,35 +227,35 @@ func (h *Hub) requestIDRLocked(reason string) {
 		defer h.mu.Unlock()
 		h.idrTimer = nil
 		if h.running {
-			h.log.Info("Encoder-Neustart für IDR")
+			h.log.Info("encoder restart for IDR")
 			h.cancel()
 			h.startLocked()
 		}
 	})
 }
 
-// Overloaded meldet, dass der Decoder eines Clients nicht nachkommt: eine Stufe langsamer, sonst nur ein IDR.
+// Overloaded reports that the decoder of a client cannot keep up: one step slower, otherwise only an IDR.
 func (h *Hub) Overloaded() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.running && h.idrTimer == nil && h.slow < len(slowFPS)-1 {
 		h.slow++
-		h.idrGap = 0 // höchstens len(slowFPS)-1 Mal: ohne lange Wartezeit umschalten
-		h.log.Warn("Browser überlastet, Bildrate gesenkt", "fps", slowFPS[h.slow])
+		h.idrGap = 0 // at most len(slowFPS)-1 times: switch without a long wait
+		h.log.Warn("browser overloaded, frame rate lowered", "fps", slowFPS[h.slow])
 		h.requestIDRLocked(idrSlower)
 		return
 	}
-	h.requestIDRLocked("Decoder-Rückstau")
+	h.requestIDRLocked(idrBacklog)
 }
 
-// SetPrefs übernimmt die Einstellungen eines Clients. Nach Add startet der Encoder neu, wenn sich dadurch etwas ändert.
+// SetPrefs takes over the settings of a client. After Add the encoder restarts if this changes anything.
 func (h *Hub) SetPrefs(c *Client, p Prefs) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	before := h.prefsLocked()
 	c.prefs = p
 	if _, ok := h.clients[c]; ok && h.prefsLocked() != before {
-		h.slow = 0 // neuer Versuch mit voller Bildrate
+		h.slow = 0 // try again with the full frame rate
 		h.requestIDRLocked(idrPrefs)
 	}
 }
@@ -270,7 +271,7 @@ func (h *Hub) prefsLocked() Prefs {
 	return p
 }
 
-// lower liefert den kleineren Wert, 0 bedeutet unbegrenzt.
+// lower returns the smaller value, 0 means unlimited.
 func lower(a, b int) int {
 	if a == 0 || (b != 0 && b < a) {
 		return b
@@ -279,27 +280,27 @@ func lower(a, b int) int {
 }
 
 func (h *Hub) netChangedLocked(text string) {
-	h.log.Info(text, "stufe", h.net.step, "prozent", netSteps[h.net.step].Percent)
+	h.log.Info(text, "step", h.net.step, "percent", netSteps[h.net.step].Percent)
 	for c := range h.clients {
 		c.SendText(h.netMsgLocked())
 	}
 	h.requestIDRLocked(idrNet)
 }
 
-// netMsgLocked sagt dem Browser, wie weit die Qualität wegen des Netzes gesenkt ist.
+// netMsgLocked tells the browser how far the quality is lowered because of the network.
 func (h *Hub) netMsgLocked() []byte {
 	b, _ := json.Marshal(map[string]any{"type": "net", "percent": netSteps[h.net.step].Percent})
 	return b
 }
 
-// FullRate hebt die Begrenzung wieder auf; wirkt beim nächsten Encoder-Start.
+// FullRate lifts the limit again; takes effect with the next encoder start.
 func (h *Hub) FullRate() {
 	h.mu.Lock()
 	h.slow = 0
 	h.mu.Unlock()
 }
 
-// nextIDRGap verdoppelt den Abstand, wenn die letzte Anforderung noch nicht lange her ist.
+// nextIDRGap doubles the distance if the last request was not long ago.
 func nextIDRGap(cur, since time.Duration) time.Duration {
 	if cur == 0 || since > idrCalm {
 		return minIDRInterval
@@ -312,8 +313,8 @@ func (h *Hub) startLocked() {
 	h.cancel = cancel
 	h.running = true
 	h.lastIDR = time.Now()
-	// Erst starten, wenn der vorige FFmpeg beendet ist: Zwei gleichzeitige Aufnahmen desselben Bildschirms
-	// belasten den Grafiktreiber unnötig.
+	// Only start when the previous FFmpeg has ended: two captures of the same screen at once
+	// put needless load on the graphics driver.
 	prev, done := h.done, make(chan struct{})
 	h.done = done
 	go func() {
@@ -327,9 +328,9 @@ func (h *Hub) startLocked() {
 	}()
 }
 
-// run hält den Encoder am Leben, bis ctx beendet wird. Nach einem Fehler wird schnell neu gestartet
-// (Änderungen der Bildschirmanordnung beenden ddagrab mit ACCESS_LOST, danach klappt es meist sofort);
-// bei wiederholten Fehlern wächst die Pause bis 2 s.
+// run keeps the encoder alive until ctx ends. After an error it restarts quickly (changes of the monitor
+// layout end ddagrab with ACCESS_LOST, after that it usually works at once); with repeated errors the
+// pause grows up to 2 s.
 func (h *Hub) run(ctx context.Context) {
 	delay := 100 * time.Millisecond
 	for {
@@ -339,15 +340,15 @@ func (h *Hub) run(ctx context.Context) {
 		lim := Limits{Prefs: h.prefsLocked(), SlowFPS: slowFPS[h.slow], Percent: step.Percent, Small: step.Small, NetFPS: step.FPS}
 		lim.Full = lim.Full && !step.Sub
 		h.mu.Unlock()
-		h.log.Info("Encoder startet", "444", lim.Full, "mbit", lim.Mbit, "fps", lim.FPS, "gesenkt", lim.SlowFPS, "prozent", lim.Percent)
+		h.log.Info("encoder starting", "444", lim.Full, "mbit", lim.Mbit, "fps", lim.FPS, "lowered", lim.SlowFPS, "percent", lim.Percent)
 		err := h.runner(ctx, lim, h.onPacket)
 		if ctx.Err() != nil {
 			return
 		}
 		if time.Since(start) > 10*time.Second {
-			delay = 100 * time.Millisecond // lief eine Weile: einmaliger Fehler
+			delay = 100 * time.Millisecond // ran for a while: a one-off error
 		}
-		h.log.Error("Encoder-Fehler, Neustart", "in", delay, "err", err)
+		h.log.Error("encoder error, restarting", "in", delay, "err", err)
 		select {
 		case <-ctx.Done():
 			return
@@ -361,7 +362,7 @@ func (h *Hub) onPacket(p capture.Packet) {
 	if p.SeqHeader {
 		codec, err := capture.CodecString(p.Data)
 		if err != nil {
-			h.log.Error("Sequenzheader", "err", err)
+			h.log.Error("sequence header", "err", err)
 			return
 		}
 		h.mu.Lock()
@@ -399,18 +400,18 @@ func (h *Hub) onPacket(p capture.Packet) {
 	now := time.Now()
 	switch {
 	case stalled && h.net.congested(now):
-		h.idrGap = 0 // höchstens len(netSteps)-1 Mal: ohne lange Wartezeit umschalten
-		h.netChangedLocked("Netz zu langsam, Qualität gesenkt")
+		h.idrGap = 0 // at most len(netSteps)-1 times: switch without a long wait
+		h.netChangedLocked("network too slow, quality lowered")
 	case stalled:
-		h.requestIDRLocked("Client-Puffer voll, Frames verworfen")
+		h.requestIDRLocked("client buffer full, frames dropped")
 	case h.idrTimer == nil && len(h.clients) > 0 && h.net.sent(now, len(msg)):
-		h.netChangedLocked("Netz ruhig, Qualität angehoben")
+		h.netChangedLocked("network calm, quality raised")
 	}
 	h.mu.Unlock()
 }
 
-// Pause beendet den Encoder und wartet, bis FFmpeg weg ist. Vor jeder Änderung der Bildschirmanordnung
-// nötig, damit kein Monitor verschwindet, während er aufgenommen wird. Danach Resume aufrufen.
+// Pause ends the encoder and waits until FFmpeg is gone. Needed before every change of the monitor layout, so
+// that no monitor disappears while it is being captured. Call Resume afterwards.
 func (h *Hub) Pause() {
 	h.mu.Lock()
 	h.paused = true
@@ -425,7 +426,7 @@ func (h *Hub) Pause() {
 	}
 }
 
-// Resume startet den Encoder wieder, wenn noch Clients da sind.
+// Resume starts the encoder again if there are still clients.
 func (h *Hub) Resume() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -435,14 +436,14 @@ func (h *Hub) Resume() {
 	}
 }
 
-// Stalled meldet, ob Clients schon länger als d vergeblich auf Bilder warten.
+// Stalled reports whether clients have been waiting for pictures in vain for longer than d.
 func (h *Hub) Stalled(d time.Duration) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return len(h.clients) > 0 && time.Since(h.lastPkt) > d
 }
 
-// Stop beendet den Encoder (beim Herunterfahren).
+// Stop ends the encoder (when shutting down).
 func (h *Hub) Stop() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -452,7 +453,7 @@ func (h *Hub) Stop() {
 	}
 }
 
-// Drop beendet den Encoder und vergisst alle Clients (der Aufrufer trennt sie).
+// Drop ends the encoder and forgets all clients (the caller disconnects them).
 func (h *Hub) Drop() {
 	h.mu.Lock()
 	clear(h.clients)
@@ -460,7 +461,7 @@ func (h *Hub) Drop() {
 	h.Stop()
 }
 
-// SendText schickt allen Clients eine Steuernachricht.
+// SendText sends a control message to all clients.
 func (h *Hub) SendText(b []byte) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

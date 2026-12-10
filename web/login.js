@@ -1,5 +1,5 @@
-// Fehlermeldung der Anmeldung (der Server leitet mit ?e=… zurück).
-const texts = { pw: "Passwort falsch.", wait: "Zu viele Fehlversuche. Bitte kurz warten." };
+// Error message of the sign-in (the server redirects back with ?e=…).
+const texts = { pw: "Wrong password.", wait: "Too many failed attempts. Please wait a moment." };
 const text = texts[new URLSearchParams(location.search).get("e")];
 if (text) {
   const p = document.getElementById("login-error");

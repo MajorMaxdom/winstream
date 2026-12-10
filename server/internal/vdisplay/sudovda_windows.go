@@ -1,6 +1,6 @@
-// Package vdisplay steuert den virtuellen Anzeigetreiber SudoVDA (IddCx): virtuelle Monitore mit beliebiger
-// Auflösung zur Laufzeit anlegen und entfernen und die Render-GPU festlegen.
-// Schnittstelle nach sudovda-ioctl.h (Protokoll 0.2.x), wie sie Apollo verwendet.
+// Package vdisplay controls the virtual display driver SudoVDA (IddCx): create and remove virtual monitors of any
+// resolution at run time and choose the render GPU.
+// Interface according to sudovda-ioctl.h (protocol 0.2.x), as used by Apollo.
 package vdisplay
 
 import (
@@ -11,7 +11,7 @@ import (
 	"unsafe"
 )
 
-// GUID der Geräteschnittstelle von SudoVDA: {e5bcc234-1e0c-418a-a0d4-ef8b7501414d}
+// GUID of SudoVDA's device interface: {e5bcc234-1e0c-418a-a0d4-ef8b7501414d}
 var interfaceGUID = guid{0xe5bcc234, 0x1e0c, 0x418a, [8]byte{0xa0, 0xd4, 0xef, 0x8b, 0x75, 0x01, 0x41, 0x4d}}
 
 type guid struct {
@@ -56,13 +56,13 @@ var (
 	procEnumDeviceInterfaces     = setupapi.NewProc("SetupDiEnumDeviceInterfaces")
 	procGetDeviceInterfaceDetail = setupapi.NewProc("SetupDiGetDeviceInterfaceDetailW")
 	procDestroyDeviceInfoList    = setupapi.NewProc("SetupDiDestroyDeviceInfoList")
-	errNotInstalled              = errors.New("SudoVDA nicht installiert (keine Geräteschnittstelle gefunden)")
+	errNotInstalled              = errors.New("SudoVDA is not installed (no device interface found)")
 )
 
-// Device ist eine geöffnete Verbindung zum Treiber.
+// Device is an open connection to the driver.
 type Device struct{ h syscall.Handle }
 
-// Open öffnet die erste SudoVDA-Geräteschnittstelle.
+// Open opens the first SudoVDA device interface.
 func Open() (*Device, error) {
 	const digcfPresent, digcfDeviceInterface = 0x2, 0x10
 	hdev, _, err := procGetClassDevs.Call(uintptr(unsafe.Pointer(&interfaceGUID)), 0, 0, digcfPresent|digcfDeviceInterface)
@@ -84,14 +84,14 @@ func Open() (*Device, error) {
 	var need uint32
 	procGetDeviceInterfaceDetail.Call(hdev, uintptr(unsafe.Pointer(&d)), 0, 0, uintptr(unsafe.Pointer(&need)), 0)
 	if need < 8 {
-		return nil, errors.New("SetupDiGetDeviceInterfaceDetail: Größe unbekannt")
+		return nil, errors.New("SetupDiGetDeviceInterfaceDetail: unknown size")
 	}
 	buf := make([]uint16, (need+1)/2+1)
-	*(*uint32)(unsafe.Pointer(&buf[0])) = 8 // cbSize von SP_DEVICE_INTERFACE_DETAIL_DATA_W auf amd64
+	*(*uint32)(unsafe.Pointer(&buf[0])) = 8 // cbSize of SP_DEVICE_INTERFACE_DETAIL_DATA_W on amd64
 	if r, _, err := procGetDeviceInterfaceDetail.Call(hdev, uintptr(unsafe.Pointer(&d)), uintptr(unsafe.Pointer(&buf[0])), uintptr(need), 0, 0); r == 0 {
 		return nil, fmt.Errorf("SetupDiGetDeviceInterfaceDetail: %v", err)
 	}
-	path := syscall.UTF16ToString(buf[2:]) // DevicePath beginnt nach dem 4-Byte-cbSize
+	path := syscall.UTF16ToString(buf[2:]) // DevicePath begins after the 4-byte cbSize
 	p, _ := syscall.UTF16PtrFromString(path)
 	h, err := syscall.CreateFile(p, syscall.GENERIC_READ|syscall.GENERIC_WRITE,
 		syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE, nil, syscall.OPEN_EXISTING, 0, 0)
@@ -114,8 +114,8 @@ func (d *Device) Version() (Version, error) {
 	return v, err
 }
 
-// Watchdog liefert Timeout und Restzeit in Sekunden. Ohne Ping innerhalb des Timeouts entfernt der Treiber
-// alle virtuellen Monitore (Schutz, falls das steuernde Programm abstürzt).
+// Watchdog returns timeout and remaining time in seconds. Without a ping within the timeout the driver removes
+// all virtual monitors (protection in case the controlling program crashes).
 func (d *Device) Watchdog() (timeout, countdown uint32, err error) {
 	var o struct{ Timeout, Countdown uint32 }
 	err = d.ioctl(ioctlWatchdog, nil, 0, unsafe.Pointer(&o), uint32(unsafe.Sizeof(o)))
@@ -124,7 +124,7 @@ func (d *Device) Watchdog() (timeout, countdown uint32, err error) {
 
 func (d *Device) Ping() error { return d.ioctl(ioctlPing, nil, 0, nil, 0) }
 
-// SetRenderAdapter legt die GPU fest, auf der die virtuellen Monitore gerendert werden.
+// SetRenderAdapter chooses the GPU that renders the virtual monitors.
 func (d *Device) SetRenderAdapter(luidLow uint32, luidHigh int32) error {
 	in := struct {
 		Low  uint32
@@ -133,7 +133,7 @@ func (d *Device) SetRenderAdapter(luidLow uint32, luidHigh int32) error {
 	return d.ioctl(ioctlSetAdapter, unsafe.Pointer(&in), uint32(unsafe.Sizeof(in)), nil, 0)
 }
 
-// Monitor ist ein angelegter virtueller Monitor.
+// Monitor is a virtual monitor that has been created.
 type Monitor struct {
 	ID       guid
 	TargetID uint32
@@ -141,7 +141,7 @@ type Monitor struct {
 	LUIDHigh int32
 }
 
-// Add legt einen virtuellen Monitor an. name und serial werden auf 13 Zeichen gekürzt.
+// Add creates a virtual monitor. name and serial are shortened to 13 characters.
 func (d *Device) Add(width, height, refresh uint32, name, serial string) (Monitor, error) {
 	var id guid
 	b := make([]byte, 16)
@@ -154,7 +154,7 @@ func (d *Device) Add(width, height, refresh uint32, name, serial string) (Monito
 	copy(p.SerialNumber[:13], serial)
 	var o addOut
 	if err := d.ioctl(ioctlAdd, unsafe.Pointer(&p), uint32(unsafe.Sizeof(p)), unsafe.Pointer(&o), uint32(unsafe.Sizeof(o))); err != nil {
-		return Monitor{}, fmt.Errorf("Monitor anlegen (%dx%d@%d): %w", width, height, refresh, err)
+		return Monitor{}, fmt.Errorf("create monitor (%dx%d@%d): %w", width, height, refresh, err)
 	}
 	return Monitor{ID: id, TargetID: o.TargetID, LUIDLow: o.LUIDLow, LUIDHigh: o.LUIDHigh}, nil
 }

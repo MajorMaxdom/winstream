@@ -18,8 +18,8 @@ import (
 	"time"
 )
 
-// SelfSigned lädt oder erzeugt ein selbstsigniertes Zertifikat in dir (cert.pem, key.pem)
-// für localhost, den Rechnernamen und alle lokalen IP-Adressen.
+// SelfSigned loads or creates a self-signed certificate in dir (cert.pem, key.pem)
+// for localhost, the computer name and all local IP addresses.
 func SelfSigned(dir string) (tls.Certificate, string, error) {
 	certPath, keyPath := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
 	if c, err := tls.LoadX509KeyPair(certPath, keyPath); err == nil {
@@ -69,7 +69,7 @@ func SelfSigned(dir string) (tls.Certificate, string, error) {
 	}
 	c, err := tls.LoadX509KeyPair(certPath, keyPath)
 	if err != nil {
-		return c, "", fmt.Errorf("erzeugtes Zertifikat laden: %w", err)
+		return c, "", fmt.Errorf("load the created certificate: %w", err)
 	}
 	return c, certPath, nil
 }

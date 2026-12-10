@@ -1,16 +1,16 @@
-// Mauszeiger: Der Server schickt die Form, der Browser zeigt sie als eigenen Zeiger. So folgt er der Hand sofort statt
-// erst mit dem nächsten Videobild. Wo es keinen eigenen Zeiger gibt (gefangene Maus, Touch, nur zuschauen), zeichnet
-// ein Bild über dem Video die vom Server gemeldete Position.
+// Mouse pointer: the server sends the shape, the browser shows it as its own pointer. So it follows the hand at once
+// instead of with the next video picture. Where there is no pointer of our own (captured mouse, touch, view-only), an
+// image on top of the video draws the position reported by the server.
 
 const IMAGE_SET = CSS.supports("cursor", 'image-set(url("a.png") 1.5dppx) 1 1, auto');
 
 export function setupCursor({ canvas, overlay, fullSize, send }) {
-  let shape = null; // {png, w, h, x, y}; null = noch keine Form bekommen, {w: 0} = unsichtbar
+  let shape = null; // {png, w, h, x, y}; null = no shape yet, {w: 0} = invisible
   let pos = null;
-  let direct = false; // der Server lässt den Zeiger im Video weg
-  let follow = false; // Position anfordern und selbst zeichnen
+  let direct = false; // the server leaves the pointer out of the video
+  let follow = false; // request the position and draw it
 
-  // Lage des Bildes im Fenster (object-fit: contain) und CSS-Pixel pro Windows-Pixel.
+  // Place of the picture in the window (object-fit: contain) and CSS pixels per Windows pixel.
   function geometry() {
     const r = canvas.getBoundingClientRect(), s = fullSize();
     if (!s.w || !s.h) return null;
@@ -27,7 +27,7 @@ export function setupCursor({ canvas, overlay, fullSize, send }) {
       overlay.style.height = `${shape.h * g.scale}px`;
       overlay.style.transform = `translate(${g.left + (pos.x * (g.w - 1) - shape.x) * g.scale}px, ${g.top + (pos.y * (g.h - 1) - shape.y) * g.scale}px)`;
     }
-    // Ohne image-set (alte Browser) in Windows-Pixeln: etwas zu groß, aber richtig bedienbar.
+    // Without image-set (old browsers) in Windows pixels: a little too large, but works correctly.
     const k = IMAGE_SET ? g && g.scale : 1;
     const css = !visible || follow ? "none"
       : `${IMAGE_SET ? `image-set(url("${shape.png}") ${(1 / k).toFixed(4)}dppx)` : `url("${shape.png}")`} ${Math.round(shape.x * k)} ${Math.round(shape.y * k)}, default`;
@@ -55,7 +55,7 @@ export function setupCursor({ canvas, overlay, fullSize, send }) {
       send({ type: "cursorpos", down: on });
       apply();
     },
-    // Nach dem Verbinden kennt der Server den Wunsch noch nicht.
+    // After connecting the server does not know the wish yet.
     onOpen() { if (follow) send({ type: "cursorpos", down: true }); },
     layout: apply,
   };

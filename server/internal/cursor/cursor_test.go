@@ -12,8 +12,8 @@ import (
 var procLoadCursor = user32.NewProc("LoadCursorW")
 
 func TestRender(t *testing.T) {
-	dir := os.Getenv("WINSTREAM_CURSOR_DIR") // Bilder zum Ansehen ablegen
-	for name, id := range map[string]uintptr{"pfeil": 32512, "text": 32513, "hand": 32649, "groesse": 32644} {
+	dir := os.Getenv("WINSTREAM_CURSOR_DIR") // store pictures to look at
+	for name, id := range map[string]uintptr{"arrow": 32512, "text": 32513, "hand": 32649, "size": 32644} {
 		h, _, _ := procLoadCursor.Call(0, id)
 		last := 0
 		for _, dpi := range []uint32{96, 144, 192} {
@@ -33,9 +33,9 @@ func TestRender(t *testing.T) {
 					}
 				}
 			}
-			t.Logf("%s %d dpi: %dx%d, Spitze %d,%d, %d Bytes, %d Punkte", name, dpi, s.W, s.H, s.X, s.Y, len(s.PNG), visible)
+			t.Logf("%s %d dpi: %dx%d, tip %d,%d, %d bytes, %d points", name, dpi, s.W, s.H, s.X, s.Y, len(s.PNG), visible)
 			if visible == 0 || visible > s.W*s.H*9/10 || s.X >= s.W || s.Y >= s.H || s.W < last {
-				t.Errorf("%s %d dpi unbrauchbar", name, dpi)
+				t.Errorf("%s %d dpi unusable", name, dpi)
 			}
 			last = s.W
 			if dir != "" {
@@ -46,7 +46,7 @@ func TestRender(t *testing.T) {
 }
 
 func TestMonoInvert(t *testing.T) {
-	// 3×1: durchsichtig, umkehren, weiß
+	// 3×1: transparent, invert, white
 	px := func(v ...byte) (o []byte) {
 		for _, b := range v {
 			o = append(o, b, b, b, 0)
@@ -67,10 +67,10 @@ func TestWatcher(t *testing.T) {
 	select {
 	case e := <-got:
 		if e.Shape == nil {
-			t.Error("erste Meldung ohne Form")
+			t.Error("first event without a shape")
 		}
 	case <-time.After(2 * time.Second):
-		t.Skip("kein Desktop")
+		t.Skip("no desktop")
 	}
 	second := make(chan Event, 1)
 	stop2 := w.Subscribe(func(e Event) {
@@ -80,7 +80,7 @@ func TestWatcher(t *testing.T) {
 		}
 	})
 	if e := <-second; e.Shape == nil {
-		t.Error("zweiter Zuhörer bekommt die Form nicht sofort")
+		t.Error("second listener does not get the shape at once")
 	}
 	stop()
 	stop2()

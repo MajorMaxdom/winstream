@@ -1,4 +1,4 @@
-// Package capture startet FFmpeg (ddagrab + h264_nvenc) und liefert H.264-Pakete.
+// Package capture starts FFmpeg (ddagrab + h264_nvenc) and delivers H.264 packets.
 package capture
 
 import (
@@ -17,7 +17,7 @@ import (
 	"winstream/server/internal/config"
 )
 
-// Args baut die FFmpeg-Kommandozeile.
+// Args builds the FFmpeg command line.
 func Args(c config.Config, adapter int) []string {
 	cap, enc := c.Capture, c.Encoder
 	graph := fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=%d:dup_frames=%d",
@@ -30,12 +30,12 @@ func Args(c config.Config, adapter int) []string {
 		if cap.Small {
 			w, h = "trunc("+w+"/3)*2", "trunc("+h+"/3)*2"
 		}
-		// Der Videoprozessor liefert BT.709 mit vollem Wertebereich, FFmpeg trägt das nicht ein: Die Farben wären falsch.
+		// The video processor delivers BT.709 with full range, but FFmpeg does not write that down: colours would be wrong.
 		graph += fmt.Sprintf(",scale_d3d11=width=%s:height=%s:format=nv12,setparams=colorspace=bt709:range=pc", w, h)
 	}
 	profile := []string{"-profile:v", "high"}
 	if enc.Chroma == "444" && cap.Width == 0 && !cap.Small {
-		// Volle Farbauflösung: farbiger Text bleibt scharf (docs/messung.md).
+		// Full colour resolution: coloured text stays sharp (docs/measurements.md).
 		profile = []string{"-profile:v", "high444p", "-rgb_mode", "yuv444"}
 	}
 	graph += "[v]"
@@ -63,18 +63,18 @@ func b2i(b bool) int {
 	return 0
 }
 
-// Tweak verändert die Kommandozeile vor dem Start (nur für Messungen mit latbench).
+// Tweak changes the command line before the start (only for measurements with latbench).
 var Tweak = func(args []string) []string { return args }
 
-// stallTimeout: So lange darf FFmpeg nichts liefern. Mit dup_frames kommt sonst auch bei ruhigem Bild ständig etwas.
+// stallTimeout: FFmpeg may deliver nothing for this long. With dup_frames something arrives all the time, even for a still picture.
 const stallTimeout = 10 * time.Second
 
-// Run startet einen FFmpeg-Prozess und ruft onPacket für jedes Paket auf,
-// bis ctx beendet wird oder FFmpeg sich beendet.
+// Run starts an FFmpeg process and calls onPacket for every packet,
+// until ctx ends or FFmpeg ends.
 func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, onPacket func(Packet)) error {
 	cmd := exec.CommandContext(ctx, c.FFmpeg, Tweak(Args(c, adapter))...)
 	cmd.WaitDelay = 2 * time.Second
-	// Kein Konsolenfenster für FFmpeg (winstream selbst läuft ohne Konsole).
+	// No console window for FFmpeg (winstream itself runs without a console).
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -86,7 +86,7 @@ func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, on
 	}
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("ffmpeg starten: %w", err)
+		return fmt.Errorf("start ffmpeg: %w", err)
 	}
 	var wg sync.WaitGroup
 	var lastErr string
@@ -103,7 +103,7 @@ func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, on
 	stall := func() {}
 	if c.Capture.DupFrames {
 		t := time.AfterFunc(stallTimeout, func() {
-			log.Error("FFmpeg hängt, wird beendet", "ohne Bild", stallTimeout)
+			log.Error("FFmpeg is stuck, ending it", "silent", stallTimeout)
 			_ = cmd.Process.Kill()
 		})
 		defer t.Stop()
@@ -123,7 +123,7 @@ func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, on
 			stall()
 			if first && p.Key {
 				first = false
-				log.Info("erster Keyframe", "ms", time.Since(start).Milliseconds())
+				log.Info("first keyframe", "ms", time.Since(start).Milliseconds())
 			}
 			onPacket(p)
 		}
@@ -137,5 +137,5 @@ func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, on
 	if errors.Is(readErr, io.EOF) || errors.Is(readErr, io.ErrUnexpectedEOF) {
 		readErr = nil
 	}
-	return fmt.Errorf("ffmpeg beendet (%v, %v): %s", waitErr, readErr, lastErr)
+	return fmt.Errorf("ffmpeg ended (%v, %v): %s", waitErr, readErr, lastErr)
 }

@@ -8,19 +8,19 @@ import (
 	"io"
 )
 
-// FFmpeg schreibt H.264 als FLV auf stdout. FLV rahmt jedes Paket mit seiner Länge ein,
-// so ist ein Frame sofort vollständig, wenn sein Tag gelesen ist (kein Warten auf den nächsten Startcode).
+// FFmpeg writes H.264 as FLV to stdout. FLV frames every packet with its length, so a frame is complete
+// as soon as its tag has been read (no waiting for the next start code).
 
 const (
 	flvTagVideo = 9
 	avcCodecID  = 7
 )
 
-// Packet ist ein Video-Tag aus dem FLV-Strom.
+// Packet is a video tag from the FLV stream.
 type Packet struct {
 	SeqHeader bool   // AVCDecoderConfigurationRecord (avcC)
 	Key       bool   // Keyframe (IDR)
-	Data      []byte // avcC bzw. Access Unit im AVCC-Format (4-Byte-Längenpräfixe)
+	Data      []byte // avcC, or an access unit in AVCC format (4-byte length prefixes)
 }
 
 type flvReader struct {
@@ -35,7 +35,7 @@ func newFLVReader(r io.Reader) (*flvReader, error) {
 		return nil, err
 	}
 	if string(h[:3]) != "FLV" {
-		return nil, errors.New("kein FLV-Strom")
+		return nil, errors.New("not an FLV stream")
 	}
 	if off := binary.BigEndian.Uint32(h[5:9]); off != 9 {
 		if _, err := br.Discard(int(off) - 9); err != nil {
@@ -45,7 +45,7 @@ func newFLVReader(r io.Reader) (*flvReader, error) {
 	return &flvReader{r: br}, nil
 }
 
-// Next liefert das nächste Video-Paket; andere Tags werden übersprungen.
+// Next returns the next video packet; other tags are skipped.
 func (f *flvReader) Next() (Packet, error) {
 	for {
 		if _, err := io.ReadFull(f.r, f.hdr[:]); err != nil {
@@ -62,10 +62,10 @@ func (f *flvReader) Next() (Packet, error) {
 			continue
 		}
 		if size < 5 {
-			return Packet{}, fmt.Errorf("Video-Tag zu kurz (%d)", size)
+			return Packet{}, fmt.Errorf("video tag too short (%d)", size)
 		}
 		if body[0]&0x0f != avcCodecID {
-			return Packet{}, fmt.Errorf("unerwarteter FLV-Codec %d", body[0]&0x0f)
+			return Packet{}, fmt.Errorf("unexpected FLV codec %d", body[0]&0x0f)
 		}
 		frameType := body[0] >> 4
 		switch body[1] { // AVCPacketType
@@ -73,16 +73,16 @@ func (f *flvReader) Next() (Packet, error) {
 			return Packet{SeqHeader: true, Data: body[5:]}, nil
 		case 1:
 			return Packet{Key: frameType == 1, Data: body[5:]}, nil
-		default: // Sequenzende
+		default: // end of sequence
 			continue
 		}
 	}
 }
 
-// CodecString leitet den WebCodecs-Codec-String (avc1.PPCCLL) aus einem avcC-Record ab.
+// CodecString derives the WebCodecs codec string (avc1.PPCCLL) from an avcC record.
 func CodecString(avcC []byte) (string, error) {
 	if len(avcC) < 4 || avcC[0] != 1 {
-		return "", errors.New("ungültiger avcC-Record")
+		return "", errors.New("invalid avcC record")
 	}
 	return fmt.Sprintf("avc1.%02x%02x%02x", avcC[1], avcC[2], avcC[3]), nil
 }

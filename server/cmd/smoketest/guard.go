@@ -10,8 +10,8 @@ import (
 
 var sizeZoom int
 
-// checkFree bricht ab, wenn den Bildschirm schon jemand benutzt: Der Test würde ihm sonst die Auflösung ändern.
-// Die erste Nachricht des Servers ist immer "hello".
+// checkFree aborts if somebody is already using the screen: the test would change their resolution.
+// The first message of the server is always "hello".
 func checkFree(ctx context.Context, conn *websocket.Conn) error {
 	_, b, err := conn.Read(ctx)
 	if err != nil {
@@ -22,10 +22,10 @@ func checkFree(ctx context.Context, conn *websocket.Conn) error {
 		Users int
 	}
 	if err := json.Unmarshal(b, &m); err != nil || m.Type != "hello" {
-		return fmt.Errorf("hello erwartet, bekam %.80q", b)
+		return fmt.Errorf("expected hello, got %.80q", b)
 	}
 	if m.Users > 0 {
-		return fmt.Errorf("Bildschirm wird gerade von %d Client(s) benutzt, Test abgebrochen", m.Users)
+		return fmt.Errorf("the screen is in use by %d client(s), test aborted", m.Users)
 	}
 	return nil
 }

@@ -1,5 +1,5 @@
-// Package supervise startet den Server als Kindprozess, beobachtet ihn über /healthz und startet ihn nach einem
-// Absturz oder Hänger neu. Server und FFmpeg laufen in einem Job-Objekt: Endet der Aufpasser, enden auch sie.
+// Package supervise starts the server as a child process, watches it through /healthz and restarts it after a
+// crash or hang. Server and FFmpeg run in a job object: when the supervisor ends, they end too.
 package supervise
 
 import (
@@ -25,21 +25,21 @@ const Env = "WINSTREAM_SUPERVISED"
 const (
 	pollEvery    = 10 * time.Second
 	pollTimeout  = 5 * time.Second
-	maxFails     = 3                // so viele Prüfungen hintereinander müssen scheitern
-	streamPause  = 10 * time.Minute // Neustarts wegen fehlender Bilder höchstens so oft (hilft einer nicht, hilft auch der nächste kaum)
+	maxFails     = 3                // this many checks in a row have to fail
+	streamPause  = 10 * time.Minute // restarts because of missing pictures at most this often (if one does not help, the next one hardly will)
 	minDelay     = time.Second
 	maxDelay     = time.Minute
 	stableUptime = time.Minute
 )
 
-// judge entscheidet anhand der Prüfungen, ob der Server neu gestartet werden muss.
+// judge decides from the checks whether the server has to be restarted.
 type judge struct {
 	fails      int
 	last       string
 	lastStream time.Time
 }
 
-// add nimmt das Ergebnis einer Prüfung ("" = keine Antwort) und liefert den Grund für einen Neustart oder "".
+// add takes the result of a check ("" = no answer) and returns the reason for a restart or "".
 func (j *judge) add(now time.Time, status string) string {
 	bad := status == "" || status == health.Stream && now.Sub(j.lastStream) >= streamPause
 	if !bad || status != j.last {
@@ -54,13 +54,13 @@ func (j *judge) add(now time.Time, status string) string {
 	}
 	j.fails = 0
 	if status == "" {
-		return "keine Antwort"
+		return "no answer"
 	}
 	j.lastStream = now
-	return "keine Bilder"
+	return "no pictures"
 }
 
-// nextDelay ist die Wartezeit vor dem nächsten Start. Sie wächst nur, wenn der Server immer wieder gleich endet.
+// nextDelay is the waiting time before the next start. It only grows if the server keeps ending right away.
 func nextDelay(prev, uptime time.Duration) time.Duration {
 	if prev == 0 || uptime >= stableUptime {
 		return minDelay
@@ -68,7 +68,7 @@ func nextDelay(prev, uptime time.Duration) time.Duration {
 	return min(prev*2, maxDelay)
 }
 
-// Run läuft, bis ctx endet. target liefert vor jedem Start die Adresse und ob TLS gilt (aus der Konfiguration).
+// Run runs until ctx ends. Before every start target returns the address and whether TLS applies (from the configuration).
 func Run(ctx context.Context, log *slog.Logger, args []string, target func() (listen string, tls bool, err error)) error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -83,7 +83,7 @@ func Run(ctx context.Context, log *slog.Logger, args []string, target func() (li
 			break
 		}
 		delay = nextDelay(delay, time.Since(start))
-		log.Error("winstream wird neu gestartet", "grund", why, "lief", time.Since(start).Round(time.Second), "in", delay)
+		log.Error("restarting winstream", "reason", why, "ran", time.Since(start).Round(time.Second), "in", delay)
 		select {
 		case <-ctx.Done():
 		case <-time.After(delay):
@@ -97,21 +97,21 @@ func runOnce(ctx context.Context, log *slog.Logger, exe string, args []string, j
 	if err != nil {
 		return err.Error()
 	}
-	defer syscall.CloseHandle(job) // beendet den Server samt FFmpeg
+	defer syscall.CloseHandle(job) // ends the server including FFmpeg
 	cmd := exec.Command(exe, args...)
 	cmd.Env = append(os.Environ(), Env+"=1")
 	if err := cmd.Start(); err != nil {
 		return err.Error()
 	}
 	if err := assign(job, cmd.Process.Pid); err != nil {
-		log.Warn("Job-Objekt", "err", err)
+		log.Warn("job object", "err", err)
 	}
-	log.Info("Aufpasser: winstream gestartet", "pid", cmd.Process.Pid)
+	log.Info("supervisor: winstream started", "pid", cmd.Process.Pid)
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 
 	var probe func() string
-	if listen, useTLS, err := target(); err == nil { // sonst beendet sich der Server mit der Fehlermeldung selbst
+	if listen, useTLS, err := target(); err == nil { // otherwise the server ends by itself with the error message
 		probe = prober(listen, useTLS)
 	}
 	j.fails, j.last = 0, ""
@@ -123,7 +123,7 @@ func runOnce(ctx context.Context, log *slog.Logger, exe string, args []string, j
 			_ = cmd.Process.Kill()
 			return ""
 		case err := <-exited:
-			return fmt.Sprintf("beendet (%v)", err)
+			return fmt.Sprintf("ended (%v)", err)
 		case <-t.C:
 			if probe == nil {
 				continue
@@ -137,7 +137,7 @@ func runOnce(ctx context.Context, log *slog.Logger, exe string, args []string, j
 	}
 }
 
-// prober fragt /healthz auf diesem Rechner ab und liefert den gemeldeten Zustand, "" ohne brauchbare Antwort.
+// prober queries /healthz on this computer and returns the reported state, "" without a usable answer.
 func prober(listen string, useTLS bool) func() string {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {
@@ -151,8 +151,8 @@ func prober(listen string, useTLS bool) func() string {
 		scheme = "https"
 	}
 	url := scheme + "://" + net.JoinHostPort(host, port) + "/healthz"
-	// Das Zertifikat gehört dem eigenen Server auf diesem Rechner und ist meist selbstsigniert. Ohne Keep-Alive prüft
-	// jede Abfrage auch, ob er neue Verbindungen annimmt.
+	// The certificate belongs to our own server on this computer and is usually self-signed. Without keep-alive
+	// every query also checks whether the server accepts new connections.
 	c := &http.Client{Timeout: pollTimeout, Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 	return func() string {
 		res, err := c.Get(url)
@@ -175,7 +175,7 @@ var (
 	procAssignProcess = kernel32.NewProc("AssignProcessToJobObject")
 )
 
-// JOBOBJECT_EXTENDED_LIMIT_INFORMATION; gebraucht wird nur LimitFlags.
+// JOBOBJECT_EXTENDED_LIMIT_INFORMATION; only LimitFlags is needed.
 type jobLimits struct {
 	_          [2]int64
 	LimitFlags uint32
@@ -185,12 +185,12 @@ type jobLimits struct {
 func newJob() (syscall.Handle, error) {
 	h, _, err := procCreateJob.Call(0, 0)
 	if h == 0 {
-		return 0, fmt.Errorf("Job-Objekt anlegen: %w", err)
+		return 0, fmt.Errorf("create job object: %w", err)
 	}
 	lim := jobLimits{LimitFlags: 0x2000} // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
 	if r, _, err := procSetJobInfo.Call(h, 9, uintptr(unsafe.Pointer(&lim)), unsafe.Sizeof(lim)); r == 0 {
 		syscall.CloseHandle(syscall.Handle(h))
-		return 0, fmt.Errorf("Job-Objekt einstellen: %w", err)
+		return 0, fmt.Errorf("configure job object: %w", err)
 	}
 	return syscall.Handle(h), nil
 }

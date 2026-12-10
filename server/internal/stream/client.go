@@ -5,10 +5,10 @@ import (
 	"sync"
 )
 
-// MaxQueue begrenzt die ausstehenden Frames pro Client (~65 ms bei 60 fps).
-// Ein kleiner Puffer fängt kurze TCP-Hänger ab. Ohne ihn würde jeder Hänger einen IDR auslösen,
-// und ein IDR kostet per Encoder-Neustart ~350 ms Standbild. Läuft der Puffer voll, wird alles verworfen
-// und auf den nächsten Keyframe gewartet: Die Latenz bleibt nach oben begrenzt.
+// MaxQueue limits the pending frames per client (~65 ms at 60 fps).
+// A small buffer absorbs short TCP hiccups. Without it every hiccup would cause an IDR, and an IDR costs
+// ~350 ms of still picture because the encoder restarts. When the buffer is full, everything is dropped
+// until the next keyframe: the latency stays limited.
 const MaxQueue = 4
 
 type Client struct {
@@ -16,10 +16,10 @@ type Client struct {
 	queue    []*Frame
 	texts    [][]byte
 	audio    []*Frame
-	pos      []byte // letzte Zeigerposition, ältere sind wertlos
+	pos      []byte // last pointer position, older ones are worthless
 	needKey  bool
 	idrAsked bool
-	prefs    Prefs // geschützt durch Hub.mu
+	prefs    Prefs // protected by Hub.mu
 	notify   chan struct{}
 
 	// Passive clients (view-only guests) must not affect the others: if they cannot keep up, they wait for the next
@@ -30,7 +30,7 @@ type Client struct {
 }
 
 func NewClient() *Client {
-	// Neue Clients starten mit einem Keyframe; den IDR fordert Hub.Add selbst an.
+	// New clients start with a keyframe; Hub.Add requests the IDR itself.
 	return &Client{needKey: true, idrAsked: true, notify: make(chan struct{}, 1)}
 }
 
@@ -41,14 +41,14 @@ func (c *Client) signal() {
 	}
 }
 
-// Counts liefert die Zahl der gesendeten und verworfenen Bilder.
+// Counts returns the number of sent and dropped pictures.
 func (c *Client) Counts() (sent, dropped uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.Sent, c.Dropped
 }
 
-// Push übergibt einen Frame. Rückgabe true: Der Client hat Frames verloren und braucht einen IDR.
+// Push hands over a frame. Returns true if the client has lost frames and needs an IDR.
 func (c *Client) Push(f *Frame) (needIDR bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -56,7 +56,7 @@ func (c *Client) Push(f *Frame) (needIDR bool) {
 		return false
 	}
 	if f.Key && len(c.queue) > 0 {
-		// Ein Keyframe macht alles Ältere überflüssig: Rückstand abbauen.
+		// A keyframe makes everything older superfluous: clear the backlog.
 		c.Dropped += uint64(len(c.queue))
 		c.queue = c.queue[:0]
 	}
@@ -75,7 +75,7 @@ func (c *Client) Push(f *Frame) (needIDR bool) {
 	return false
 }
 
-// WantKey verwirft alles bis zum nächsten Keyframe (z. B. nach Decoderfehler im Browser).
+// WantKey drops everything until the next keyframe (for example after a decoder error in the browser).
 func (c *Client) WantKey() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -84,7 +84,7 @@ func (c *Client) WantKey() {
 	c.idrAsked = true
 }
 
-// SendText reiht eine Steuernachricht ein; diese werden nie verworfen.
+// SendText queues a control message; these are never dropped.
 func (c *Client) SendText(b []byte) {
 	c.mu.Lock()
 	c.texts = append(c.texts, b)
@@ -92,7 +92,7 @@ func (c *Client) SendText(b []byte) {
 	c.signal()
 }
 
-// SetPos schickt die Position des Mauszeigers; eine noch nicht verschickte wird ersetzt.
+// SetPos sends the position of the mouse pointer; one that has not been sent yet is replaced.
 func (c *Client) SetPos(b []byte) {
 	c.mu.Lock()
 	c.pos = b
@@ -100,10 +100,10 @@ func (c *Client) SetPos(b []byte) {
 	c.signal()
 }
 
-// MaxAudio begrenzt die ausstehenden Tonpakete (10 ms je Paket).
+// MaxAudio limits the pending sound packets (10 ms each).
 const MaxAudio = 30
 
-// PushAudio reiht ein Tonpaket ein. Ton geht vor Bild; staut es sich, fällt der älteste Ton weg.
+// PushAudio queues a sound packet. Sound goes before picture; in a backlog the oldest sound is dropped.
 func (c *Client) PushAudio(msg []byte) {
 	c.mu.Lock()
 	if len(c.audio) >= MaxAudio {
@@ -114,7 +114,7 @@ func (c *Client) PushAudio(msg []byte) {
 	c.signal()
 }
 
-// Next blockiert, bis etwas bereitsteht: eine Textnachricht, sonst ein Tonpaket oder ein Bild.
+// Next blocks until something is ready: a text message, otherwise a sound packet or a picture.
 func (c *Client) Next(ctx context.Context) (text []byte, frame *Frame, err error) {
 	for {
 		c.mu.Lock()

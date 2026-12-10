@@ -6,10 +6,10 @@ import (
 	"io"
 )
 
-// oggReader zerlegt einen Ogg-Strom (ein logischer Strom) in Pakete.
+// oggReader splits an Ogg stream (one logical stream) into packets.
 type oggReader struct {
 	r    *bufio.Reader
-	lace []byte // noch nicht gelesene Segmentlängen der aktuellen Seite
+	lace []byte // segment lengths of the current page that have not been read yet
 }
 
 func newOggReader(r io.Reader) *oggReader { return &oggReader{r: bufio.NewReader(r)} }
@@ -23,7 +23,7 @@ func (o *oggReader) next() ([]byte, error) {
 				return nil, err
 			}
 			if string(h[:4]) != "OggS" {
-				return nil, errors.New("kein Ogg-Strom")
+				return nil, errors.New("not an Ogg stream")
 			}
 			o.lace = make([]byte, h[26])
 			if _, err := io.ReadFull(o.r, o.lace); err != nil {
@@ -37,7 +37,7 @@ func (o *oggReader) next() ([]byte, error) {
 		if _, err := io.ReadFull(o.r, pkt[old:]); err != nil {
 			return nil, err
 		}
-		if n < 255 { // eine Länge unter 255 beendet das Paket
+		if n < 255 { // a length below 255 ends the packet
 			return pkt, nil
 		}
 	}

@@ -1,5 +1,5 @@
-// Package cursor beobachtet Form und Position des Mauszeigers. Der Browser zeichnet ihn selbst: Im Videobild hinkte
-// er der Hand um die ganze Übertragungszeit hinterher.
+// Package cursor watches shape and position of the mouse pointer. The browser draws it itself: as part of the
+// video it lagged behind the hand by the whole transmission time.
 package cursor
 
 import (
@@ -16,13 +16,13 @@ import (
 	"winstream/server/internal/display"
 )
 
-// Shape ist die Form des Zeigers in Pixeln des Windows-Bildschirms; PNG == nil: Zeiger unsichtbar.
+// Shape is the shape of the pointer in pixels of the Windows screen; PNG == nil: pointer invisible.
 type Shape struct {
 	PNG        []byte
-	W, H, X, Y int // Größe und Spitze
+	W, H, X, Y int // size and tip
 }
 
-// Event meldet eine neue Form (Shape != nil) oder eine neue Position auf dem Desktop.
+// Event reports a new shape (Shape != nil) or a new position on the desktop.
 type Event struct {
 	Shape *Shape
 	X, Y  int32
@@ -30,15 +30,15 @@ type Event struct {
 
 const pollEvery = 8 * time.Millisecond
 
-// Watcher fragt Windows ab, solange jemand zuhört. Benachrichtigungen dafür gibt es nicht.
+// Watcher polls Windows as long as somebody is listening. There are no notifications for this.
 type Watcher struct {
 	mu   sync.Mutex
 	subs map[int]func(Event)
 	next int
-	last Event // zuletzt gemeldete Form und Position
+	last Event // last reported shape and position
 }
 
-// Subscribe ruft f sofort mit der bekannten Form und dann bei jeder Änderung auf. f darf nicht blockieren.
+// Subscribe calls f at once with the known shape and then on every change. f must not block.
 func (w *Watcher) Subscribe(f func(Event)) (unsubscribe func()) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -69,7 +69,7 @@ func (w *Watcher) run() {
 	first := true
 	for {
 		ci, err := info()
-		if err == nil { // Fehler: z. B. UAC-Dialog, dann bleibt der letzte Stand
+		if err == nil { // error: for example a UAC dialog, then the last state stays
 			h := ci.Cursor
 			if ci.Flags&1 == 0 { // CURSOR_SHOWING
 				h = 0
@@ -82,7 +82,7 @@ func (w *Watcher) run() {
 					if s, err := render(h, d); err == nil {
 						shape = s
 					} else {
-						shape = nil // Handle gerade zerstört: gleich noch einmal
+						shape = nil // handle was just destroyed: try again right away
 					}
 				}
 				if shape != nil {
@@ -179,13 +179,13 @@ type bitmapInfo struct {
 	_             [3]uint32
 }
 
-// render liefert den Zeiger in der Größe, in der Windows ihn auf einem Monitor mit dieser DPI zeigt.
+// render returns the pointer in the size in which Windows shows it on a monitor with this DPI.
 func render(h uintptr, dpi uint32) (*Shape, error) {
 	img, x, y, err := pixels(h)
 	if err != nil {
 		return nil, err
 	}
-	// Windows liefert die Grundgröße. Standardzeiger gibt es als Ressource in vielen Größen, die passende lädt CopyImage.
+	// Windows returns the basic size. Standard pointers exist as resources in many sizes, CopyImage loads the right one.
 	base, _, _ := procMetricsForDpi.Call(13, 96) // SM_CXCURSOR
 	want, _, _ := procMetricsForDpi.Call(13, uintptr(dpi))
 	if b := img.Bounds(); base > 0 && want != base && uintptr(b.Dx()) == base {
@@ -227,11 +227,11 @@ func pixels(h uintptr) (img *image.NRGBA, x, y int, err error) {
 	return colored(col, mask, cw, ch), int(ii.XHot), int(ii.YHot), nil
 }
 
-// bits liest eine Bitmap als BGRA, oberste Zeile zuerst.
+// bits reads a bitmap as BGRA, top line first.
 func bits(bmp uintptr) (data []byte, w, h int, err error) {
 	var b bitmapT
 	if r, _, _ := procGetObject.Call(bmp, unsafe.Sizeof(b), uintptr(unsafe.Pointer(&b))); r == 0 || b.W <= 0 || b.H <= 0 || b.W > 1024 || b.H > 2048 {
-		return nil, 0, 0, errors.New("Zeigerbild nicht lesbar")
+		return nil, 0, 0, errors.New("pointer image not readable")
 	}
 	bi := bitmapInfo{W: b.W, H: -b.H, Planes: 1, Bits: 32}
 	bi.Size = 40
@@ -244,7 +244,7 @@ func bits(bmp uintptr) (data []byte, w, h int, err error) {
 	return data, int(b.W), int(b.H), nil
 }
 
-// colored baut einen farbigen Zeiger. Alte ohne Alphakanal bekommen die Durchsichtigkeit aus der Maske.
+// colored builds a coloured pointer. Old ones without alpha channel get their transparency from the mask.
 func colored(col, mask []byte, w, h int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
 	alpha := false
@@ -261,8 +261,8 @@ func colored(col, mask []byte, w, h int) *image.NRGBA {
 	return img
 }
 
-// mono baut einen zweifarbigen Zeiger: oben in der Maske AND, darunter XOR. "Umkehren" (Textcursor) kann der Browser
-// nicht, solche Punkte werden schwarz mit weißem Rand und sind damit überall zu sehen.
+// mono builds a two-colour pointer: AND in the upper half of the mask, XOR below. The browser cannot "invert"
+// (text cursor), such pixels become black with a white border and are visible everywhere.
 func mono(mask []byte, w, h int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, w, h))
 	inv := make([]bool, w*h)
@@ -292,7 +292,7 @@ func mono(mask []byte, w, h int) *image.NRGBA {
 	return img
 }
 
-// Rel rechnet eine Desktop-Position in 0..1 auf dem Monitor um.
+// Rel converts a desktop position to 0..1 on the monitor.
 func Rel(x, y int32, r display.Rect) (fx, fy float64) {
 	return float64(x-r.Left) / float64(max(1, r.W()-1)), float64(y-r.Top) / float64(max(1, r.H()-1))
 }

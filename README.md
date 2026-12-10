@@ -1,87 +1,143 @@
 # winstream
 
-Selbst gehostetes, latenzarmes Remote-Desktop für Windows Server 2025: Der Desktop wird per NVENC kodiert und über einen WebSocket in den Browser gestreamt (WebCodecs). Eine Client-Installation ist nicht nötig.
+Self-hosted, low-latency remote desktop for Windows Server 2025. The desktop is encoded with NVENC and streamed to the browser over a single WebSocket (WebCodecs). Nothing has to be installed on the client.
 
-## Stand: 0.19.0, Etappe 7 gebaut, letzte Prüfungen in [TODO.md](TODO.md)
+Measured in the LAN: 1080p60 with 31 ms (p50) and 38 ms (p95) from the server's screen to the browser's canvas, see [docs/measurements.md](docs/measurements.md).
 
-- Etappen 1 und 2 laufen: Bild, Eingabe, virtuelle Monitore in Fenstergröße, zweiter Bildschirm, Touch
-- Etappe 3 erfüllt: 1080p60 mit 31 ms (p50) und 38 ms (p95) bis zum Canvas, CPU unter 15 %, siehe [docs/messung.md](docs/messung.md)
-- Etappe 4 abgeschlossen: Passwort, Origin-Prüfung, Zugriff nur aus dem LAN (Firewall). Betrieb hinter Caddy ist möglich, wird aber nicht genutzt ([docs/caddy.md](docs/caddy.md))
-- Etappe 5: Zwischenablage (Text, Bilder, Dateien), mehrere Monitore, volle Farbauflösung, Einstellungsfenster, dynamische Bitrate und Auflösung
-- Etappe 6: Ton läuft, auch bei ausgeschalteten Monitoren und nach einem VM-Neustart. Offen: Lippensynchronität prüfen; Ton bei stromlosen Monitoren (siehe Testplan in [docs/messung.md](docs/messung.md))
-- Etappe 7: Autostart mit Aufpasser, Healthcheck, Wiederverbinden, Installationsskript
-- **Passwort setzen:** `.\scripts\set-password.ps1` (ohne Passwort ist der Desktop für alle im LAN offen)
+## Features
 
-## Voraussetzungen
+- **Picture:** H.264 with full colour resolution (4:4:4) for sharp coloured text, up to two screens in separate windows
+- **Monitors:** shows the physical monitors while they are on. When they are off, winstream creates virtual monitors in the size of the browser window
+- **Input:** mouse, keyboard (layout of the server), touch, on-screen keyboard, pointer lock
+- **Sound:** what Windows plays, as Opus. Optionally the browser's [microphone](#microphone) in the other direction
+- **Clipboard:** text, images and files in both directions
+- **Slow networks:** bitrate and resolution drop in steps and recover by themselves
+- **[Recording](#recording)** to MP4, with or without sound
+- **[View-only links](#view-only-links)** for guests
+- **Operation:** password, self-signed or own certificate, autostart with a supervisor, health check, installer with rollback
 
-- NVIDIA-GPU mit NVENC, Treiber installiert
-- **FFmpeg 8.0.x** (`winget install Gyan.FFmpeg -v 8.0.1`, danach `winget pin add Gyan.FFmpeg`). 8.1 und neuer funktionieren mit Pascal-Treibern (R580) nicht mehr.
-- **SudoVDA** für virtuelle Monitore, nötig, wenn die Monitore aus sind (`install.ps1` bietet es an, einzeln: `scripts\install-sudovda.ps1`)
-- Automatische Windows-Anmeldung, damit winstream nach einem Neustart von selbst läuft (`install.ps1` bietet es an, einzeln: `scripts\set-autologon.ps1`)
-- Go 1.27 zum Bauen (`winget install GoLang.Go`)
-- Die Sitzung muss an der **Konsole** hängen, nicht an RDP (siehe unten)
+## Requirements
 
-## Installieren und aktualisieren
+- Windows Server 2025 with Desktop Experience
+- NVIDIA GPU with NVENC, driver installed (tested with a Quadro P620)
+- **FFmpeg 8.0.x** (`winget install Gyan.FFmpeg -v 8.0.1`, then `winget pin add Gyan.FFmpeg`). 8.1 and newer no longer work with the drivers for Pascal cards (R580)
+- Go 1.27 for building (`winget install GoLang.Go`)
+- A browser with WebCodecs: current Chrome, Edge or Firefox
 
-In einer PowerShell als Administrator:
+Optional, `install.ps1` asks for each of them:
+
+| What | Why | Script |
+|---|---|---|
+| SudoVDA | virtual monitors, needed when the real ones are off | `scripts\install-sudovda.ps1` |
+| VB-CABLE | the browser's microphone in Windows programs | `scripts\install-vbcable.ps1` |
+| Automatic Windows sign-in | winstream runs by itself after a restart | `scripts\set-autologon.ps1` |
+
+## Install and update
+
+In a PowerShell as administrator:
 
 ```powershell
-.\scripts\install.ps1 -Check       # nur prüfen, nichts ändern
-.\scripts\install.ps1              # einrichten oder neue Version einspielen
-.\scripts\install.ps1 -Uninstall   # Autostart und Firewall-Regel entfernen
+.\scripts\install.ps1 -Check       # only check, change nothing
+.\scripts\install.ps1              # set up, or deploy a new version
+.\scripts\install.ps1 -Uninstall   # remove autostart and firewall rule
 ```
 
-Beim Aktualisieren läuft die alte Version weiter, bis die neue gebaut und getestet ist. Startet die neue nicht, kommt die alte zurück.
+Then open `https://<IP>:8443`. With the self-signed certificate, confirm the warning once or import `data\cert.pem` as trusted.
 
-## Betrieb
+During an update the old version keeps running until the new one is built and tested. If the new one does not start, the old one comes back.
 
-- Aufgabe `winstream` in der Aufgabenplanung: `Stop-ScheduledTask winstream`, `Start-ScheduledTask winstream`
+The installer asks for a winstream password. Change it with `.\scripts\set-password.ps1`. **Without a password, everybody in the LAN can control the desktop.** The firewall rule only lets the LAN in; winstream is not meant to be reachable from the internet.
+
+## Recording
+
+Open "Manage" in the toolbar (icon with two people). "Start recording" records **the screen shown in this window**.
+
+The checkbox **"with sound"** decides whether the file has a sound track. The browser remembers the choice, the default is on.
+
+| | with sound | without sound |
+|---|---|---|
+| Picture | H.264, 30 fps, native resolution | the same |
+| Sound | everything the default playback device of Windows plays, AAC 160 kbit/s | no audio track at all, sound is not captured |
+
+Good to know:
+
+- The sound is recorded on the server. It does not matter whether the sound is switched on in your browser.
+- The browser's microphone is not recorded, only what Windows plays.
+- The choice applies to the whole recording. To change it, stop and start again.
+- While recording, every browser on that screen shows a red "REC", guests too. The recording continues when you close the browser.
+- It does not depend on the quality of the stream: a slow network does not make the recording worse.
+- One recording at a time, at most 4 hours. It stops when less than 5 GB are free on the disk.
+- If the monitor changes its size, the recording continues in a new file.
+- Files are in `data\recordings` and can be downloaded and deleted in the same panel. winstream never deletes them by itself.
+
+## View-only links
+
+"Manage" → "Create link" makes a link for the screen of this window, valid for 15 minutes to 24 hours. Guests see the picture and can listen, but have no mouse, keyboard, clipboard, files or settings.
+
+Guests can only watch while somebody with the password is connected. A link can be revoked at any time, and restarting winstream revokes all of them. Links need a password to be set.
+
+The same panel shows who is connected, disconnects others and restarts winstream or Windows.
+
+## Microphone
+
+Windows needs a virtual sound card for this. `scripts\install-vbcable.ps1` installs [VB-CABLE](https://www.vb-cable.com) by VB-Audio. It is donationware: if you find it useful, please support its author. The default playback device stays what it was.
+
+After that the toolbar shows a microphone button. Windows programs find the microphone as "CABLE Output". It never starts by itself, and only one browser has it at a time. If programs hear nothing, check Settings → Privacy & security → Microphone in Windows.
+
+## Operation
+
+- Scheduled task `winstream`: `Stop-ScheduledTask winstream`, `Start-ScheduledTask winstream`
 - Log: `data\winstream.log`
-- `https://<IP>:8443/healthz` (ohne Anmeldung) antwortet mit 200 und `{"status":"ok"}`, sonst mit 503 und dem Grund: `session` (RDP verbunden, gesperrt oder UAC-Dialog), `gpu`, `stream` (keine Bilder)
-- Wer angemeldet ist, sieht dort auch Version, Laufzeit, Bildschirme, Bildrate, Bitrate und verbundene Browser
-- Der Aufpasser prüft alle 10 s und startet nach drei Fehlschlägen neu. Bei `session` und `gpu` nicht, dort hilft kein Neustart
+- Settings: `config.yaml`, explained in [config.example.yaml](config.example.yaml). They are read at startup
+- `https://<IP>:8443/healthz` answers without a password: 200 and `{"status":"ok"}`, otherwise 503 and the reason: `session` (RDP connected, locked or UAC prompt), `gpu`, `stream` (no pictures). Signed-in users also see version, screens, frame rate, bitrate and connected browsers
+- The supervisor checks every 10 s and restarts winstream after three failures, but not for `session` and `gpu`, where a restart does not help
 
-### Eigenes Zertifikat
+### Your own certificate
 
-In `config.yaml` eintragen, dann `Stop-ScheduledTask winstream; Start-ScheduledTask winstream`:
+In `config.yaml`, then restart the task:
 
 ```yaml
 tls:
   mode: "file"
-  cert: "data/server.crt"   # PEM, mit Zwischenzertifikaten
-  key: "data/server.key"    # PEM, ohne Passwort
+  cert: "data/server.crt"   # PEM, with intermediate certificates
+  key: "data/server.key"    # PEM, without a password
 ```
 
-Das Zertifikat wird beim Start gelesen. Nach einer Erneuerung winstream neu starten.
+A renewed certificate is picked up within 30 s, without a restart. For a reverse proxy see [docs/caddy.md](docs/caddy.md).
 
-## Von Hand bauen und starten
+### RDP and the console
+
+winstream can only capture the **console** session. Connecting with RDP pulls the session away from it, and closing RDP normally leaves it locked. Both mean: no picture. End RDP with `scripts\to-console.cmd` (as administrator) instead, which hands the session back to the console unlocked.
+
+RDP remains the emergency access if winstream does not work.
+
+## Known limits
+
+- Ctrl+Alt+Del cannot be sent, a button opens the Task Manager instead. UAC prompts on the secure desktop and the lock screen are not visible
+- Recordings and the two live screens share one encoder chip. Small cards such as the P620 reach their limit with two large screens
+- Content protected by DRM stays black
+
+## Development
 
 ```powershell
-.\scripts\build.ps1
-Copy-Item config.example.yaml config.yaml   # anpassen
-.\scripts\firewall.ps1                      # als Admin: TCP 8443 nur aus dem LAN
-.\bin\winstream.exe -config config.yaml
+.\scripts\build.ps1                         # vet, test, build
+Copy-Item config.example.yaml config.yaml
+.\bin\winstream.exe -config config.yaml     # -web web serves the frontend from disk, -print-ffmpeg shows the command line
 ```
 
-Dann im Browser `https://<IP>:8443` öffnen. Beim selbstsignierten Zertifikat einmal die Warnung bestätigen, oder `data\cert.pem` als vertrauenswürdig importieren.
-
-Hilfreiche Schalter: `-print-ffmpeg` gibt die FFmpeg-Kommandozeile aus, `-web web` liefert das Frontend ohne Neubau von der Platte aus.
-
-## Test
+Against a running server:
 
 ```powershell
-go test ./...
-.\bin\smoketest.exe -url wss://localhost:8443/ws -d 30s   # prüft Aufbau < 2 s und >= 30 fps
-.\bin\smoketest.exe -input                                # prüft Maus/Tastatur (bewegt den Zeiger kurz)
+go run ./server/cmd/smoketest -d 30s        # connecting < 2 s and >= 30 fps; -input, -clip
+go run ./server/cmd/uitest                  # the page in a headless Edge; -audio, -freeze
+go run ./server/cmd/apitest                 # links, permissions, recording; -restart
 ```
 
-## RDP und Konsole
+| Folder | Content |
+|---|---|
+| `server/` | Go server (`cmd/winstream`), test and measuring tools, `internal/…` |
+| `web/` | frontend, vanilla JS, embedded in the binary |
+| `docs/` | [protocol](docs/protocol.md), [measurements](docs/measurements.md), [Caddy](docs/caddy.md) |
+| `scripts/` | installation, build, autostart, firewall, password, drivers |
 
-`ddagrab` kann nur die Konsolensitzung aufnehmen (Monitor an der GPU). Wer per RDP verbunden ist, schiebt die Sitzung damit auf den RDP-Adapter. Trennt man RDP danach normal, wird die Sitzung gesperrt, und gesperrte Sitzungen lassen sich nicht aufnehmen. Deshalb RDP mit `scripts\to-console.cmd` (als Admin) beenden. Die Sitzung wandert dann entsperrt zurück auf die Konsole.
-
-## Aufbau
-
-- `server/`: Go-Server (`cmd/winstream`, `cmd/smoketest`, `internal/…`)
-- `web/`: Frontend (Vanilla JS, eingebettet)
-- `docs/`: [Protokoll](docs/protokoll.md), [Betrieb hinter Caddy](docs/caddy.md)
-- `scripts/`: Installation, Build, Autostart, Firewall, Passwort, Konsole
+Open points are in [TODO.md](TODO.md), changes in [CHANGELOG.md](CHANGELOG.md).

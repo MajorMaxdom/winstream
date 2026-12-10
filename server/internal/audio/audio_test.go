@@ -19,16 +19,16 @@ func TestOggReader(t *testing.T) {
 	}
 	long := bytes.Repeat([]byte{7}, 300)
 	s := page([]byte{3, 2}, []byte("abcde"))
-	s = append(s, page([]byte{255}, long[:255])...) // Paket über zwei Seiten
+	s = append(s, page([]byte{255}, long[:255])...) // packet across two pages
 	s = append(s, page([]byte{45, 1}, append(slices.Clone(long[255:]), 'z'))...)
 	r := newOggReader(bytes.NewReader(s))
 	for _, want := range []string{"abc", "de", string(long), "z"} {
 		if p, err := r.next(); err != nil || string(p) != want {
-			t.Fatalf("%d Bytes, %v; erwartet %d", len(p), err, len(want))
+			t.Fatalf("%d bytes, %v; want %d", len(p), err, len(want))
 		}
 	}
 	if _, err := r.next(); err == nil {
-		t.Fatal("Ende erwartet")
+		t.Fatal("end expected")
 	}
 }
 
@@ -42,15 +42,15 @@ func TestSilenceGate(t *testing.T) {
 		}
 	}
 	if n != 50 || g.skip(loud) || g.skip(zero) {
-		t.Fatalf("%d Pakete Stille durchgelassen", n)
+		t.Fatalf("%d packets of silence let through", n)
 	}
 }
 
-// Wie lange hält der Encoder ein Paket zurück?
+// How long does the encoder hold back a packet?
 func TestEncoderDelay(t *testing.T) {
 	ff, err := exec.LookPath("ffmpeg")
 	if err != nil {
-		t.Skip("ffmpeg fehlt")
+		t.Skip("ffmpeg is missing")
 	}
 	got := make(chan time.Time, 1000)
 	e, err := startEncoder(context.Background(), ff, func([]byte) { got <- time.Now() })
@@ -82,11 +82,11 @@ func TestEncoderDelay(t *testing.T) {
 		}
 	}
 	if len(lag) == 0 {
-		t.Fatalf("nur %d Pakete", n)
+		t.Fatalf("only %d packets", n)
 	}
 	slices.Sort(lag)
-	t.Logf("%d von 200 Paketen, Verzögerung p50 %.1f ms, max %.1f ms", n, lag[len(lag)/2], lag[len(lag)-1])
+	t.Logf("%d of 200 packets, delay p50 %.1f ms, max %.1f ms", n, lag[len(lag)/2], lag[len(lag)-1])
 	if n < 190 || lag[len(lag)/2] > 30 {
-		t.Error("Encoder hält zu viel zurück")
+		t.Error("encoder holds back too much")
 	}
 }

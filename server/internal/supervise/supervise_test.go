@@ -16,16 +16,16 @@ import (
 func TestJudge(t *testing.T) {
 	now := time.Now()
 	for _, c := range []struct {
-		name, polls, want string // je Prüfung ein Zeichen: o = ok, - = keine Antwort, s = keine Bilder, r = RDP
+		name, polls, want string // one character per check: o = ok, - = no answer, s = no pictures, r = RDP
 	}{
-		{"gesund", "ooooo", "....."},
-		{"hängt", "o---", "...X"},
-		{"einzelne Aussetzer", "--o--o", "......"},
-		{"RDP ist kein Grund", "rrrrrr", "......"},
-		{"keine Bilder", "osss", "...X"},
-		{"keine Bilder, höchstens alle 10 min", "ssssssss", "..X....."},
-		{"gemischt zählt nicht zusammen", "-s-s-s", "......"},
-		{"Hänger trotz Pause", "sss---", "..X..X"},
+		{"healthy", "ooooo", "....."},
+		{"hangs", "o---", "...X"},
+		{"single dropouts", "--o--o", "......"},
+		{"RDP is no reason", "rrrrrr", "......"},
+		{"no pictures", "osss", "...X"},
+		{"no pictures, at most every 10 min", "ssssssss", "..X....."},
+		{"mixed does not add up", "-s-s-s", "......"},
+		{"hang despite the pause", "sss---", "..X..X"},
 	} {
 		j, got := &judge{}, ""
 		for i, p := range c.polls {
@@ -37,12 +37,12 @@ func TestJudge(t *testing.T) {
 			}
 		}
 		if got != c.want {
-			t.Errorf("%s: %s, erwartet %s", c.name, got, c.want)
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
 	j := &judge{lastStream: now.Add(-streamPause)}
 	if j.add(now, health.Stream); j.add(now, health.Stream) != "" || j.add(now, health.Stream) == "" {
-		t.Error("nach der Pause ist wieder ein Neustart erlaubt")
+		t.Error("after the pause a restart is allowed again")
 	}
 }
 
@@ -50,11 +50,11 @@ func TestNextDelay(t *testing.T) {
 	d := time.Duration(0)
 	for _, want := range []int{1, 2, 4, 8, 16, 32, 60, 60} {
 		if d = nextDelay(d, time.Second); d != time.Duration(want)*time.Second {
-			t.Fatalf("%v, erwartet %d s", d, want)
+			t.Fatalf("%v, want %d s", d, want)
 		}
 	}
 	if nextDelay(d, stableUptime) != minDelay {
-		t.Error("nach langer Laufzeit wieder sofort starten")
+		t.Error("start at once again after running for long")
 	}
 }
 
@@ -70,14 +70,14 @@ func TestProber(t *testing.T) {
 	}
 	s.Close()
 	if got := p(); got != "" {
-		t.Errorf("ohne Server %q", got)
+		t.Errorf("without a server %q", got)
 	}
 }
 
-// Schließt der Aufpasser das Job-Objekt (oder stirbt er), muss auch der Server enden.
+// When the supervisor closes the job object (or dies), the server has to end too.
 func TestJobKills(t *testing.T) {
 	if n := unsafe.Sizeof(jobLimits{}); n != 144 {
-		t.Fatalf("Struktur %d Bytes, erwartet 144", n)
+		t.Fatalf("structure %d bytes, erwartet 144", n)
 	}
 	job, err := newJob()
 	if err != nil {
@@ -94,6 +94,6 @@ func TestJobKills(t *testing.T) {
 	syscall.CloseHandle(job)
 	_ = cmd.Wait()
 	if time.Since(start) > 3*time.Second {
-		t.Error("Prozess lief nach dem Schließen weiter")
+		t.Error("process kept running after closing")
 	}
 }

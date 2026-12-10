@@ -32,7 +32,7 @@ func keyDown(vk uintptr) bool {
 	return r&0x8000 != 0
 }
 
-// runInput prüft den Eingabeweg Ende zu Ende: WebSocket -> Server -> SendInput -> Windows.
+// runInput checks the input path end to end: WebSocket -> server -> SendInput -> Windows.
 func runInput(url string, adapter int) error {
 	display.SetDPIAware()
 	adapter, err := display.ResolveAdapter(adapter)
@@ -54,12 +54,12 @@ func runInput(url string, adapter int) error {
 	if err := sendSize(ctx, conn); err != nil {
 		return err
 	}
-	// Welcher Monitor gestreamt wird, sagt der Server ("screen"); dessen Position gilt für die Prüfung.
+	// The server tells which monitor is streamed ("screen"); its position applies for the check.
 	var rect display.Rect
 	for rect.W() == 0 {
 		typ, b, err := conn.Read(ctx)
 		if err != nil {
-			return fmt.Errorf("auf Bildschirm warten: %w", err)
+			return fmt.Errorf("wait for the screen: %w", err)
 		}
 		var m struct{ Type, Name, Text string }
 		if typ != websocket.MessageText || json.Unmarshal(b, &m) != nil {
@@ -74,10 +74,10 @@ func runInput(url string, adapter int) error {
 				return err
 			}
 			rect = o.Rect
-			fmt.Printf("Bildschirm %s bei %d,%d (%dx%d)\n", m.Name, rect.Left, rect.Top, rect.W(), rect.H())
+			fmt.Printf("screen %s at %d,%d (%dx%d)\n", m.Name, rect.Left, rect.Top, rect.W(), rect.H())
 		}
 	}
-	go func() { // Videodaten weglesen
+	go func() { // drain the video data
 		for {
 			if _, _, err := conn.Read(ctx); err != nil {
 				return
@@ -93,7 +93,7 @@ func runInput(url string, adapter int) error {
 	check := func(name string, okv bool, detail string) {
 		state := "OK    "
 		if !okv {
-			state = "FEHLER"
+			state = "FAILED"
 			fails++
 		}
 		fmt.Printf("%s %-28s %s\n", state, name, detail)
@@ -108,37 +108,37 @@ func runInput(url string, adapter int) error {
 		wy := rect.Top + int32(p[1]*float64(rect.H()-1)+0.5)
 		x, y := cursorPos()
 		dx, dy := x-wx, y-wy
-		check(fmt.Sprintf("Maus absolut (%.2f, %.2f)", p[0], p[1]), dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1,
-			fmt.Sprintf("soll %d,%d ist %d,%d", wx, wy, x, y))
+		check(fmt.Sprintf("mouse absolute (%.2f, %.2f)", p[0], p[1]), dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1,
+			fmt.Sprintf("want %d,%d is %d,%d", wx, wy, x, y))
 	}
 
 	x0, y0 := cursorPos()
 	send(map[string]any{"type": "mrel", "dx": -40, "dy": -30})
 	time.Sleep(100 * time.Millisecond)
 	x1, y1 := cursorPos()
-	check("Maus relativ 1:1 (-40, -30)", x1 == x0-40 && y1 == y0-30, fmt.Sprintf("%d,%d -> %d,%d", x0, y0, x1, y1))
+	check("mouse relative 1:1 (-40, -30)", x1 == x0-40 && y1 == y0-30, fmt.Sprintf("%d,%d -> %d,%d", x0, y0, x1, y1))
 
 	const vkLShift, vkRMenu = 0xA0, 0xA5
 	send(map[string]any{"type": "key", "code": "ShiftLeft", "down": true})
 	time.Sleep(100 * time.Millisecond)
-	check("Taste ShiftLeft gedrückt", keyDown(vkLShift), "")
+	check("key ShiftLeft pressed", keyDown(vkLShift), "")
 	send(map[string]any{"type": "key", "code": "ShiftLeft", "down": false})
 	time.Sleep(100 * time.Millisecond)
-	check("Taste ShiftLeft losgelassen", !keyDown(vkLShift), "")
+	check("key ShiftLeft released", !keyDown(vkLShift), "")
 
 	send(map[string]any{"type": "key", "code": "AltRight", "down": true})
 	time.Sleep(100 * time.Millisecond)
-	check("AltGr (erweitert) gedrückt", keyDown(vkRMenu), "")
+	check("AltGr (extended) pressed", keyDown(vkRMenu), "")
 	send(map[string]any{"type": "reset"})
 	time.Sleep(100 * time.Millisecond)
-	check("reset lässt AltGr los", !keyDown(vkRMenu), "")
+	check("reset releases AltGr", !keyDown(vkRMenu), "")
 
-	// Mauszeiger zurück an die Ausgangsposition.
+	// Mouse pointer back to where it was.
 	user32.NewProc("SetCursorPos").Call(uintptr(origX), uintptr(origY))
 
 	if fails > 0 {
-		return fmt.Errorf("%d Eingabetest(s) fehlgeschlagen", fails)
+		return fmt.Errorf("%d input test(s) failed", fails)
 	}
-	fmt.Println("OK: Eingabeweg funktioniert")
+	fmt.Println("OK: the input path works")
 	return nil
 }

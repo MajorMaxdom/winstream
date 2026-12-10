@@ -14,53 +14,53 @@ func TestNextIDRGap(t *testing.T) {
 	gap := time.Duration(0)
 	for _, want := range []time.Duration{750, 1500, 3000, 6000, 12000, 12000} {
 		if gap = nextIDRGap(gap, time.Second); gap != want*time.Millisecond {
-			t.Fatalf("Abstand %v, erwartet %v ms", gap, int(want))
+			t.Fatalf("gap %v, want %v ms", gap, int(want))
 		}
 	}
 	if gap = nextIDRGap(gap, idrCalm+time.Second); gap != minIDRInterval {
-		t.Fatalf("nach Ruhe %v, erwartet %v", gap, minIDRInterval)
+		t.Fatalf("after a calm period %v, want %v", gap, minIDRInterval)
 	}
 }
 
-// Pause muss warten, bis der Encoder wirklich beendet ist, und nie dürfen zwei gleichzeitig laufen.
+// Pause must wait until the encoder has really ended, and two must never run at the same time.
 func TestPauseAndNoOverlap(t *testing.T) {
 	var active, starts atomic.Int32
 	h := NewHub(slog.New(slog.DiscardHandler), func(ctx context.Context, _ Limits, _ func(capture.Packet)) error {
 		if active.Add(1) > 1 {
-			t.Error("zwei Encoder gleichzeitig")
+			t.Error("two encoders at the same time")
 		}
 		starts.Add(1)
 		<-ctx.Done()
-		time.Sleep(50 * time.Millisecond) // FFmpeg braucht einen Moment zum Beenden
+		time.Sleep(50 * time.Millisecond) // FFmpeg takes a moment to end
 		active.Add(-1)
 		return ctx.Err()
 	})
 	c := NewClient()
 	h.Add(c)
 	time.Sleep(20 * time.Millisecond)
-	h.mu.Lock() // IDR-Neustart nachstellen
+	h.mu.Lock() // imitate an IDR restart
 	h.cancel()
 	h.startLocked()
 	h.mu.Unlock()
 	time.Sleep(100 * time.Millisecond)
 	h.Pause()
 	if active.Load() != 0 {
-		t.Fatal("nach Pause läuft noch ein Encoder")
+		t.Fatal("an encoder is still running after Pause")
 	}
 	h.Resume()
 	time.Sleep(20 * time.Millisecond)
 	if active.Load() != 1 || starts.Load() != 3 {
-		t.Fatalf("nach Resume aktiv=%d starts=%d", active.Load(), starts.Load())
+		t.Fatalf("after Resume active=%d starts=%d", active.Load(), starts.Load())
 	}
 	h.Remove(c)
 	h.Pause()
 	h.Resume()
 	if active.Load() != 0 {
-		t.Fatal("ohne Clients darf Resume nicht starten")
+		t.Fatal("Resume must not start without clients")
 	}
 }
 
-// Ein überlasteter Browser senkt die Bildrate stufenweise, danach bleibt es bei der niedrigsten Stufe.
+// An overloaded browser lowers the frame rate step by step, then it stays at the lowest step.
 func TestOverloaded(t *testing.T) {
 	var last atomic.Int32
 	h := NewHub(slog.New(slog.DiscardHandler), func(ctx context.Context, lim Limits, _ func(capture.Packet)) error {
@@ -73,15 +73,15 @@ func TestOverloaded(t *testing.T) {
 	defer h.Stop()
 	for _, want := range []int32{30, 20, 20} {
 		h.Overloaded()
-		h.Overloaded() // zweite Meldung während des Wartens darf keine Stufe kosten
+		h.Overloaded() // a second report while waiting must not cost a step
 		time.Sleep(minIDRInterval + 100*time.Millisecond)
 		if got := last.Load(); got != want {
-			t.Fatalf("Bildrate %d, erwartet %d", got, want)
+			t.Fatalf("frame rate %d, want %d", got, want)
 		}
 	}
 }
 
-// Mehrere Clients teilen sich einen Encoder: Es gilt der sparsamste Wunsch.
+// Several clients share one encoder: the most modest wish applies.
 func TestPrefs(t *testing.T) {
 	var last atomic.Value
 	var starts atomic.Int32
@@ -96,26 +96,26 @@ func TestPrefs(t *testing.T) {
 		t.Helper()
 		time.Sleep(minIDRInterval + 100*time.Millisecond)
 		if last.Load() != want || starts.Load() != n {
-			t.Fatalf("%s: %+v starts=%d, erwartet %+v und %d", step, last.Load(), starts.Load(), want, n)
+			t.Fatalf("%s: %+v starts=%d, want %+v and %d", step, last.Load(), starts.Load(), want, n)
 		}
 	}
 	a, b := NewClient(), NewClient()
 	h.SetPrefs(a, Prefs{Full: true, Mbit: 30})
 	h.Add(a)
-	check("ein Client", Prefs{Full: true, Mbit: 30}, 1)
+	check("one client", Prefs{Full: true, Mbit: 30}, 1)
 	h.Add(b)
-	check("zweiter ohne 4:4:4", Prefs{Mbit: 30}, 2)
+	check("second one without 4:4:4", Prefs{Mbit: 30}, 2)
 	h.SetPrefs(b, Prefs{Full: true, FPS: 30})
-	check("zweiter kann es doch", Prefs{Full: true, Mbit: 30, FPS: 30}, 3)
+	check("second one can do it after all", Prefs{Full: true, Mbit: 30, FPS: 30}, 3)
 	h.SetPrefs(b, Prefs{Full: true, Mbit: 50, FPS: 30})
-	check("wirkungslose Änderung", Prefs{Full: true, Mbit: 30, FPS: 30}, 3)
+	check("change without effect", Prefs{Full: true, Mbit: 30, FPS: 30}, 3)
 	h.SetPrefs(a, Prefs{Mbit: 10})
-	check("erster sparsamer", Prefs{Mbit: 10, FPS: 30}, 4)
+	check("first more economical", Prefs{Mbit: 10, FPS: 30}, 4)
 	h.Remove(b)
-	check("zweiter weg", Prefs{Mbit: 10}, 5)
+	check("second gone", Prefs{Mbit: 10}, 5)
 }
 
-// Ein pausierter Client (Tab im Hintergrund) darf nicht als "keine Bilder" gelten und beginnt danach mit einem Keyframe.
+// A paused client (tab in the background) must not count as "no pictures" and starts with a keyframe afterwards.
 func TestPausedClient(t *testing.T) {
 	h := NewHub(slog.New(slog.DiscardHandler), func(ctx context.Context, _ Limits, _ func(capture.Packet)) error {
 		<-ctx.Done()
@@ -127,20 +127,20 @@ func TestPausedClient(t *testing.T) {
 	c.Push(&Frame{})
 	time.Sleep(20 * time.Millisecond)
 	if !h.Stalled(10 * time.Millisecond) {
-		t.Error("wartender Client ohne Bilder nicht erkannt")
+		t.Error("waiting client without pictures not detected")
 	}
 	h.Remove(c)
 	c.WantKey()
 	if h.Stalled(0) {
-		t.Error("pausierter Client gilt als wartend")
+		t.Error("paused client counts as waiting")
 	}
 	h.Add(c)
 	if h.Stalled(time.Second) {
-		t.Error("gleich nach der Rückkehr schon als wartend gewertet")
+		t.Error("counts as waiting right after coming back")
 	}
 	c.Push(&Frame{})
 	if c.Push(&Frame{Key: true}); len(c.queue) != 1 || !c.queue[0].Key {
-		t.Errorf("Warteschlange %v, erwartet nur den Keyframe", len(c.queue))
+		t.Errorf("queue %v, want only the keyframe", len(c.queue))
 	}
 	h.Remove(c)
 	h.Stop()

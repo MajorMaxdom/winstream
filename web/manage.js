@@ -1,6 +1,7 @@
 // "Manage" panel: connections, view-only links, recordings, restart. Talks to /api (docs/protocol.md).
 
 const REFRESH_MS = 2000;
+const KEY_SOUND = "winstream.recordSound"; // "0" = record without sound
 
 function el(tag, props = {}, ...children) {
   const e = Object.assign(document.createElement(tag), props);
@@ -65,6 +66,8 @@ export function setupManage({ panel, button, toast, screen }) {
     $("m-share").disabled = !s.can_share;
     $("m-rec").textContent = s.recording.active ? "Stop recording" : "Start recording";
     $("m-rec").dataset.on = String(s.recording.active);
+    $("m-rec-sound").disabled = s.recording.active;
+    if (s.recording.active) $("m-rec-sound").checked = s.recording.sound;
     fill($("m-files"), s.recordings.map((f, i) => {
       const busy = s.recording.active && i === 0;
       const del = el("button", { textContent: "Delete", disabled: busy });
@@ -94,9 +97,11 @@ export function setupManage({ panel, button, toast, screen }) {
       toast("Link copied. It only works in your network.", 4000);
     } catch { toast("Copy the link from the field.", 4000); }
   }));
+  $("m-rec-sound").checked = localStorage.getItem(KEY_SOUND) !== "0";
+  $("m-rec-sound").addEventListener("change", () => localStorage.setItem(KEY_SOUND, $("m-rec-sound").checked ? "1" : "0"));
   $("m-rec").addEventListener("click", () => run(async () => {
     $("m-rec").disabled = true; // stopping waits until the file is complete
-    try { await api("POST", "recording", { on: $("m-rec").dataset.on !== "true", screen: screen() }); } finally { $("m-rec").disabled = false; }
+    try { await api("POST", "recording", { on: $("m-rec").dataset.on !== "true", screen: screen(), sound: $("m-rec-sound").checked }); } finally { $("m-rec").disabled = false; }
   }));
   confirmClick($("m-restart"), "Restart now?", async () => {
     await api("POST", "restart", { target: "winstream" });

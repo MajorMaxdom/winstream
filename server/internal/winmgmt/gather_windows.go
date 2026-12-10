@@ -1,4 +1,4 @@
-// Package winmgmt verschiebt Fenster zwischen Monitoren.
+// Package winmgmt moves windows between monitors.
 package winmgmt
 
 import (
@@ -26,7 +26,7 @@ var (
 
 type point struct{ X, Y int32 }
 
-// WINDOWPLACEMENT (44 Bytes)
+// WINDOWPLACEMENT (44 bytes)
 type windowPlacement struct {
 	Length    uint32
 	Flags     uint32
@@ -36,7 +36,7 @@ type windowPlacement struct {
 	NormalPos display.Rect
 }
 
-// Shell-Fenster, die nie verschoben werden dürfen.
+// Shell windows that must never be moved.
 var skipClasses = map[string]bool{
 	"Progman": true, "WorkerW": true, "Shell_TrayWnd": true, "Shell_SecondaryTrayWnd": true,
 }
@@ -47,10 +47,10 @@ const (
 	dwmwaCloaked   = 14
 	swMinimized    = 2 // SW_SHOWMINIMIZED
 	swMaximized    = 3
-	swShowNoActive = 4 // normale Größe, ohne den Fokus zu nehmen
+	swShowNoActive = 4 // normal size, without taking the focus
 )
 
-// Ein einziger Callback für den ganzen Prozess (Windows begrenzt die Zahl der Callbacks).
+// A single callback for the whole process (Windows limits the number of callbacks).
 var (
 	mu       sync.Mutex
 	curTgt   display.Rect
@@ -58,9 +58,9 @@ var (
 	enumCB   = syscall.NewCallback(enumProc)
 )
 
-// Gather holt alle normalen Fenster, deren Mittelpunkt außerhalb von target liegt, auf diesen Monitor.
-// Die Größe bleibt erhalten (höchstens auf den Monitor verkleinert), maximierte Fenster bleiben maximiert.
-// Liefert die Zahl der verschobenen Fenster.
+// Gather moves all normal windows whose centre lies outside target to this monitor.
+// The size is kept (at most shrunk to the monitor), maximized windows stay maximized.
+// Returns the number of moved windows.
 func Gather(target display.Rect) int {
 	mu.Lock()
 	defer mu.Unlock()
@@ -79,8 +79,8 @@ func enumProc(h syscall.Handle, _ uintptr) uintptr {
 		return 1
 	}
 	t, n := curTgt, wp.NormalPos
-	// Es zählt, wo das Fenster wirklich ist: Bei maximierten Fenstern kann NormalPos (die Lage nach dem
-	// Verkleinern) auf einem anderen Monitor liegen. Nur minimierte haben keine echte Lage.
+	// What counts is where the window really is: for maximized windows NormalPos (the place after restoring) can
+	// lie on another monitor. Only minimized ones have no real place.
 	pos := n
 	if wp.ShowCmd != swMinimized {
 		procGetWindowRect.Call(uintptr(h), uintptr(unsafe.Pointer(&pos)))
@@ -95,7 +95,7 @@ func enumProc(h syscall.Handle, _ uintptr) uintptr {
 	}
 	wp.Flags = 0
 	if wp.ShowCmd == swMaximized {
-		// Ein maximiertes Fenster wechselt den Monitor nicht: erst verkleinern und verschieben, dann maximieren.
+		// A maximized window does not change the monitor: first restore and move it, then maximize it.
 		wp.ShowCmd = swShowNoActive
 		procSetWindowPlacement.Call(uintptr(h), uintptr(unsafe.Pointer(&wp)))
 		wp.ShowCmd = swMaximized
@@ -116,7 +116,7 @@ func eligible(h syscall.Handle) bool {
 		return false
 	}
 	if hung, _, _ := procIsHungAppWindow.Call(uintptr(h)); hung != 0 {
-		return false // ein hängendes Programm würde das Holen blockieren
+		return false // a program that hangs would block the gathering
 	}
 	if n, _, _ := procGetWindowTextLength.Call(uintptr(h)); n == 0 {
 		return false
@@ -126,7 +126,7 @@ func eligible(h syscall.Handle) bool {
 	}
 	var cloaked uint32
 	procDwmGetWindowAttr.Call(uintptr(h), dwmwaCloaked, uintptr(unsafe.Pointer(&cloaked)), 4)
-	if cloaked != 0 { // z. B. Apps auf anderen virtuellen Desktops
+	if cloaked != 0 { // for example apps on other virtual desktops
 		return false
 	}
 	buf := make([]uint16, 64)

@@ -39,7 +39,7 @@ const (
 	keyScancode = 0x0008
 )
 
-// Layout von INPUT auf amd64: Typ (4) + Padding (4) + Union (32) = 40 Byte.
+// Layout of INPUT on amd64: type (4) + padding (4) + union (32) = 40 bytes.
 type mouseInput struct {
 	Type      uint32
 	_         uint32
@@ -74,7 +74,7 @@ func sendMouse(dx, dy int32, data, flags uint32) error {
 	return sendInput(unsafe.Pointer(&in), unsafe.Sizeof(in))
 }
 
-// Windows ist der echte Injector per SendInput.
+// Windows is the real injector using SendInput.
 type Windows struct{}
 
 func (Windows) MoveAbs(x, y int32) error {
@@ -99,11 +99,11 @@ func (Windows) Button(b int, down bool) error {
 		flags = pick(down, mouseMiddleDown, mouseMiddleUp)
 	case 2:
 		flags = pick(down, mouseRightDown, mouseRightUp)
-	case 3, 4: // Zurück / Vor
+	case 3, 4: // back / forward
 		flags = pick(down, mouseXDown, mouseXUp)
 		data = uint32(b - 2) // XBUTTON1 = 1, XBUTTON2 = 2
 	default:
-		return fmt.Errorf("Maustaste %d unbekannt", b)
+		return fmt.Errorf("unknown mouse button %d", b)
 	}
 	return sendMouse(0, 0, data, flags)
 }
@@ -144,8 +144,8 @@ func pick(c bool, a, b uint32) uint32 {
 	return b
 }
 
-// Text tippt s als Unicode-Zeichen (KEYEVENTF_UNICODE), unabhängig vom Tastaturlayout.
-// Zeilenumbrüche werden zu Enter, Tabs zu Tab, weil viele Programme Unicode-Steuerzeichen ignorieren.
+// Text types s as Unicode characters (KEYEVENTF_UNICODE), independent of the keyboard layout.
+// Line breaks become Enter and tabs become Tab, because many programs ignore Unicode control characters.
 func (w Windows) Text(s string) error {
 	for _, r := range s {
 		switch r {

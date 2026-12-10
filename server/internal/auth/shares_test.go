@@ -31,7 +31,7 @@ func TestShares(t *testing.T) {
 
 // A guest gets the page and the stream, nothing else.
 func TestGuestAccess(t *testing.T) {
-	a, _, _ := setup(t, "richtig-langes-passwort")
+	a, _, _ := setup(t, "a-really-long-password")
 	tok, _ := a.Shares.Create(0, time.Hour, time.Now())
 	h := a.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}), "/login", "/healthz")
 	for _, c := range []struct {

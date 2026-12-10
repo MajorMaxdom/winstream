@@ -20,15 +20,15 @@ func next(t *testing.T, c *Client) *Frame {
 func TestClientStartsWithKeyframe(t *testing.T) {
 	c := NewClient()
 	if c.Push(&Frame{Key: false}) {
-		t.Fatal("kein IDR erwartet, Hub.Add fordert ihn an")
+		t.Fatal("no IDR expected, Hub.Add requests it")
 	}
 	if next(t, c) != nil {
-		t.Fatal("Delta vor erstem Keyframe darf nicht gesendet werden")
+		t.Fatal("delta before the first keyframe must not be sent")
 	}
 	k := &Frame{Key: true}
 	c.Push(k)
 	if next(t, c) != k {
-		t.Fatal("Keyframe erwartet")
+		t.Fatal("expected a keyframe")
 	}
 }
 
@@ -41,19 +41,19 @@ func TestClientBuffersShortStall(t *testing.T) {
 		d := &Frame{}
 		deltas = append(deltas, d)
 		if c.Push(d) {
-			t.Fatal("kurzer Stau darf keinen IDR auslösen")
+			t.Fatal("a short backlog must not cause an IDR")
 		}
 	}
 	if next(t, c) != k {
-		t.Fatal("Reihenfolge: zuerst Keyframe")
+		t.Fatal("order: keyframe first")
 	}
 	for _, d := range deltas {
 		if next(t, c) != d {
-			t.Fatal("Deltas in Reihenfolge erwartet")
+			t.Fatal("expected deltas in order")
 		}
 	}
 	if c.Dropped != 0 {
-		t.Fatalf("nichts verworfen erwartet, dropped=%d", c.Dropped)
+		t.Fatalf("expected nothing dropped, dropped=%d", c.Dropped)
 	}
 }
 
@@ -63,28 +63,28 @@ func TestClientDropsWhenQueueFull(t *testing.T) {
 	for i := 0; i < MaxQueue-1; i++ {
 		c.Push(&Frame{})
 	}
-	// Puffer voll: der nächste Frame verwirft alles und fordert einmal einen IDR an.
+	// Buffer full: the next frame drops everything and requests one IDR.
 	if !c.Push(&Frame{}) {
-		t.Fatal("IDR-Anforderung erwartet")
+		t.Fatal("expected an IDR request")
 	}
 	if c.Push(&Frame{}) {
-		t.Fatal("IDR nur einmal pro Verlust anfordern")
+		t.Fatal("request an IDR only once per loss")
 	}
 	if next(t, c) != nil {
-		t.Fatal("nach Verlust nur Keyframes")
+		t.Fatal("only keyframes after a loss")
 	}
 	k := &Frame{Key: true}
 	c.Push(k)
 	if next(t, c) != k {
-		t.Fatal("Keyframe nach Verlust erwartet")
+		t.Fatal("keyframe expected after a loss")
 	}
 	if c.Dropped != MaxQueue+1 {
-		t.Fatalf("dropped=%d, erwartet %d", c.Dropped, MaxQueue+1)
+		t.Fatalf("dropped=%d, want %d", c.Dropped, MaxQueue+1)
 	}
 	d := &Frame{}
 	c.Push(d)
 	if next(t, c) != d {
-		t.Fatal("Deltas nach Keyframe wieder erlaubt")
+		t.Fatal("deltas are allowed again after a keyframe")
 	}
 }
 
@@ -94,10 +94,10 @@ func TestKeyframeFlushesBacklog(t *testing.T) {
 	c.Push(&Frame{})
 	k2 := &Frame{Key: true}
 	if c.Push(k2) {
-		t.Fatal("Keyframe ersetzt Rückstand ohne IDR")
+		t.Fatal("a keyframe replaces the backlog without an IDR")
 	}
 	if next(t, c) != k2 || next(t, c) != nil {
-		t.Fatal("nur der neueste Keyframe darf übrig sein")
+		t.Fatal("only the newest keyframe may be left")
 	}
 }
 
@@ -107,11 +107,11 @@ func TestTextsBeforeFrames(t *testing.T) {
 	c.SendText([]byte("cfg"))
 	txt, _, _ := c.Next(context.Background())
 	if string(txt) != "cfg" {
-		t.Fatal("Textnachricht zuerst")
+		t.Fatal("text message first")
 	}
 }
 
-// Ton geht vor Bild, und bei Stau fällt der älteste Ton weg.
+// Sound goes before picture, and in a backlog the oldest sound is dropped.
 func TestClientAudio(t *testing.T) {
 	c := NewClient()
 	k := &Frame{Key: true}
@@ -121,10 +121,10 @@ func TestClientAudio(t *testing.T) {
 	}
 	for i := range MaxAudio {
 		if f := next(t, c); f == nil || len(f.Msg) != 1 || f.Msg[0] != byte(i+5) {
-			t.Fatalf("Paket %d: %+v", i, f)
+			t.Fatalf("packet %d: %+v", i, f)
 		}
 	}
 	if next(t, c) != k {
-		t.Fatal("danach das Bild")
+		t.Fatal("then the picture")
 	}
 }

@@ -1,47 +1,47 @@
-# winstream-Konfiguration. Kopieren nach config.yaml (wird nicht eingecheckt).
-# Relative Pfade gelten relativ zu dieser Datei.
+# winstream configuration. Copy to config.yaml (which is never committed).
+# Relative paths are relative to this file.
 
-listen: ":8443"          # Zugriff nur aus dem LAN: regelt die Firewall (scripts/firewall.ps1), die IP kommt per DHCP
-data_dir: "data"         # selbstsigniertes Zertifikat u. a.
-ffmpeg: "ffmpeg"         # FFmpeg 8.0.x: 8.1+ braucht NVENC-API 13.1 (Treiber >= 610, nicht mehr für Pascal)
+listen: ":8443"          # LAN access only: the firewall takes care of it (scripts/firewall.ps1)
+data_dir: "data"         # self-signed certificate, password hash, log
+ffmpeg: "ffmpeg"         # FFmpeg 8.0.x: 8.1+ needs NVENC API 13.1 (driver >= 610, no longer available for Pascal)
 
 tls:
-  mode: "self"           # self = selbstsigniert | file = cert/key | off = HTTP (nur hinter Caddy)
+  mode: "self"           # self = self-signed | file = cert/key | off = HTTP (only behind a proxy such as Caddy)
   cert: ""
   key: ""
 
-# Adressen oder Netze (CIDR) der Reverse-Proxys, deren X-Forwarded-For gilt (docs/caddy.md).
-# Nur die Adresse von Caddy eintragen, nie das ganze LAN: Sonst lässt sich die Wartezeit nach Fehlversuchen umgehen.
+# Addresses or networks (CIDR) of the reverse proxies whose X-Forwarded-For counts (docs/caddy.md).
+# Only enter the address of the proxy, never the whole LAN: otherwise the delay after wrong passwords can be bypassed.
 trusted_proxies: []
 
 capture:
-  adapter: -1            # DXGI-Adapter, -1 = erste NVIDIA-GPU automatisch
-  output: 0              # Monitor am Adapter
-  framerate: 120         # deutlich über der Monitorfrequenz, sonst schwebt der Takt (60 Hz ruckelt messbar)
-  width: 0               # 0/0 = native Auflösung; sonst GPU-Skalierung (scale_d3d11)
+  adapter: -1            # DXGI adapter, -1 = first NVIDIA GPU
+  output: 0              # monitor at the adapter
+  framerate: 120         # clearly above the monitor frequency, otherwise the clocks drift against each other (60 Hz stutters measurably)
+  width: 0               # 0/0 = native resolution; otherwise scaled on the GPU (scale_d3d11)
   height: 0
   draw_mouse: true
-  dup_frames: true       # konstanter Takt hält WLAN wach und Decoder-Puffer kurz; false = nur Änderungen senden
+  dup_frames: true       # a constant rhythm keeps Wi-Fi awake and decoder buffers short; false = only send changes
 
 encoder:
-  preset: "p1"           # p1 (schnellste) bis p7
+  preset: "p1"           # p1 (fastest) to p7
   tune: "ull"            # ull = ultra low latency, ll = low latency
-  rc: "vbr"              # vbr | cbr (cbr füllt jedes Frame auf, auch bei ruhigem Bild)
-  chroma: "auto"         # auto = volle Farbauflösung (4:4:4, farbiger Text scharf), wenn der Browser mitkommt | 420 = nie
-  bitrate: "40M"         # bezogen auf framerate 120: real max. ~20-25 Mbit/s
-  bufsize: "5M"          # kleiner Puffer = gleichmäßigere Framegrößen
-  gop: 600               # lange GOP; IDR bei Bedarf per Encoder-Neustart
+  rc: "vbr"              # vbr | cbr (cbr pads every frame, even with a still picture)
+  chroma: "auto"         # auto = full colour resolution (4:4:4, sharp coloured text) if the browser can keep up | 420 = never
+  bitrate: "40M"         # relates to framerate 120: about 20-25 Mbit/s at most in practice
+  bufsize: "5M"          # small buffer = more even frame sizes
+  gop: 600               # long GOP; an IDR is made on demand by restarting the encoder
 
 screens:
-  # auto: Beim Verbinden wird per DDC/CI geprüft, ob die physischen Monitore an der GPU eingeschaltet sind.
-  #       An  → die physischen Monitore streamen (Bildschirm 1 = Hauptbildschirm, 2 = nächster).
-  #       Aus → virtuelle Monitore (SudoVDA) in Größe des Browserfensters; Bildschirm 1 wird Hauptbildschirm.
-  #       Wird auch im laufenden Betrieb geprüft (alle 5 s).
-  # physical | virtual erzwingen den Modus.
+  # auto: checks over DDC/CI whether the physical monitors at the GPU are switched on.
+  #       On  → stream the physical monitors (screen 1 = primary screen, 2 = next one).
+  #       Off → virtual monitors (SudoVDA) in the size of the browser window; screen 1 becomes the primary screen.
+  #       Also checked while running (every 5 s).
+  # physical | virtual force the mode.
   mode: "auto"
-  max: 2                 # gleichzeitige Bildschirme (je ein Browserfenster, je ein Encoder)
-  refresh: 120           # Hz der virtuellen Monitore; 60 geht auch, kostet aber rund 11 ms Latenz (docs/messung.md)
-  framerate: 60          # Bilder/s im Stream, höchstens capture.framerate
-  idle: 15               # Sekunden, die ein virtueller Monitor nach dem Trennen bestehen bleibt
-  hidpi: true            # Auflösung nach Display-Pixeln (Retina, Handy), Windows-Skalierung passend dazu
-  max_pixels: 3686400    # Obergrenze Breite × Höhe (2560×1440), damit die P620 mitkommt
+  max: 2                 # screens at the same time (one browser window and one encoder each)
+  refresh: 120           # Hz of the virtual monitors; 60 works too but costs about 11 ms of latency (docs/measurements.md)
+  framerate: 60          # pictures per second in the stream, at most capture.framerate
+  idle: 15               # seconds a virtual monitor stays after disconnecting
+  hidpi: true            # resolution in display pixels (Retina, phones), with matching Windows scaling
+  max_pixels: 3686400    # upper limit of width × height (2560×1440), so that the GPU keeps up

@@ -10,12 +10,12 @@ import (
 	"winstream/server/internal/display"
 )
 
-// Messuhr für die Glass-to-Glass-Latenz: ein kleines, immer obenliegendes Fenster oben links auf dem
-// gestreamten Bildschirm zeigt die Serverzeit als Strichcode. Der Browser liest ihn aus dem dekodierten Bild
-// und vergleicht mit der (per Ping synchronisierten) Serverzeit.
+// Measuring clock for the glass-to-glass latency: a small window, always on top, in the upper left corner of the
+// streamed screen shows the server time as a bar code. The browser reads it from the decoded picture and compares
+// it with the server time (synchronized by ping).
 //
-// Strichcode: ClockCells Zellen à ClockCell×ClockHeight Pixel, Zelle 0 weiß, Zelle 1 schwarz (Erkennung),
-// danach 32 Bit der Serverzeit in Millisekunden (UnixMilli mod 2^32), höchstwertiges Bit zuerst, weiß = 1.
+// Bar code: ClockCells cells of ClockCell×ClockHeight pixels each, cell 0 white, cell 1 black (detection), then
+// 32 bits of the server time in milliseconds (UnixMilli mod 2^32), most significant bit first, white = 1.
 const (
 	ClockCell   = 8
 	ClockHeight = 16
@@ -67,14 +67,14 @@ type msgT struct {
 	_       uint32
 }
 
-// Clock ist eine laufende Messuhr.
+// Clock is a running measuring clock.
 type Clock struct {
 	stop chan struct{}
 	done chan struct{}
 }
 
-// StartClock zeigt die Messuhr oben links auf dem Bildschirm, dessen Position rect liefert
-// (wird jede Sekunde neu abgefragt, falls der Bildschirm ersetzt wird).
+// StartClock shows the measuring clock in the upper left corner of the screen whose position rect returns
+// (asked again every second, in case the screen gets replaced).
 func StartClock(rect func() (display.Rect, error)) *Clock {
 	c := &Clock{stop: make(chan struct{}), done: make(chan struct{})}
 	go c.run(rect)
@@ -88,7 +88,7 @@ func (c *Clock) Stop() {
 
 func (c *Clock) run(rect func() (display.Rect, error)) {
 	defer close(c.done)
-	runtime.LockOSThread() // Fenster gehören zum Thread, der sie erzeugt
+	runtime.LockOSThread() // windows belong to the thread that creates them
 	defer runtime.UnlockOSThread()
 
 	clockClassOnce.Do(func() {
@@ -147,9 +147,9 @@ func (c *Clock) run(rect func() (display.Rect, error)) {
 		}
 		procReleaseDC.Call(hwnd, dc)
 		t0 := time.Now()
-		procDwmFlush.Call() // bis zur nächsten Komposition warten (Takt des Monitors)
+		procDwmFlush.Call() // wait for the next composition (rate of the monitor)
 		if time.Since(t0) < time.Millisecond {
-			time.Sleep(4 * time.Millisecond) // DwmFlush blockiert nicht (keine Komposition): nicht durchdrehen
+			time.Sleep(4 * time.Millisecond) // DwmFlush does not block (no composition): do not spin
 		}
 		for {
 			if r, _, _ := procPeekMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0, 1); r == 0 { // PM_REMOVE

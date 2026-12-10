@@ -1,5 +1,5 @@
-// smoketest verbindet sich wie ein Browser mit winstream und prüft das Abnahmekriterium von Etappe 1:
-// Verbindungsaufbau (bis zum ersten Keyframe) unter 2 s und mindestens 30 fps stabil.
+// smoketest connects to winstream like a browser and checks the acceptance criterion of stage 1:
+// connecting (until the first keyframe) takes less than 2 s, and at least 30 fps are stable.
 package main
 
 import (
@@ -18,40 +18,40 @@ import (
 )
 
 func main() {
-	url := flag.String("url", "wss://localhost:8443/ws", "WebSocket-URL")
-	dur := flag.Duration("d", 30*time.Second, "Messdauer")
-	minFPS := flag.Float64("min-fps", 30, "Mindest-fps (jede Sekunde)")
-	maxConnect := flag.Duration("max-connect", 2*time.Second, "maximale Zeit bis zum ersten Keyframe")
-	inputTest := flag.Bool("input", false, "Eingabetest: Maus und Tastatur senden und lokal prüfen (bewegt den Mauszeiger!)")
-	// Standard an: Ohne Änderungen am Bild entstehen keine Frames (dup_frames: false), die fps-Messung wäre sinnlos.
-	flag.BoolVar(&wiggle, "wiggle", true, "während der Messung die Maus per WebSocket im Kreis bewegen (125 Hz)")
-	clipTest := flag.Bool("clip", false, "Zwischenablage prüfen (überschreibt sie!)")
-	adapter := flag.Int("adapter", -1, "DXGI-Adapter des gestreamten Monitors (für -input), -1 = NVIDIA automatisch")
-	screen := flag.Int("screen", 0, "Bildschirm (0 = Hauptbildschirm)")
-	flag.IntVar(&sizeW, "w", 1600, "gemeldete Fensterbreite (virtuelle Monitore)")
-	flag.IntVar(&sizeH, "h", 900, "gemeldete Fensterhöhe (virtuelle Monitore)")
-	flag.Float64Var(&sizeDPR, "dpr", 1, "gemeldete Pixeldichte (devicePixelRatio)")
-	flag.StringVar(&resizeTo, "resize", "", "nach der halben Messdauer diese Größe melden, z. B. 1080x1920")
-	flag.IntVar(&sizeZoom, "zoom", 100, "gewählte Skalierung in Prozent")
-	flag.StringVar(&authFile, "auth", `C:\src\winstream\data\auth.json`, "Passwortdatei des Servers (für die lokale Anmeldung)")
+	url := flag.String("url", "wss://localhost:8443/ws", "WebSocket URL")
+	dur := flag.Duration("d", 30*time.Second, "duration of the measurement")
+	minFPS := flag.Float64("min-fps", 30, "minimum fps (every second)")
+	maxConnect := flag.Duration("max-connect", 2*time.Second, "maximum time until the first keyframe")
+	inputTest := flag.Bool("input", false, "input test: send mouse and keyboard and check locally (moves the mouse pointer!)")
+	// On by default: without changes in the picture there are no frames (dup_frames: false), measuring fps would be pointless.
+	flag.BoolVar(&wiggle, "wiggle", true, "move the mouse in a circle through the WebSocket while measuring (125 Hz)")
+	clipTest := flag.Bool("clip", false, "check the clipboard (overwrites it!)")
+	adapter := flag.Int("adapter", -1, "DXGI adapter of the streamed monitor (for -input), -1 = find NVIDIA automatically")
+	screen := flag.Int("screen", 0, "screen (0 = primary screen)")
+	flag.IntVar(&sizeW, "w", 1600, "reported window width (virtual monitors)")
+	flag.IntVar(&sizeH, "h", 900, "reported window height (virtual monitors)")
+	flag.Float64Var(&sizeDPR, "dpr", 1, "reported pixel density (devicePixelRatio)")
+	flag.StringVar(&resizeTo, "resize", "", "report this size after half of the measurement, for example 1080x1920")
+	flag.IntVar(&sizeZoom, "zoom", 100, "chosen scaling in percent")
+	flag.StringVar(&authFile, "auth", `C:\src\winstream\data\auth.json`, "password file of the server (for the local sign-in)")
 	flag.Parse()
 	*url = fmt.Sprintf("%s?screen=%d", *url, *screen)
 	if *clipTest {
 		if err := runClip(*url); err != nil {
-			fmt.Fprintln(os.Stderr, "FEHLER:", err)
+			fmt.Fprintln(os.Stderr, "FAILED:", err)
 			os.Exit(1)
 		}
 		return
 	}
 	if *inputTest {
 		if err := runInput(*url, *adapter); err != nil {
-			fmt.Fprintln(os.Stderr, "FEHLER:", err)
+			fmt.Fprintln(os.Stderr, "FAILED:", err)
 			os.Exit(1)
 		}
 		return
 	}
 	if err := run(*url, *dur, *minFPS, *maxConnect); err != nil {
-		fmt.Fprintln(os.Stderr, "FEHLER:", err)
+		fmt.Fprintln(os.Stderr, "FAILED:", err)
 		os.Exit(1)
 	}
 }
@@ -86,12 +86,12 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 			time.Sleep(dur / 2)
 			b, _ := json.Marshal(map[string]any{"type": "size", "w": w, "h": h, "dpr": sizeDPR, "zoom": sizeZoom})
 			_ = conn.Write(ctx, websocket.MessageText, b)
-			fmt.Printf("Größe gemeldet   %dx%d\n", w, h)
+			fmt.Printf("size reported    %dx%d\n", w, h)
 		}()
 	}
 
 	var (
-		gaps      []float64 // ms zwischen aufeinanderfolgenden Frames
+		gaps      []float64 // ms between consecutive frames
 		sizes     []int
 		keySizes  []int
 		lastAt    time.Time
@@ -109,7 +109,7 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 	for {
 		typ, b, err := conn.Read(ctx)
 		if err != nil {
-			return fmt.Errorf("lesen: %w", err)
+			return fmt.Errorf("read: %w", err)
 		}
 		now := time.Now()
 		if typ == websocket.MessageText {
@@ -123,7 +123,7 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 				case "config":
 					codec = m.Codec
 				case "screen":
-					fmt.Printf("Bildschirm       %s %s %dx%d, Skalierung %d %%\n", m.Mode, m.Name, m.W, m.H, m.Scale)
+					fmt.Printf("screen           %s %s %dx%d, scaling %d %%\n", m.Mode, m.Name, m.W, m.H, m.Scale)
 				case "error":
 					return fmt.Errorf("Server: %s", m.Text)
 				}
@@ -137,7 +137,7 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 		seq := binary.BigEndian.Uint32(b[10:14])
 		if firstKey == 0 {
 			if !key {
-				return fmt.Errorf("erster Frame ist kein Keyframe")
+				return fmt.Errorf("the first frame is not a keyframe")
 			}
 			firstKey = now.Sub(start)
 			measStart = now
@@ -162,7 +162,7 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 			gaps = append(gaps, float64(now.Sub(lastAt).Microseconds())/1000)
 		}
 		lastAt = now
-		// Server und Test laufen auf demselben Rechner: gleiche Uhr.
+		// Server and test run on the same computer: same clock.
 		transitUs = append(transitUs, now.UnixMicro()-int64(binary.BigEndian.Uint64(b[2:10])))
 	}
 
@@ -177,10 +177,10 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 	pct := func(p float64) float64 { return float64(transitUs[int(p*float64(len(transitUs)-1))]) / 1000 }
 
 	fmt.Printf("Codec            %s\n", codec)
-	fmt.Printf("Aufbau           %d ms (bis erster Keyframe)\n", firstKey.Milliseconds())
-	fmt.Printf("Frames           %d in %s, %.1f fps im Mittel, min %d fps/s\n", frames, dur, float64(frames)/dur.Seconds(), minSec)
+	fmt.Printf("connecting       %d ms (until the first keyframe)\n", firstKey.Milliseconds())
+	fmt.Printf("frames           %d in %s, %.1f fps on average, min %d fps/s\n", frames, dur, float64(frames)/dur.Seconds(), minSec)
 	fmt.Printf("Bitrate          %.1f Mbit/s\n", float64(bytes*8)/dur.Seconds()/1e6)
-	fmt.Printf("Keyframes        %d, Lücken in Sequenz %d\n", keys, seqGaps)
+	fmt.Printf("keyframes        %d, gaps in the sequence %d\n", keys, seqGaps)
 	fmt.Printf("Server->Client   p50 %.2f ms, p95 %.2f ms, max %.2f ms\n", pct(0.5), pct(0.95), pct(1))
 	sort.Float64s(gaps)
 	g := func(p float64) float64 { return gaps[int(p*float64(len(gaps)-1))] }
@@ -193,7 +193,7 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 		}
 		return n
 	}
-	fmt.Printf("Frame-Abstand    p50 %.1f ms, p99 %.1f ms, max %.1f ms; >25 ms: %d, >40 ms: %d\n",
+	fmt.Printf("frame gap        p50 %.1f ms, p99 %.1f ms, max %.1f ms; >25 ms: %d, >40 ms: %d\n",
 		g(0.5), g(0.99), g(1), over(25), over(40))
 	sort.Ints(sizes)
 	if len(sizes) > 0 {
@@ -206,15 +206,15 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 
 	var fails []string
 	if firstKey > maxConnect {
-		fails = append(fails, fmt.Sprintf("Aufbau %v > %v", firstKey.Round(time.Millisecond), maxConnect))
+		fails = append(fails, fmt.Sprintf("connecting %v > %v", firstKey.Round(time.Millisecond), maxConnect))
 	}
 	if float64(minSec) < minFPS {
 		fails = append(fails, fmt.Sprintf("min %d fps/s < %.0f", minSec, minFPS))
 	}
 	if len(fails) > 0 {
-		return fmt.Errorf("Abnahme nicht erfüllt: %v", fails)
+		return fmt.Errorf("criteria not met: %v", fails)
 	}
-	fmt.Println("OK: Abnahmekriterien Etappe 1 (Aufbau, fps) erfüllt")
+	fmt.Println("OK: criteria of stage 1 (connecting, fps) met")
 	return nil
 }
 
@@ -224,7 +224,7 @@ var (
 	resizeTo     string
 )
 
-// sendSize meldet den Bildschirm an (wie der Browser direkt nach dem Verbinden).
+// sendSize attaches to the screen (like the browser right after connecting).
 func sendSize(ctx context.Context, conn *websocket.Conn) error {
 	b, _ := json.Marshal(map[string]any{"type": "size", "w": sizeW, "h": sizeH, "dpr": sizeDPR, "zoom": sizeZoom})
 	return conn.Write(ctx, websocket.MessageText, b)

@@ -95,7 +95,7 @@ button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { d
   background: #000;
 }
 
-/* Bild immer seitenrichtig ins Fenster einpassen (verkleinern und vergrößern). */
+/* Always fit the picture into the window with the right aspect ratio (shrink and enlarge). */
 #screen {
   position: absolute;
   inset: 0;
@@ -105,7 +105,7 @@ button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { d
   object-fit: contain;
   image-rendering: auto;
   outline: none;
-  cursor: none; /* cursor.js setzt den Zeiger von Windows */
+  cursor: none; /* cursor.js sets the pointer from Windows */
 }
 
 #cursor { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
@@ -211,6 +211,8 @@ button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { d
 #manage button:focus-visible, #manage a:focus-visible, #manage select:focus-visible, #message button:focus-visible { outline: 1px solid var(--accent); }
 #manage button:disabled { opacity: 0.35; cursor: default; border-color: var(--border); }
 #manage button.armed, #m-rec[data-on="true"] { color: var(--err); border-color: var(--err); }
+#manage label { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+#manage input[type="checkbox"] { height: auto; margin: 0; accent-color: var(--accent); }
 #m-link { width: 100%; margin-top: 6px; font-family: var(--mono) !important; }
 #message button { margin-left: 12px; }
 #message button[hidden] { display: none; }
@@ -236,7 +238,7 @@ body.guest :is(#zoom, #btn-switch, #btn-screen, #btn-kbd, #btn-monitors, #btn-ga
   pointer-events: none;
 }
 
-/* Vollbild: Leiste wird zum ausklappbaren Seitenmenü links (wie die noVNC-Konsole). */
+/* Full screen: the bar becomes a side menu on the left that can be opened (like the noVNC console). */
 #handle { display: none; }
 .when-fullscreen { display: none; }
 body.fullscreen .when-fullscreen { display: block; }
@@ -293,7 +295,7 @@ body.fullscreen #bar.open #handle svg { transform: rotate(180deg); }
   stroke-linejoin: round;
 }
 
-/* ---- Touch-Geräte ---- */
+/* ---- Touch devices ---- */
 #screen { touch-action: none; }
 html, body { overscroll-behavior: none; }
 button.icon.touch-only { display: none; }
@@ -302,7 +304,7 @@ body.touch button.icon.touch-only { display: inline-grid; }
 #btn-clip[data-result="error"] { color: var(--err); }
 body.touch #btn-lock { display: none; }
 body.kbd-open #btn-kbd { color: var(--accent); }
-/* Unsichtbares Feld für die Bildschirmtastatur. 16px verhindert das automatische Zoomen von iOS. */
+/* Invisible field for the on-screen keyboard. 16px prevents the automatic zoom of iOS. */
 #kbd {
   position: fixed;
   left: 0;
@@ -317,7 +319,7 @@ body.kbd-open #btn-kbd { color: var(--accent); }
   pointer-events: none;
 }
 
-/* ---- Anmeldung ---- */
+/* ---- Sign-in ---- */
 body.login { align-items: center; justify-content: center; }
 body.login form {
   display: flex;

@@ -1,4 +1,4 @@
-// Package httpserver liefert das Web-Frontend aus und bedient den WebSocket-Stream.
+// Package httpserver serves the web frontend and the WebSocket stream.
 package httpserver
 
 import (
@@ -32,10 +32,10 @@ type Server struct {
 	Log      *slog.Logger
 	Screens  *screens.Manager
 	Static   fs.FS
-	NewInput func(rect func() (display.Rect, error)) *input.Session // nil = Eingabe aus
+	NewInput func(rect func() (display.Rect, error)) *input.Session // nil = no input
 	Version  string
-	Clip     *clipboard.Clipboard // nil = keine gemeinsame Zwischenablage
-	Audio    *audio.Streamer      // nil = kein Ton
+	Clip     *clipboard.Clipboard // nil = no shared clipboard
+	Audio    *audio.Streamer      // nil = no sound
 	Mic      *audio.Mic           // nil = no microphone
 	Cursor   *cursor.Watcher
 	Auth     *auth.Auth
@@ -43,7 +43,7 @@ type Server struct {
 	Started  time.Time
 	Recorder *record.Recorder
 	Restart  func(target string) error // nil = not possible
-	// TrustedProxies: nur von diesen Adressen gilt X-Forwarded-For.
+	// TrustedProxies: X-Forwarded-For is only trusted from these addresses.
 	TrustedProxies []netip.Prefix
 
 	viewers viewers
@@ -53,7 +53,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	static := http.FileServerFS(s.Static)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
-		// Eingebettete Dateien haben kein Änderungsdatum: ohne no-cache liefe nach Updates alter Code.
+		// Embedded files have no modification date: without no-cache old code would run after updates.
 		w.Header().Set("Cache-Control", "no-cache")
 		static.ServeHTTP(w, r)
 	})
@@ -71,8 +71,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /ws", s.handleWS)
 	s.routes(mux)
 	mux.HandleFunc("GET /healthz", s.handleHealth)
-	// Fremde Webseiten dürfen weder anmelden (CrossOriginProtection) noch den WebSocket öffnen
-	// (websocket.Accept prüft den Origin) noch winstream in einen Frame einbetten.
+	// Foreign web pages must neither sign in (CrossOriginProtection) nor open the WebSocket
+	// (websocket.Accept checks the origin) nor embed winstream in a frame.
 	h := http.NewCrossOriginProtection().Handler(mux)
 	h = s.Auth.Middleware(h, "/login", "/login.js", "/style.css", "/healthz", "/view")
 	h = realIP(h, s.TrustedProxies)
@@ -86,7 +86,7 @@ func (s *Server) Handler() http.Handler {
 
 const writeTimeout = 3 * time.Second
 
-// closeMode sagt dem Browser, dass die physischen Monitore ein- oder ausgeschaltet wurden.
+// closeMode tells the browser that the physical monitors were switched on or off.
 const closeMode websocket.StatusCode = 4001
 
 // msgMic is the first byte of a binary message with microphone sound (48 kHz, mono, 16 bit).
@@ -95,19 +95,19 @@ const msgMic = 1
 type clientMsg struct {
 	input.Msg
 	T    int64   `json:"t"`
-	W    int     `json:"w"` // "size": Fenstergröße des Clients
+	W    int     `json:"w"` // "size": window size of the client
 	H    int     `json:"h"`
-	DPR  float64 `json:"dpr"`  // "size": devicePixelRatio des Clients
-	Zoom int     `json:"zoom"` // "size": gewählte Skalierung in Prozent (0 = 100)
+	DPR  float64 `json:"dpr"`  // "size": devicePixelRatio of the client
+	Zoom int     `json:"zoom"` // "size": chosen scaling in percent (0 = 100)
 	Prefs
 }
 
-// Prefs sind die Einstellungen des Browsers in "size" und "settings".
+// Prefs are the browser's settings in "size" and "settings".
 type Prefs struct {
-	Full bool `json:"full"`   // volle Farbauflösung (4:4:4)
-	Mbit int  `json:"mbit"`   // 0 = wie konfiguriert
-	FPS  int  `json:"fps"`    // 0 = wie konfiguriert
-	Cur  bool `json:"cursor"` // zeichnet den Mauszeiger selbst
+	Full bool `json:"full"`   // full colour resolution (4:4:4)
+	Mbit int  `json:"mbit"`   // 0 = as configured
+	FPS  int  `json:"fps"`    // 0 = as configured
+	Cur  bool `json:"cursor"` // draws the mouse pointer itself
 }
 
 func (p Prefs) stream() stream.Prefs {
@@ -133,10 +133,10 @@ func jsonIndent(v any) []byte {
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
-		s.Log.Warn("WebSocket-Accept", "err", err)
+		s.Log.Warn("WebSocket accept", "err", err)
 		return
 	}
-	conn.SetReadLimit(4 << 20) // Text aus der Zwischenablage (höchstens clipboard.MaxText Zeichen)
+	conn.SetReadLimit(4 << 20) // text from the clipboard (at most clipboard.MaxText characters)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 
@@ -155,7 +155,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	c := stream.NewClient()
 	c.Passive = guest
 	log := s.Log.With("remote", r.RemoteAddr, "screen", idx)
-	log.Info("Client verbunden")
+	log.Info("client connected")
 	vw := newViewer(c, idx, r, start)
 	vw.end = func(reason string) {
 		_ = conn.Close(closeEnded, reason)
@@ -190,7 +190,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	// Die Seite lädt sich neu, wenn sie zu einer älteren Serverversion gehört.
+	// The page reloads itself if it belongs to an older server version.
 	c.SendText(jsonMsg(map[string]any{"type": "hello", "version": s.Version, "users": s.Screens.Users(idx), "guest": guest,
 		"mic": s.Mic != nil && !guest && s.Mic.Available()}))
 	c.SendText(s.recMsg())
@@ -209,7 +209,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	defer follow.set(false)
 	defer s.Cursor.Subscribe(follow.event)()
 
-	// Der Bildschirm wird erst mit der ersten "size"-Nachricht angemeldet (virtuelle Monitore brauchen die Größe).
+	// The screen is only registered with the first "size" message (virtual monitors need the size).
 	var hub *stream.Hub
 	var changed <-chan struct{}
 	defer func() {
@@ -218,15 +218,15 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			s.Screens.Detach(idx, changed)
 		}
 		sent, dropped := c.Counts()
-		log.Info("Client getrennt", "dauer", time.Since(start).Round(time.Second), "gesendet", sent, "verworfen", dropped)
+		log.Info("client disconnected", "duration", time.Since(start).Round(time.Second), "sent", sent, "dropped", dropped)
 	}()
 
-	// Lesen: Steuernachrichten und Eingaben vom Browser.
+	// Reading: control messages and input from the browser.
 	readerDone := make(chan struct{})
-	defer func() { <-readerDone }() // läuft vor in.Release: keine Eingabe mehr nach dem Loslassen
+	defer func() { <-readerDone }() // runs before in.Release: no more input after releasing the keys
 	var stopAudio, stopMic func()
 	var writeMic func([]byte)
-	paused := false // der Browser zeigt die Seite gerade nicht an
+	paused := false // the browser is not showing the page at the moment
 	go func() {
 		defer close(readerDone)
 		defer cancel()
@@ -258,9 +258,9 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 					continue
 				}
 				if err := in.Handle(m.Msg); err != nil && !inputErrLogged {
-					// Typisch: UAC-Dialog oder Sperrbildschirm aktiv (Secure Desktop).
+					// Typically a UAC dialog or the lock screen is active (secure desktop).
 					inputErrLogged = true
-					log.Warn("Eingabe fehlgeschlagen", "type", m.Type, "err", err)
+					log.Warn("input failed", "type", m.Type, "err", err)
 				}
 				continue
 			}
@@ -292,15 +292,15 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 					}
 					h, info, ch, err := attach()
 					if err != nil {
-						log.Warn("Bildschirm nicht verfügbar", "err", err)
+						log.Warn("screen not available", "err", err)
 						c.SendText(jsonMsg(map[string]string{"type": "error", "text": err.Error()}))
 						continue
 					}
 					hub, changed = h, ch
-					go func() { // Moduswechsel: trennen, der Browser verbindet sich neu
+					go func() { // mode change: disconnect, the browser connects again
 						select {
 						case <-ch:
-							_ = conn.Close(closeMode, "Moduswechsel")
+							_ = conn.Close(closeMode, "mode change")
 							cancel()
 						case <-ctx.Done():
 						}
@@ -308,22 +308,22 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 					c.SendText(jsonMsg(info))
 					hub.SetPrefs(c, m.Prefs.stream())
 					hub.Add(c)
-					log.Info("Bildschirm angemeldet", "modus", info.Mode, "name", info.Name, "size", fmt.Sprintf("%dx%d", info.W, info.H), "skalierung", info.Scale,
-						"fenster", fmt.Sprintf("%dx%d@%g", m.W, m.H, m.DPR), "einstellungen", fmt.Sprintf("%+v", m.Prefs))
+					log.Info("screen attached", "mode", info.Mode, "name", info.Name, "size", fmt.Sprintf("%dx%d", info.W, info.H), "scaling", info.Scale,
+						"window", fmt.Sprintf("%dx%d@%g", m.W, m.H, m.DPR), "settings", fmt.Sprintf("%+v", m.Prefs))
 				} else {
 					info, changed, err := s.Screens.Resize(idx, m.W, m.H, m.DPR, m.Zoom)
 					if err != nil {
-						log.Warn("Größe ändern", "err", err)
+						log.Warn("change size", "err", err)
 					}
 					if changed {
-						log.Info("Bildschirmgröße geändert", "size", fmt.Sprintf("%dx%d", info.W, info.H), "skalierung", info.Scale)
+						log.Info("screen size changed", "size", fmt.Sprintf("%dx%d", info.W, info.H), "scaling", info.Scale)
 					}
 					c.SendText(jsonMsg(info))
 				}
 			case "idr":
 				if hub != nil {
 					c.WantKey()
-					if m.Code == "Decoder-Rückstau" {
+					if m.Code == "decoder backlog" {
 						hub.Overloaded()
 					} else {
 						hub.RequestIDR("Browser: " + m.Code)
@@ -335,7 +335,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				if hub == nil || paused == !m.Down {
 					continue
 				}
-				// Aus Sicht des Encoders geht und kommt der Client; der Bildschirm bleibt angemeldet (kein Detach).
+				// For the encoder the client leaves and returns; the screen stays registered (no Detach).
 				if paused = !m.Down; paused {
 					hub.Remove(c)
 					c.WantKey()
@@ -343,10 +343,10 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 					hub.Add(c)
 				}
 				s.viewers.update(func() { vw.paused = paused })
-				log.Info("Fenster sichtbar", "ja", m.Down)
+				log.Info("window visible", "visible", m.Down)
 			case "settings":
 				if hub != nil {
-					log.Info("Einstellungen", "werte", fmt.Sprintf("%+v", m.Prefs), "grund", m.Code)
+					log.Info("settings", "values", fmt.Sprintf("%+v", m.Prefs), "reason", m.Code)
 					hub.SetPrefs(c, m.Prefs.stream())
 				}
 			case "audio":
@@ -365,7 +365,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 					})
 				}
 				s.viewers.update(func() { vw.audio = m.Down })
-				log.Info("Ton", "an", m.Down)
+				log.Info("sound", "on", m.Down)
 			case "mic":
 				if s.Mic == nil {
 					continue
@@ -394,13 +394,13 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				}
 			case "report":
 				if len(m.Text) < 2000 {
-					log.Info("Messung", "werte", m.Text)
+					log.Info("measurement", "values", m.Text)
 				}
 			case "clip":
-				// Läuft vor dem folgenden Strg+V, weil Nachrichten der Reihe nach verarbeitet werden.
+				// Runs before the following Ctrl+V, because messages are processed in order.
 				if s.Clip != nil && m.Text != "" && utf8.RuneCountInString(m.Text) <= clipboard.MaxText {
 					if err := s.Clip.Set(m.Text); err != nil {
-						log.Warn("Zwischenablage setzen", "err", err)
+						log.Warn("set clipboard", "err", err)
 					}
 				}
 			case "monitors":
@@ -409,7 +409,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				}
 			case "gather":
 				n, err := s.Screens.Gather(idx)
-				log.Info("Fenster hergeholt", "anzahl", n, "err", err)
+				log.Info("windows gathered", "count", n, "err", err)
 			case "ping":
 				pong, _ := json.Marshal(map[string]any{"type": "pong", "t": m.T, "server": time.Now().UnixMicro()})
 				c.SendText(pong)
@@ -417,7 +417,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	// Schreiben: Steuernachrichten und Frames, nie mehr als einer ausstehend.
+	// Writing: control messages and frames, never more than one pending.
 	for {
 		text, frame, err := c.Next(ctx)
 		if err != nil {
@@ -431,7 +431,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}
 		wcancel()
 		if err != nil {
-			log.Info("Schreibfehler", "err", err)
+			log.Info("write error", "err", err)
 			break
 		}
 	}

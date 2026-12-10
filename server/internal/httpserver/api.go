@@ -144,13 +144,14 @@ func (s *Server) apiRecord(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		On     bool `json:"on"`
 		Screen int  `json:"screen"`
+		Sound  bool `json:"sound"`
 	}
 	if !decode(w, r, &req) {
 		return
 	}
 	if !req.On {
 		s.Recorder.Stop()
-	} else if err := s.Recorder.Start(req.Screen); err != nil {
+	} else if err := s.Recorder.Start(req.Screen, req.Sound); err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)
 		return
 	}

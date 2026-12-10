@@ -1,4 +1,4 @@
-// Package config lädt die winstream-Konfiguration aus einer YAML-Datei.
+// Package config loads the winstream configuration from a YAML file.
 package config
 
 import (
@@ -15,7 +15,7 @@ type Config struct {
 	DataDir string `yaml:"data_dir"`
 	FFmpeg  string `yaml:"ffmpeg"`
 	TLS     TLS    `yaml:"tls"`
-	// TrustedProxies: Adressen oder Netze (CIDR) der Reverse-Proxys, deren X-Forwarded-For gilt.
+	// TrustedProxies: addresses or networks (CIDR) of the reverse proxies whose X-Forwarded-For is trusted.
 	TrustedProxies []string `yaml:"trusted_proxies"`
 	Capture        Capture  `yaml:"capture"`
 	Encoder        Encoder  `yaml:"encoder"`
@@ -23,41 +23,41 @@ type Config struct {
 }
 
 type Screens struct {
-	// Mode beim Verbinden: "auto" (physische Monitore an → diese streamen, sonst virtuelle in Fenstergröße),
-	// "physical" oder "virtual".
+	// Mode when connecting: "auto" (physical monitors on → stream these, otherwise virtual ones in window size),
+	// "physical" or "virtual".
 	Mode string `yaml:"mode"`
-	// Max ist die Zahl der Bildschirme, die gleichzeitig in eigenen Browserfenstern laufen können.
+	// Max is the number of screens that can run in their own browser windows at the same time.
 	Max int `yaml:"max"`
-	// Refresh ist die Bildwiederholrate virtueller Monitore.
+	// Refresh is the refresh rate of virtual monitors.
 	Refresh int `yaml:"refresh"`
-	// Framerate ist die Bildrate des Streams (höchstens capture.framerate).
+	// Framerate is the frame rate of the stream (at most capture.framerate).
 	Framerate int `yaml:"framerate"`
-	// Idle: so lange (Sekunden) bleibt ein virtueller Monitor nach dem Trennen bestehen (Neuladen der Seite).
+	// Idle: how long (seconds) a virtual monitor stays after disconnecting (reloading the page).
 	Idle int `yaml:"idle"`
-	// HiDPI: Auflösung nach Display-Pixeln des Clients (Retina, Handy) statt CSS-Pixeln, Windows-Skalierung passend.
+	// HiDPI: resolution in display pixels of the client (Retina, phone) instead of CSS pixels, with matching Windows scaling.
 	HiDPI bool `yaml:"hidpi"`
-	// MaxPixels begrenzt die Auflösung virtueller Monitore (Breite × Höhe), z. B. 3686400 = 2560×1440.
+	// MaxPixels limits the resolution of virtual monitors (width × height), for example 3686400 = 2560×1440.
 	MaxPixels int `yaml:"max_pixels"`
 }
 
 type TLS struct {
-	// Mode: "self" (selbstsigniert, automatisch erzeugt), "file" (cert/key) oder "off" (HTTP, z. B. hinter Caddy).
+	// Mode: "self" (self-signed, created automatically), "file" (cert/key) or "off" (HTTP, for example behind Caddy).
 	Mode string `yaml:"mode"`
 	Cert string `yaml:"cert"`
 	Key  string `yaml:"key"`
 }
 
 type Capture struct {
-	// Adapter ist der DXGI-Adapterindex; -1 = erste NVIDIA-GPU automatisch suchen.
+	// Adapter is the DXGI adapter index; -1 = find the first NVIDIA GPU automatically.
 	Adapter   int  `yaml:"adapter"`
 	Output    int  `yaml:"output"`
 	Framerate int  `yaml:"framerate"`
-	Width     int  `yaml:"width"`  // 0 = native Auflösung
-	Height    int  `yaml:"height"` // 0 = native Auflösung
+	Width     int  `yaml:"width"`  // 0 = native resolution
+	Height    int  `yaml:"height"` // 0 = native resolution
 	DrawMouse bool `yaml:"draw_mouse"`
-	// DupFrames: ddagrab verdoppelt Bilder, um die Framerate zu halten. false = nur echte Änderungen ausgeben.
+	// DupFrames: ddagrab repeats pictures to keep the frame rate. false = only output real changes.
 	DupFrames bool `yaml:"dup_frames"`
-	// Small verkleinert das Bild auf zwei Drittel (Regelung bei langsamem Netz, keine Einstellung).
+	// Small shrinks the picture to two thirds (control on a slow network, not a setting).
 	Small bool `yaml:"-"`
 }
 
@@ -65,8 +65,8 @@ type Encoder struct {
 	Preset string `yaml:"preset"`
 	Tune   string `yaml:"tune"`
 	RC     string `yaml:"rc"`
-	// Chroma: "auto" = volle Farbauflösung (4:4:4), wenn jeder Browser am Bildschirm sie dekodieren kann; "420" = nie.
-	// capture.Args kennt nur "444", alles andere ist 4:2:0.
+	// Chroma: "auto" = full colour resolution (4:4:4) if every browser on the screen can decode it; "420" = never.
+	// capture.Args only knows "444", everything else is 4:2:0.
 	Chroma  string `yaml:"chroma"`
 	Bitrate string `yaml:"bitrate"`
 	Bufsize string `yaml:"bufsize"`
@@ -79,23 +79,23 @@ func Default() Config {
 		DataDir: "data",
 		FFmpeg:  "ffmpeg",
 		TLS:     TLS{Mode: "self"},
-		// 120 Hz mit Verdoppeln. Bei 60 Hz schwebte der Abfragetakt gegen den Monitortakt (59,95 Hz), und
-		// ~9 Frames pro Sekunde kamen eine Bildperiode zu spät. Ohne Verdoppeln kamen bei ruhigem Bild kaum
-		// Pakete: Das WLAN des Clients geht dann in den Stromsparmodus, und ein Decoder, der ein Bild
-		// zurückhält, zeigt es erst beim nächsten an. Unveränderte Bilder kosten mit VBR fast nichts.
-		// Messwerte: CHANGELOG 0.2.2 und 0.2.3.
+		// 120 Hz with repeated pictures. At 60 Hz the sampling beat against the monitor's rate (59.95 Hz), and ~9 frames
+		// per second arrived one picture period too late. Without repeating there were hardly any packets for a still
+		// picture: the client's Wi-Fi then goes into power saving, and a decoder that holds back one picture only
+		// shows it with the next one. With VBR unchanged pictures cost next to nothing.
+		// Measurements: CHANGELOG 0.2.2 and 0.2.3.
 		Capture: Capture{Adapter: -1, Output: 0, Framerate: 120, DrawMouse: true, DupFrames: true},
-		// NVENC verteilt das Budget nach der Nenn-Framerate (120): 40M nominal entspricht ~42 KB pro Frame,
-		// real höchstens ~20-25 Mbit/s, bei ruhigem Bild viel weniger (VBR).
+		// NVENC spreads the budget over the nominal frame rate (120): 40M nominal is ~42 KB per frame, in practice at
+		// most ~20-25 Mbit/s, much less for a still picture (VBR).
 		Encoder: Encoder{Preset: "p1", Tune: "ull", RC: "vbr", Chroma: "auto", Bitrate: "40M", Bufsize: "5M", GOP: 600},
-		// Virtuelle Monitore: 120 Hz spart gegenüber 60 Hz rund 11 ms, weil Windows neue Bilder früher zusammensetzt. Der Stream
-		// nimmt davon 60, mehr schaffen die Decoder im Browser nicht ohne Stau. Messwerte: docs/messung.md.
+		// Virtual monitors: 120 Hz saves about 11 ms compared to 60 Hz because Windows composes new pictures earlier. The
+		// stream takes 60 of them, decoders in browsers cannot do more without a backlog. Measurements: docs/measurements.md.
 		Screens: Screens{Mode: "auto", Max: 2, Refresh: 120, Framerate: 60, Idle: 15, HiDPI: true, MaxPixels: 2560 * 1440},
 	}
 }
 
-// Load liest path; fehlt die Datei, gelten die Standardwerte.
-// Relative Pfade werden relativ zum Verzeichnis der Konfigurationsdatei aufgelöst.
+// Load reads path; if the file is missing, the defaults apply.
+// Relative paths are resolved relative to the folder of the configuration file.
 func Load(path string) (Config, error) {
 	cfg := Default()
 	b, err := os.ReadFile(path)
@@ -123,50 +123,50 @@ func Load(path string) (Config, error) {
 func (c Config) Validate() error {
 	for _, s := range c.TrustedProxies {
 		if _, err := parseProxy(s); err != nil {
-			return fmt.Errorf("trusted_proxies: %q ist weder Adresse noch Netz", s)
+			return fmt.Errorf("trusted_proxies: %q is neither an address nor a network", s)
 		}
 	}
 	switch c.TLS.Mode {
 	case "self", "off":
 	case "file":
 		if c.TLS.Cert == "" || c.TLS.Key == "" {
-			return fmt.Errorf("tls.mode=file braucht tls.cert und tls.key")
+			return fmt.Errorf("tls.mode=file needs tls.cert and tls.key")
 		}
 	default:
-		return fmt.Errorf("tls.mode %q unbekannt (self|file|off)", c.TLS.Mode)
+		return fmt.Errorf("tls.mode %q unknown (self|file|off)", c.TLS.Mode)
 	}
 	if c.Capture.Framerate < 1 || c.Capture.Framerate > 240 {
-		return fmt.Errorf("capture.framerate %d ungültig", c.Capture.Framerate)
+		return fmt.Errorf("capture.framerate %d is invalid", c.Capture.Framerate)
 	}
 	if (c.Capture.Width == 0) != (c.Capture.Height == 0) {
-		return fmt.Errorf("capture.width und capture.height nur gemeinsam setzen")
+		return fmt.Errorf("capture.width and capture.height have to be set together")
 	}
 	switch c.Screens.Mode {
 	case "auto", "physical", "virtual":
 	default:
-		return fmt.Errorf("screens.mode %q unbekannt (auto|physical|virtual)", c.Screens.Mode)
+		return fmt.Errorf("screens.mode %q unknown (auto|physical|virtual)", c.Screens.Mode)
 	}
 	if c.Screens.Max < 1 || c.Screens.Max > 4 {
-		return fmt.Errorf("screens.max %d ungültig (1-4)", c.Screens.Max)
+		return fmt.Errorf("screens.max %d is invalid (1-4)", c.Screens.Max)
 	}
 	if c.Screens.Refresh < 24 || c.Screens.Refresh > 240 {
-		return fmt.Errorf("screens.refresh %d ungültig", c.Screens.Refresh)
+		return fmt.Errorf("screens.refresh %d is invalid", c.Screens.Refresh)
 	}
 	if c.Screens.Framerate < 1 || c.Screens.Framerate > 240 {
-		return fmt.Errorf("screens.framerate %d ungültig", c.Screens.Framerate)
+		return fmt.Errorf("screens.framerate %d is invalid", c.Screens.Framerate)
 	}
 	switch c.Encoder.Chroma {
 	case "auto", "420", "444":
 	default:
-		return fmt.Errorf("encoder.chroma %q unbekannt (auto|420)", c.Encoder.Chroma)
+		return fmt.Errorf("encoder.chroma %q unknown (auto|420)", c.Encoder.Chroma)
 	}
 	if c.Encoder.GOP < 1 {
-		return fmt.Errorf("encoder.gop muss >= 1 sein")
+		return fmt.Errorf("encoder.gop must be >= 1")
 	}
 	return nil
 }
 
-// Proxies liefert TrustedProxies als Netze (von Validate geprüft).
+// Proxies returns TrustedProxies as networks (checked by Validate).
 func (c Config) Proxies() []netip.Prefix {
 	var out []netip.Prefix
 	for _, s := range c.TrustedProxies {

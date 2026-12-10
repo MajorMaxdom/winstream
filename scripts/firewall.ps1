@@ -1,6 +1,6 @@
-﻿# Legt die einzige Firewall-Regel für winstream an: eingehend TCP, nur aus dem LAN.
-# Aufruf (als Administrator): .\scripts\firewall.ps1 [-Port 8443] [-Subnet 192.168.178.0/24] [-Remove]
-# Ohne -Subnet gilt das Netz der Schnittstelle mit der Standardroute.
+﻿# Creates the only firewall rule winstream needs: inbound TCP, from the LAN only.
+# Usage (as administrator): .\scripts\firewall.ps1 [-Port 8443] [-Subnet 192.168.1.0/24] [-Remove]
+# Without -Subnet, the network of the interface with the default route is used.
 param(
     [int]$Port = 8443,
     [string]$Subnet,
@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 $name = "winstream TCP $Port"
 if ($Remove) {
     Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-    Write-Host "Regel '$name' entfernt."
+    Write-Host "Rule '$name' removed."
     return
 }
 if (-not $Subnet) {
@@ -26,4 +26,4 @@ if (-not $Subnet) {
 Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 New-NetFirewallRule -DisplayName $name -Direction Inbound -Action Allow -Protocol TCP `
     -LocalPort $Port -RemoteAddress $Subnet -Profile Any | Out-Null
-Write-Host "Regel '$name' angelegt (nur $Subnet)."
+Write-Host "Rule '$name' created ($Subnet only)."

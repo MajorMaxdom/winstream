@@ -6,12 +6,12 @@ import (
 	"unicode/utf16"
 )
 
-var errFiles = errors.New("keine lesbare Dateiliste")
+var errFiles = errors.New("not a readable list of files")
 
-// encodeDrop baut eine CF_HDROP-Struktur (DROPFILES mit Unicode-Pfaden), wie sie der Explorer beim Kopieren ablegt.
+// encodeDrop builds a CF_HDROP structure (DROPFILES with Unicode paths) like Explorer does when copying.
 func encodeDrop(paths []string) []byte {
 	b := make([]byte, 20)
-	binary.LittleEndian.PutUint32(b[0:], 20) // Beginn der Pfade
+	binary.LittleEndian.PutUint32(b[0:], 20) // start of the paths
 	binary.LittleEndian.PutUint32(b[16:], 1) // fWide
 	for _, p := range paths {
 		for _, u := range append(utf16.Encode([]rune(p)), 0) {
@@ -38,7 +38,7 @@ func decodeDrop(b []byte) ([]string, error) {
 			continue
 		}
 		if len(cur) == 0 {
-			break // leerer Eintrag = Ende
+			break // empty entry = end
 		}
 		out = append(out, string(utf16.Decode(cur)))
 		cur = nil

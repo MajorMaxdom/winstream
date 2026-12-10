@@ -1,4 +1,4 @@
-// winstream: Windows-Desktop per NVENC und WebSocket in den Browser streamen.
+// winstream: stream the Windows desktop to the browser with NVENC and WebSocket.
 package main
 
 import (
@@ -38,14 +38,14 @@ import (
 	"winstream/web"
 )
 
-var version = "0.21.0"
+var version = "0.22.0"
 
 func main() {
-	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
-	webDir := flag.String("web", "", "Frontend aus diesem Verzeichnis statt eingebettet ausliefern (Entwicklung)")
-	printArgs := flag.Bool("print-ffmpeg", false, "FFmpeg-Kommandozeile ausgeben und beenden")
-	logPath := flag.String("log", "", "in diese Datei loggen statt auf stderr (Autostart ohne Konsole)")
-	watch := flag.Bool("watch", false, "Aufpasser: startet winstream als Kindprozess und nach Absturz oder Hänger neu (Autostart)")
+	cfgPath := flag.String("config", "config.yaml", "path of the configuration file")
+	webDir := flag.String("web", "", "serve the frontend from this folder instead of the embedded one (development)")
+	printArgs := flag.Bool("print-ffmpeg", false, "print the FFmpeg command line and exit")
+	logPath := flag.String("log", "", "log to this file instead of stderr (autostart without a console)")
+	watch := flag.Bool("watch", false, "supervisor: starts winstream as a child process and restarts it after a crash or hang (autostart)")
 	flag.Parse()
 	if *watch {
 		runWatch(*cfgPath, *logPath)
@@ -54,25 +54,25 @@ func main() {
 
 	var out io.Writer = os.Stderr
 	if *logPath != "" {
-		// Panics landen sonst im Nichts (kein Konsolenfenster).
+		// Otherwise panics would vanish (there is no console window).
 		f, err := logfile.Open(*logPath, logfile.MaxSize,
 			func(f *os.File) { _ = debug.SetCrashOutput(f, debug.CrashOptions{}) },
 			func() { _ = debug.SetCrashOutput(nil, debug.CrashOptions{}) })
 		if err != nil {
-			os.Exit(3) // 2 ist bei Go der Exit-Code einer Panic
+			os.Exit(3) // 2 is the exit code of a panic in Go
 		}
 		defer f.Close()
 		out = f
-		stdlog.SetOutput(f) // Meldungen von net/http (z. B. TLS-Fehler) ebenfalls in die Datei
+		stdlog.SetOutput(f) // messages of net/http (for example TLS errors) go to the file too
 	}
 	log := slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	if err := run(log, *cfgPath, *webDir, *printArgs); err != nil {
-		log.Error("Abbruch", "err", err)
+		log.Error("giving up", "err", err)
 		os.Exit(1)
 	}
 }
 
-// runWatch läuft als Aufgabe der Aufgabenplanung und hält den eigentlichen Server am Leben.
+// runWatch runs as a scheduled task and keeps the actual server alive.
 func runWatch(cfgPath, logPath string) {
 	var out io.Writer = os.Stderr
 	if logPath != "" {
@@ -87,7 +87,7 @@ func runWatch(cfgPath, logPath string) {
 		return cfg.Listen, cfg.TLS.Mode != "off", err
 	})
 	if err != nil {
-		log.Error("Aufpasser", "err", err)
+		log.Error("supervisor", "err", err)
 		os.Exit(1)
 	}
 }
@@ -100,8 +100,8 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	log.Info("winstream", "version", version, "config", cfgPath)
 
 	display.SetDPIAware()
-	// Adapter- und Ausgabeindizes ändern sich zur Laufzeit (anderer Hauptbildschirm, virtuelle Monitore),
-	// deshalb werden sie bei jedem Encoder-Start über den Monitornamen neu bestimmt (siehe screens).
+	// Adapter and output indices change at run time (different primary screen, virtual monitors), so they are
+	// looked up by the name of the monitor for every encoder start (see screens).
 	adapter, err := display.ResolveAdapter(cfg.Capture.Adapter)
 	if err != nil {
 		return err
@@ -112,7 +112,7 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		return err
 	}
 	for _, o := range outs {
-		log.Info("Monitor", "output", o.Index, "name", o.Name, "pos", fmt.Sprintf("%d,%d", o.Rect.Left, o.Rect.Top),
+		log.Info("monitor", "output", o.Index, "name", o.Name, "pos", fmt.Sprintf("%d,%d", o.Rect.Left, o.Rect.Top),
 			"size", fmt.Sprintf("%dx%d", o.Rect.W(), o.Rect.H()))
 	}
 	if printArgs {
@@ -127,17 +127,17 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	scr := screens.New(log, cfg)
 	defer scr.Stop()
 
-	// Hinter Caddy (tls.mode off) sieht der Browser trotzdem HTTPS: Das Cookie ist immer "Secure".
+	// Behind Caddy (tls.mode off) the browser still sees HTTPS: the cookie is always "Secure".
 	au := auth.New(filepath.Join(cfg.DataDir, "auth.json"), true, log)
 	if on, err := au.Enabled(); err != nil {
-		log.Error("Passwortdatei defekt, Zugang gesperrt", "err", err)
+		log.Error("password file damaged, access blocked", "err", err)
 	} else if !on {
-		log.Warn("kein Passwort gesetzt: Jeder im LAN kann den Desktop bedienen (scripts/set-password.ps1)")
+		log.Warn("no password set: everybody in the LAN can control the desktop (scripts/set-password.ps1)")
 	}
 
 	clip, err := clipboard.Start()
 	if err != nil {
-		log.Warn("keine gemeinsame Zwischenablage", "err", err)
+		log.Warn("no shared clipboard", "err", err)
 		clip = nil
 	}
 
@@ -187,7 +187,7 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		if err != nil {
 			return err
 		}
-		log.Info("selbstsigniertes Zertifikat", "datei", path)
+		log.Info("self-signed certificate", "file", path)
 		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 	case "file":
 		cert, err := httpserver.NewReloader(cfg.TLS.Cert, cfg.TLS.Key, log)
@@ -196,12 +196,12 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		}
 		srv.TLSConfig = &tls.Config{GetCertificate: cert.Get, MinVersion: tls.VersionTLS12}
 	case "off":
-		log.Warn("TLS aus: WebCodecs braucht HTTPS, nur hinter einem TLS-Proxy (Caddy) verwenden")
+		log.Warn("TLS off: WebCodecs needs HTTPS, only use this behind a TLS proxy (Caddy)")
 	}
 
 	errc := make(chan error, 1)
 	go func() {
-		log.Info("lausche", "addr", cfg.Listen, "tls", cfg.TLS.Mode)
+		log.Info("listening", "addr", cfg.Listen, "tls", cfg.TLS.Mode)
 		if srv.TLSConfig != nil {
 			errc <- srv.ListenAndServeTLS("", "")
 		} else {
@@ -213,7 +213,7 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		return err
 	case <-ctx.Done():
 	}
-	log.Info("fahre herunter")
+	log.Info("shutting down")
 	sctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(sctx); err != nil && !errors.Is(err, http.ErrServerClosed) {

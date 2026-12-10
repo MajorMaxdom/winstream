@@ -1,4 +1,4 @@
-// Package logfile schreibt Logdateien mit begrenzter Größe: Ist die Datei voll, wird sie zu <name>.1.
+// Package logfile writes log files of limited size: when the file is full, it becomes <name>.1.
 package logfile
 
 import (
@@ -8,8 +8,8 @@ import (
 
 const MaxSize = 10 << 20
 
-// File hält die Logdatei offen. Panics landen über debug.SetCrashOutput in einer eigenen Kopie des Handles,
-// deshalb ruft File opened nach jedem Öffnen und closing vor jedem Umbenennen auf (Windows benennt keine offenen Dateien um).
+// File keeps the log file open. Panics end up in a separate copy of the handle (debug.SetCrashOutput), so File
+// calls opened after every open and closing before every rename (Windows does not rename open files).
 type File struct {
 	path    string
 	max     int64
@@ -67,7 +67,7 @@ func (l *File) rotate() {
 	l.f.Close()
 	l.f = nil
 	if os.Rename(l.path, l.path+".1") != nil {
-		// Jemand hat die Datei gerade offen: weiterschreiben und es nach dem nächsten Megabyte erneut versuchen.
+		// Somebody has the file open right now: keep writing and try again after the next megabyte.
 		if l.open() == nil {
 			l.size = l.max - 1<<20
 		}
@@ -85,8 +85,8 @@ func (l *File) Close() error {
 	return err
 }
 
-// Append öffnet die Datei nur für jede einzelne Zeile. So schreibt der Aufpasser in dieselbe Datei wie der Server,
-// ohne dessen Umbenennen zu blockieren.
+// Append opens the file only for each single line. So the supervisor writes to the same file as the server
+// without blocking its renaming.
 type Append string
 
 func (a Append) Write(p []byte) (int, error) {

@@ -15,14 +15,14 @@ import (
 )
 
 const (
-	// PacketMs ist die Länge eines Opus-Pakets.
+	// PacketMs is the length of an Opus packet.
 	PacketMs = 10
-	// Nach so viel Stille am Stück wird nichts mehr gesendet.
+	// After this much uninterrupted silence nothing is sent any more.
 	silenceHold = 500 * time.Millisecond
 	retryEvery  = 2 * time.Second
 )
 
-// Streamer nimmt auf, solange jemand zuhört.
+// Streamer captures as long as somebody is listening.
 type Streamer struct {
 	Log    *slog.Logger
 	FFmpeg string
@@ -34,7 +34,7 @@ type Streamer struct {
 	done   chan struct{}
 }
 
-// Subscribe liefert jedes Opus-Paket (48 kHz, Stereo, 10 ms) an f. f darf nicht blockieren.
+// Subscribe delivers every Opus packet (48 kHz, stereo, 10 ms) to f. f must not block.
 func (s *Streamer) Subscribe(f func([]byte)) (unsubscribe func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -77,7 +77,7 @@ func (s *Streamer) emit(p []byte) {
 	}
 }
 
-// run hält Aufnahme und Encoder am Leben. Fehlt ein Gerät, wartet es still, bis eines da ist.
+// run keeps capture and encoder alive. If there is no device, it waits quietly until there is one.
 func (s *Streamer) run(ctx context.Context) {
 	var last string
 	for ctx.Err() == nil {
@@ -87,10 +87,10 @@ func (s *Streamer) run(ctx context.Context) {
 		}
 		if err == nil {
 			last = ""
-			continue // Gerät gewechselt
+			continue // device changed
 		}
 		if err.Error() != last {
-			s.Log.Warn("Ton", "err", err)
+			s.Log.Warn("sound", "err", err)
 			last = err.Error()
 		}
 		select {
@@ -109,7 +109,7 @@ func (s *Streamer) session(ctx context.Context) error {
 	}
 	defer enc.close()
 	var gate silenceGate
-	return capture(ctx, func(id string) { s.Log.Info("Ton wird aufgenommen", "geraet", id) }, func(pcm []byte) error {
+	return capture(ctx, func(id string) { s.Log.Info("capturing sound", "device", id) }, func(pcm []byte) error {
 		if gate.skip(pcm) {
 			return nil
 		}
@@ -121,7 +121,7 @@ func (s *Streamer) session(ctx context.Context) error {
 	})
 }
 
-// silenceGate hält Stille zurück, sobald sie silenceHold gedauert hat.
+// silenceGate holds back silence as soon as it has lasted for silenceHold.
 type silenceGate struct{ quiet time.Duration }
 
 func (g *silenceGate) skip(pcm []byte) bool {
@@ -142,7 +142,7 @@ type encoder struct {
 func startEncoder(ctx context.Context, ffmpeg string, onPacket func([]byte)) (*encoder, error) {
 	cmd := exec.CommandContext(ctx, ffmpeg, "-hide_banner", "-nostats", "-loglevel", "error",
 		"-probesize", "32", "-analyzeduration", "0", "-fflags", "nobuffer",
-		// WAV statt Rohdaten: Den s16le-Leser kann man nicht davon abbringen, 40-ms-Blöcke zu sammeln (141 statt 20 ms).
+		// WAV instead of raw data: the s16le reader cannot be kept from collecting blocks of 40 ms (141 instead of 20 ms).
 		"-f", "wav", "-max_size", fmt.Sprint(Rate/1000*PacketMs*frameBytes), "-i", "pipe:0",
 		"-c:a", "libopus", "-application", "lowdelay", "-frame_duration", fmt.Sprint(PacketMs), "-b:a", "128k",
 		"-f", "ogg", "-page_duration", fmt.Sprint(PacketMs*1000), "-flush_packets", "1", "pipe:1")
@@ -157,7 +157,7 @@ func startEncoder(ctx context.Context, ffmpeg string, onPacket func([]byte)) (*e
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("ffmpeg starten: %w", err)
+		return nil, fmt.Errorf("start ffmpeg: %w", err)
 	}
 	e := &encoder{in: in, cmd: cmd, done: make(chan struct{})}
 	if _, err := in.Write(WAVHeader()); err != nil {
@@ -176,7 +176,7 @@ func startEncoder(ctx context.Context, ffmpeg string, onPacket func([]byte)) (*e
 				}
 				return
 			}
-			if i >= 2 { // OpusHead und OpusTags
+			if i >= 2 { // OpusHead and OpusTags
 				onPacket(p)
 			}
 		}
@@ -204,7 +204,7 @@ func Duration(n int) time.Duration { return time.Duration(n/frameBytes) * time.S
 // Bytes is the size of PCM with playing time d.
 func Bytes(d time.Duration) int { return int(d*Rate/time.Second) * frameBytes }
 
-// WAVHeader beschreibt einen endlosen WAV-Strom.
+// WAVHeader describes an endless WAV stream.
 func WAVHeader() []byte {
 	h := []byte("RIFF\xff\xff\xff\xffWAVEfmt ")
 	h = binary.LittleEndian.AppendUint32(h, 16)

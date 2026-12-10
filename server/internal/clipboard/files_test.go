@@ -13,9 +13,9 @@ func TestDrop(t *testing.T) {
 		t.Fatalf("%q %v", got, err)
 	}
 	for n := range len(b) {
-		_, _ = decodeDrop(b[:n]) // darf nur nicht abstürzen
+		_, _ = decodeDrop(b[:n]) // just must not crash
 	}
 	if _, err := decodeDrop(make([]byte, 22)); err == nil {
-		t.Error("ANSI/leer: kein Fehler")
+		t.Error("ANSI/empty: no error")
 	}
 }

@@ -1,14 +1,14 @@
-﻿# Macht einen Monitor zum Hauptbildschirm (Position 0,0) und verschiebt die anderen so,
-# dass die Anordnung erhalten bleibt. Ohne -Apply wird nur angezeigt, was passieren würde.
-# Aufruf: .\scripts\set-primary.ps1 -Device '\\.\DISPLAY2' [-Apply]
+﻿# Makes a monitor the primary screen (position 0,0) and moves the others so that the
+# arrangement stays the same. Without -Apply it only shows what would happen.
+# Usage: .\scripts\set-primary.ps1 -Device '\\.\DISPLAY2' [-Apply]
 param(
     [Parameter(Mandatory = $true)][string]$Device,
     [switch]$Apply
 )
 $ErrorActionPreference = "Stop"
 
-# Die Logik liegt komplett in C#: PowerShell kopiert Strukturen bei Zuweisungen,
-# Felder wie cb/dmSize kämen sonst nie bei der Windows-API an.
+# All the logic is in C#: PowerShell copies structures on assignment,
+# so fields like cb/dmSize would never reach the Windows API.
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -73,7 +73,7 @@ public static class Disp {
         return list;
     }
 
-    // Stage merkt eine Position vor (Registry), angewendet wird erst mit Apply.
+    // Stage notes a position (registry), it only takes effect with Apply.
     public static int Stage(string device, int x, int y, bool primary) {
         var dm = new DEVMODE();
         dm.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE));
@@ -86,7 +86,7 @@ public static class Disp {
         return ChangeDisplaySettingsEx(device, ref dm, IntPtr.Zero, flags, IntPtr.Zero);
     }
 
-    // ---- CCD-API (SetDisplayConfig): funktioniert auch bei gemischten Adaptern ----
+    // ---- CCD API (SetDisplayConfig): also works with mixed adapters ----
     [StructLayout(LayoutKind.Explicit, Size = 72)]
     struct PATH_INFO { [FieldOffset(0)] public uint dummy; }
 
@@ -107,8 +107,8 @@ public static class Disp {
     const uint QDC_ONLY_ACTIVE_PATHS = 2;
     const uint SDC_APPLY = 0x80, SDC_USE_SUPPLIED = 0x20, SDC_SAVE = 0x200, SDC_ALLOW_CHANGES = 0x400;
 
-    // SetPrimaryCCD: Der Monitor an Position (tx,ty) kommt auf 0,0 (= Hauptbildschirm), alle anderen werden
-    // um denselben Betrag verschoben. Gibt den Win32-Fehlercode zurück (0 = OK).
+    // SetPrimaryCCD: the monitor at position (tx,ty) goes to 0,0 (= primary screen), all others are
+    // moved by the same amount. Returns the Win32 error code (0 = OK).
     public static int SetPrimaryCCD(int tx, int ty) {
         uint np, nm;
         int r = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out np, out nm);
@@ -133,42 +133,42 @@ public static class Disp {
         return ChangeDisplaySettingsEx(null, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero);
     }
 
-    // SetPrimary verschiebt alle Monitore um die Position des Zielmonitors und macht ihn zum Hauptbildschirm.
-    // Reihenfolge: zuerst der neue Hauptbildschirm, dann die übrigen, dann alles auf einmal anwenden.
-    // Schlägt ein Schritt fehl, werden die alten Positionen wieder vorgemerkt.
+    // SetPrimary moves all monitors by the position of the target and makes it the primary screen.
+    // Order: first the new primary screen, then the others, then apply everything at once.
+    // If a step fails, the old positions are noted again.
     public static void SetPrimary(string device) {
         var all = List();
         var target = all.Find(d => d.Name == device);
-        if (target == null) throw new Exception("Monitor nicht gefunden: " + device);
+        if (target == null) throw new Exception("monitor not found: " + device);
         int dx = target.X, dy = target.Y;
         all.Sort((a, b) => (a.Name == device ? 0 : 1) - (b.Name == device ? 0 : 1));
         foreach (var d in all) {
             int r = Stage(d.Name, d.X - dx, d.Y - dy, d.Name == device);
             if (r != 0) {
                 foreach (var o in all) Stage(o.Name, o.X, o.Y, o.Primary);
-                throw new Exception("ChangeDisplaySettingsEx(" + d.Name + ") = " + r + ", alte Positionen wieder vorgemerkt");
+                throw new Exception("ChangeDisplaySettingsEx(" + d.Name + ") = " + r + ", old positions noted again");
             }
         }
         int rr = Apply();
-        if (rr != 0) throw new Exception("Anwenden = " + rr);
+        if (rr != 0) throw new Exception("Apply = " + rr);
     }
 }
 '@
 
 $displays = [Disp]::List()
 $target = $displays | Where-Object Name -eq $Device
-if (-not $target) { throw "Monitor $Device nicht gefunden. Vorhanden: $($displays.Name -join ', ')" }
+if (-not $target) { throw "Monitor $Device not found. Available: $($displays.Name -join ', ')" }
 
-Write-Host "Aktuell:"
+Write-Host "Now:"
 $displays | Format-Table Name, Adapter, Primary, X, Y, W, H, Hz -AutoSize | Out-String | Write-Host
-Write-Host "Neu ($Device wird Hauptbildschirm):"
+Write-Host "New ($Device becomes the primary screen):"
 $displays | Select-Object Name, @{n='X';e={$_.X - $target.X}}, @{n='Y';e={$_.Y - $target.Y}}, W, H |
     Format-Table -AutoSize | Out-String | Write-Host
 
-if (-not $Apply) { Write-Host "Nur Vorschau. Mit -Apply ausführen."; return }
-# ChangeDisplaySettingsEx scheitert in der VM (Proxmox-Adapter + P620) mit DISP_CHANGE_FAILED,
-# deshalb die CCD-API wie in den Windows-Anzeigeeinstellungen.
+if (-not $Apply) { Write-Host "Preview only. Run with -Apply."; return }
+# ChangeDisplaySettingsEx fails in some VMs (emulated adapter + passed-through GPU) with DISP_CHANGE_FAILED,
+# hence the CCD API, which the Windows display settings use too.
 $r = [Disp]::SetPrimaryCCD($target.X, $target.Y)
-if ($r -ne 0) { throw "SetDisplayConfig fehlgeschlagen: $r" }
-Write-Host "Angewendet:"
+if ($r -ne 0) { throw "SetDisplayConfig failed: $r" }
+Write-Host "Applied:"
 [Disp]::List() | Format-Table Name, Primary, X, Y, W, H -AutoSize | Out-String | Write-Host

@@ -1,5 +1,5 @@
-// uitest prüft das Einstellungsfenster in einem unsichtbaren Browser gegen den laufenden Server.
-// Ein lokaler Proxy (nur 127.0.0.1) meldet den Test an und fügt ein Bedienskript in die Seite ein.
+// uitest checks the page in an invisible browser against the running server.
+// A local proxy (127.0.0.1 only) signs the test in and adds a test script to the page.
 package main
 
 import (
@@ -32,12 +32,12 @@ var query = "?screen=1"
 
 func main() {
 	target := flag.String("url", "https://localhost:8443", "winstream")
-	authFile := flag.String("auth", `C:\src\winstream\data\auth.json`, "Passwortdatei des Servers")
-	browser := flag.String("browser", `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`, "Chromium-Browser")
-	shot := flag.String("shot", "", "Bildschirmfoto der Einstellungen hier ablegen (PNG)")
-	tone := flag.Bool("audio", false, "auch den Ton prüfen (auf dem Server muss etwas zu hören sein)")
-	freeze := flag.Bool("freeze", false, "nur prüfen, ob die Seite eine stumme Verbindung bemerkt und neu verbindet")
-	manage := flag.Bool("shot-manage", false, "-shot zeigt das Verwaltungsfenster")
+	authFile := flag.String("auth", `C:\src\winstream\data\auth.json`, "password file of the server")
+	browser := flag.String("browser", `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`, "Chromium browser")
+	shot := flag.String("shot", "", "store a screenshot of the settings here (PNG)")
+	tone := flag.Bool("audio", false, "check the sound too (something has to be playing on the server)")
+	freeze := flag.Bool("freeze", false, "only check whether the page notices a silent connection and reconnects")
+	manage := flag.Bool("shot-manage", false, "-shot shows the manage panel")
 	flag.Parse()
 	if *manage {
 		shotView = "&manage"
@@ -49,12 +49,12 @@ func main() {
 		query += "&audio"
 	}
 	if err := run(*target, *authFile, *browser, *shot); err != nil {
-		fmt.Fprintln(os.Stderr, "FEHLER:", err)
+		fmt.Fprintln(os.Stderr, "FAILED:", err)
 		os.Exit(1)
 	}
 }
 
-// freezer lässt alle bis dahin geöffneten Verbindungen verstummen, ohne sie zu schließen (wie bei WLAN-Ausfall).
+// freezer silences all connections opened so far without closing them (like a Wi-Fi outage).
 type freezer struct {
 	net.Listener
 	mu    sync.Mutex
@@ -93,7 +93,7 @@ func (c *frozenConn) Write(p []byte) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.frozen {
-		return len(p), nil // verschluckt
+		return len(p), nil // swallowed
 	}
 	return c.Conn.Write(p)
 }
@@ -102,7 +102,7 @@ func (c *frozenConn) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.frozen {
-		return nil // auch das Ende bekommt der Browser nicht mit
+		return nil // the browser does not learn about the end either
 	}
 	return c.Conn.Close()
 }
@@ -170,14 +170,14 @@ func run(target, authFile, browser, shot string) error {
 		case s := <-guestDone:
 			_, _ = io.WriteString(w, s)
 		case <-time.After(20 * time.Second):
-			_, _ = io.WriteString(w, "FEHLER guest page does not answer")
+			_, _ = io.WriteString(w, "FAILED guest page does not answer")
 		}
 		_ = c.Process.Kill()
 		_ = c.Wait()
 		go func() { time.Sleep(time.Second); _ = os.RemoveAll(dir) }()
 	})
 	mux.Handle("/", &httputil.ReverseProxy{
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, // nur localhost
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, // localhost only
 		Rewrite: func(p *httputil.ProxyRequest) {
 			p.SetURL(u)
 			p.Out.Host = u.Host
@@ -206,7 +206,7 @@ func run(target, authFile, browser, shot string) error {
 		},
 	})
 	srv := &http.Server{Handler: mux}
-	srv.SetKeepAlivesEnabled(false) // sonst liefe die Ergebnismeldung über eine verstummte Verbindung
+	srv.SetKeepAlivesEnabled(false) // otherwise the result would be sent over a silenced connection
 	go func() { _ = srv.Serve(fz) }()
 	defer srv.Close()
 
@@ -225,11 +225,11 @@ func run(target, authFile, browser, shot string) error {
 	select {
 	case s := <-done:
 		fmt.Println(s)
-		if !bytes.HasSuffix([]byte(s), []byte("ALLE OK")) {
-			return fmt.Errorf("Bedientest nicht bestanden")
+		if !bytes.HasSuffix([]byte(s), []byte("ALL OK")) {
+			return fmt.Errorf("UI test failed")
 		}
 	case <-time.After(150 * time.Second):
-		return fmt.Errorf("keine Antwort vom Browser")
+		return fmt.Errorf("no answer from the browser")
 	}
 	if shot != "" {
 		_ = c.Process.Kill()

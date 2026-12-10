@@ -1,13 +1,13 @@
-# To-Do
+# To-do
 
-## Morgen prüfen (11.12.2026)
+## Check on 2026-12-11
 
-- [ ] **Ton und Lippen:** Video mit Sprache im Browser abspielen. Passen die Lippen zum Ton, knackt oder stockt etwas? (Gemessen: Ton rund 80 ms hinter dem Bild.)
-- [ ] **Monitore stromlos:** kurz die Netzstecker beider Lenovos ziehen, der Host bleibt an. Verschwinden die Audioausgänge, und kommt der Ton nach dem Einstecken ohne Neustart zurück? Prüfpunkte: [docs/messung.md](docs/messung.md), Abschnitt „Testplan“.
+- [ ] **Sound and lips:** play a video with speech in the browser. Do the lips match the sound, does anything crackle or stall? (Measured: sound about 80 ms behind the picture.)
+- [ ] **Monitors without power:** briefly unplug both Lenovos while the host stays on. Do the audio outputs disappear, and does the sound come back after plugging them in, without a restart? What to check: [docs/measurements.md](docs/measurements.md), section "Test plan".
 
-Sind beide erledigt, ist Etappe 6 abgeschlossen.
+Once both are done, stage 6 is finished.
 
-## Später
+## Later
 
-- [ ] Bandbreitentest im echten Browser mit gebremstem Netz (an einem anderen Rechner)
-- [ ] Host und Monitore gemeinsam stromlos (nur wenn es ohnehin passt)
+- [ ] Bandwidth test in a real browser with a throttled network (on another computer)
+- [ ] Host and monitors without power at the same time (only if it is convenient anyway)

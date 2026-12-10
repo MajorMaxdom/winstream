@@ -55,31 +55,31 @@ func login(h http.Handler, pw string) *httptest.ResponseRecorder {
 func TestOffWithoutFile(t *testing.T) {
 	_, _, h := setup(t, "")
 	if c := get(h, "/ws", nil); c != 200 {
-		t.Fatalf("ohne Passwortdatei: %d", c)
+		t.Fatalf("without password file: %d", c)
 	}
 }
 
 func TestLoginFlow(t *testing.T) {
-	_, path, h := setup(t, "richtig-langes-passwort")
+	_, path, h := setup(t, "a-really-long-password")
 	for p, want := range map[string]int{"/ws": 401, "/app.js": 401, "/": 303, "/login": 200, "/healthz": 200} {
 		if c := get(h, p, nil); c != want {
-			t.Errorf("%s ohne Anmeldung: %d, erwartet %d", p, c, want)
+			t.Errorf("%s without sign-in: %d, want %d", p, c, want)
 		}
 	}
-	if w := login(h, "falsch"); len(w.Result().Cookies()) != 0 {
-		t.Fatal("Cookie trotz falschem Passwort")
+	if w := login(h, "wrong"); len(w.Result().Cookies()) != 0 {
+		t.Fatal("cookie despite wrong password")
 	}
-	ck := login(h, "richtig-langes-passwort").Result().Cookies()
+	ck := login(h, "a-really-long-password").Result().Cookies()
 	if len(ck) != 1 || !ck[0].HttpOnly || !ck[0].Secure {
 		t.Fatalf("Cookie: %+v", ck)
 	}
 	if c := get(h, "/ws", ck[0]); c != 200 {
-		t.Fatalf("angemeldet: %d", c)
+		t.Fatalf("signed in: %d", c)
 	}
 	bad := *ck[0]
-	bad.Value = "9999999999" + bad.Value[10:] // Ablaufzeit gefälscht
+	bad.Value = "9999999999" + bad.Value[10:] // expiry forged
 	if c := get(h, "/ws", &bad); c != 401 {
-		t.Fatalf("gefälschtes Cookie: %d", c)
+		t.Fatalf("forged cookie: %d", c)
 	}
 	tok, err := LocalToken(path)
 	if err != nil || get(h, "/ws", &http.Cookie{Name: CookieName, Value: tok}) != 200 {
@@ -91,24 +91,24 @@ func TestExpired(t *testing.T) {
 	f := &file{Secret: []byte(strings.Repeat("s", 32))}
 	tok := f.token(time.Now())
 	if !f.valid(tok, time.Now()) || f.valid(tok, time.Now().Add(sessionTTL+time.Second)) {
-		t.Fatal("Ablaufzeit wird nicht beachtet")
+		t.Fatal("expiry is ignored")
 	}
 }
 
 func TestLockout(t *testing.T) {
-	a, _, h := setup(t, "richtig-langes-passwort")
+	a, _, h := setup(t, "a-really-long-password")
 	for range freeFails {
-		login(h, "falsch")
+		login(h, "wrong")
 	}
-	if w := login(h, "richtig-langes-passwort"); len(w.Result().Cookies()) != 0 {
-		t.Fatal("Anmeldung trotz Sperre")
+	if w := login(h, "a-really-long-password"); len(w.Result().Cookies()) != 0 {
+		t.Fatal("sign-in despite lock")
 	}
 	now := time.Now()
 	for range 40 {
 		a.fail("x", now)
 	}
 	if d := a.locked("x", now); d <= 0 || d > maxLock {
-		t.Fatalf("Sperre %v", d)
+		t.Fatalf("block %v", d)
 	}
 }
 
@@ -118,41 +118,41 @@ func TestBrokenFileLocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c := get(h, "/", nil); c != 503 {
-		t.Fatalf("defekte Datei: %d, erwartet 503", c)
+		t.Fatalf("damaged file: %d, want 503", c)
 	}
 }
 
-// Parallele Anfragen dürfen die Sperre nicht umgehen.
+// Parallel requests must not get around the lock.
 func TestLockoutParallel(t *testing.T) {
-	a, _, h := setup(t, "richtig-langes-passwort")
+	a, _, h := setup(t, "a-really-long-password")
 	var wg sync.WaitGroup
 	for range 50 {
-		wg.Go(func() { login(h, "falsch") })
+		wg.Go(func() { login(h, "wrong") })
 	}
 	wg.Wait()
 	if n := a.fails["192.0.2.1"].n; n > freeFails+1 {
-		t.Fatalf("%d Passwörter geprüft, erwartet höchstens %d", n, freeFails+1)
+		t.Fatalf("%d passwords checked, want at most %d", n, freeFails+1)
 	}
 }
 
-// /healthz zeigt Einzelheiten nur Angemeldeten.
+// /healthz shows details only to those who are signed in.
 func TestAuthorized(t *testing.T) {
-	a, _, h := setup(t, "richtig-langes-passwort")
+	a, _, h := setup(t, "a-really-long-password")
 	r := httptest.NewRequest("GET", "/healthz", nil)
 	if a.Authorized(r) {
-		t.Error("ohne Cookie angemeldet")
+		t.Error("signed in without cookie")
 	}
-	ck := login(h, "richtig-langes-passwort").Result().Cookies()[0]
+	ck := login(h, "a-really-long-password").Result().Cookies()[0]
 	r.AddCookie(ck)
 	if !a.Authorized(r) {
-		t.Error("mit Cookie nicht angemeldet")
+		t.Error("not signed in with cookie")
 	}
 	bad := httptest.NewRequest("GET", "/healthz", nil)
 	bad.AddCookie(&http.Cookie{Name: CookieName, Value: ck.Value + "x"})
 	if a.Authorized(bad) {
-		t.Error("gefälschtes Cookie akzeptiert")
+		t.Error("forged cookie accepted")
 	}
 	if off, _, _ := setup(t, ""); !off.Authorized(bad) {
-		t.Error("ohne Passwort ist alles offen")
+		t.Error("without a password everything is open")
 	}
 }

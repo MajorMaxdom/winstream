@@ -16,11 +16,11 @@ import (
 )
 
 const (
-	maxUpload = 8 << 30 // Bytes pro Übertragung
+	maxUpload = 8 << 30 // bytes per transfer
 	filesKeep = 24 * time.Hour
 )
 
-// filesDir sammelt hochgeladene Dateien. Der Explorer kopiert sie beim Einfügen, danach sind sie überflüssig.
+// filesDir collects uploaded files. Explorer copies them when pasting, after that they are not needed.
 func filesDir() string { return filepath.Join(os.TempDir(), "winstream-files") }
 
 func cleanFiles(dir string, keep time.Duration) {
@@ -32,24 +32,24 @@ func cleanFiles(dir string, keep time.Duration) {
 	}
 }
 
-// setFiles nimmt Dateien (multipart/form-data) an und legt sie in die Windows-Zwischenablage.
+// setFiles accepts files (multipart/form-data) and puts them into the Windows clipboard.
 func (s *Server) setFiles(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUpload)
 	mr, err := r.MultipartReader()
 	if err != nil {
-		http.Error(w, "multipart/form-data erwartet", http.StatusBadRequest)
+		http.Error(w, "expected multipart/form-data", http.StatusBadRequest)
 		return
 	}
 	cleanFiles(filesDir(), filesKeep)
 	if err := os.MkdirAll(filesDir(), 0o700); err != nil {
-		s.Log.Error("Dateien annehmen", "err", err)
-		http.Error(w, "Ablage nicht möglich", http.StatusInternalServerError)
+		s.Log.Error("accept files", "err", err)
+		http.Error(w, "cannot store the files", http.StatusInternalServerError)
 		return
 	}
 	dir, err := os.MkdirTemp(filesDir(), "")
 	if err != nil {
-		s.Log.Error("Dateien annehmen", "err", err)
-		http.Error(w, "Ablage nicht möglich", http.StatusInternalServerError)
+		s.Log.Error("accept files", "err", err)
+		http.Error(w, "cannot store the files", http.StatusInternalServerError)
 		return
 	}
 	paths, size, err := saveParts(dir, func() (string, io.Reader, error) {
@@ -60,18 +60,18 @@ func (s *Server) setFiles(w http.ResponseWriter, r *http.Request) {
 		return p.FileName(), p, nil
 	})
 	if err == nil && len(paths) == 0 {
-		err = errors.New("keine Dateien")
+		err = errors.New("no files")
 	}
 	if err == nil {
 		err = s.Clip.SetFiles(paths)
 	}
 	if err != nil {
 		_ = os.RemoveAll(dir)
-		s.Log.Warn("Dateien annehmen", "err", err)
-		http.Error(w, "nicht übernommen", http.StatusBadRequest)
+		s.Log.Warn("accept files", "err", err)
+		http.Error(w, "not accepted", http.StatusBadRequest)
 		return
 	}
-	s.Log.Info("Dateien angenommen", "remote", r.RemoteAddr, "anzahl", len(paths), "bytes", size)
+	s.Log.Info("files received", "remote", r.RemoteAddr, "count", len(paths), "bytes", size)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -100,7 +100,7 @@ func saveParts(dir string, next func() (string, io.Reader, error)) (paths []stri
 	}
 }
 
-// createUnique legt eine neue Datei an und überschreibt nie eine vorhandene ("a.txt", "a (2).txt", …).
+// createUnique creates a new file and never overwrites an existing one ("a.txt", "a (2).txt", …).
 func createUnique(dir, name string) (*os.File, error) {
 	ext := filepath.Ext(name)
 	for i := 1; ; i++ {
@@ -115,7 +115,7 @@ func createUnique(dir, name string) (*os.File, error) {
 	}
 }
 
-// safeName macht aus einem Dateinamen des Browsers einen gültigen Windows-Namen ohne Verzeichnis.
+// safeName turns a file name from the browser into a valid Windows name without a folder.
 func safeName(name string) string {
 	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
 		name = name[i+1:]
@@ -126,7 +126,7 @@ func safeName(name string) string {
 		}
 		return r
 	}, strings.ToValidUTF8(name, "_"))
-	if r := []rune(name); len(r) > 150 { // Platz für Verzeichnis und " (2)"
+	if r := []rune(name); len(r) > 150 { // room for the folder and " (2)"
 		ext := []rune(filepath.Ext(name))
 		if len(ext) > 20 {
 			ext = nil
@@ -137,7 +137,7 @@ func safeName(name string) string {
 	base, _, _ := strings.Cut(name, ".")
 	switch b := strings.ToUpper(strings.TrimSpace(base)); {
 	case name == "":
-		return "Datei"
+		return "file"
 	case b == "CON", b == "PRN", b == "AUX", b == "NUL", b == "CONIN$", b == "CONOUT$",
 		(strings.HasPrefix(b, "COM") || strings.HasPrefix(b, "LPT")) && len([]rune(b)) == 4:
 		return "_" + name
@@ -145,17 +145,17 @@ func safeName(name string) string {
 	return name
 }
 
-// getFiles liefert die in Windows kopierten Dateien: eine einzelne direkt, sonst alles als ZIP.
+// getFiles returns the files copied in Windows: a single one directly, otherwise everything as ZIP.
 func (s *Server) getFiles(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 	seq, _ := strconv.ParseUint(r.URL.Query().Get("seq"), 10, 32)
 	paths, err := s.Clip.Files(uint32(seq))
 	if err != nil {
-		http.Error(w, "Diese Dateien liegen nicht mehr in der Zwischenablage.", http.StatusNotFound)
+		http.Error(w, "These files are no longer in the clipboard.", http.StatusNotFound)
 		return
 	}
-	s.Log.Info("Dateien abgeholt", "remote", r.RemoteAddr, "anzahl", len(paths))
+	s.Log.Info("files fetched", "remote", r.RemoteAddr, "count", len(paths))
 	serveFiles(w, r, paths)
 }
 
@@ -166,7 +166,7 @@ func serveFiles(w http.ResponseWriter, r *http.Request, paths []string) {
 	if len(paths) == 1 {
 		f, err := os.Open(paths[0])
 		if err != nil {
-			http.Error(w, "Datei nicht lesbar", http.StatusNotFound)
+			http.Error(w, "file not readable", http.StatusNotFound)
 			return
 		}
 		defer f.Close()
@@ -184,7 +184,7 @@ func serveFiles(w http.ResponseWriter, r *http.Request, paths []string) {
 	attach(name)
 	w.Header().Set("Content-Type", "application/zip")
 	if err := writeZip(w, paths); err != nil {
-		// Die Antwort läuft schon: abbrechen, damit der Browser kein unvollständiges ZIP als fertig meldet.
+		// The response is already running: abort, so that the browser does not report an incomplete ZIP as finished.
 		panic(http.ErrAbortHandler)
 	}
 }
@@ -198,7 +198,7 @@ func writeZip(w io.Writer, paths []string) error {
 				return err
 			}
 			if !d.IsDir() && !d.Type().IsRegular() {
-				return nil // Verknüpfungen auf andere Orte nicht verfolgen
+				return nil // do not follow links to other places
 			}
 			rel, err := filepath.Rel(parent, p)
 			if err != nil {
@@ -208,7 +208,7 @@ func writeZip(w io.Writer, paths []string) error {
 			if err != nil {
 				return err
 			}
-			h := &zip.FileHeader{Name: filepath.ToSlash(rel), Modified: i.ModTime(), Method: zip.Store} // LAN: Packen wäre langsamer
+			h := &zip.FileHeader{Name: filepath.ToSlash(rel), Modified: i.ModTime(), Method: zip.Store} // LAN: compressing would be slower
 			if d.IsDir() {
 				h.Name += "/"
 				_, err = z.CreateHeader(h)

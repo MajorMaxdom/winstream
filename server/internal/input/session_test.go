@@ -35,7 +35,7 @@ func (f *fakeInj) Key(k Key, d bool) error {
 
 func newTestSession() (*Session, *fakeInj) {
 	f := &fakeInj{}
-	// Monitor 1920x1200 rechts neben einem 1280 breiten Bildschirm (wie in der VM).
+	// Monitor 1920x1200 to the right of a screen 1280 wide (as in the VM).
 	return NewSession(f, func() (display.Rect, error) { return display.Rect{Left: 1280, Top: 0, Right: 3200, Bottom: 1200}, nil }), f
 }
 
@@ -44,7 +44,7 @@ func TestAbsoluteMapping(t *testing.T) {
 	s.Handle(Msg{Type: "mabs", X: 0, Y: 0})
 	s.Handle(Msg{Type: "mabs", X: 1, Y: 1})
 	s.Handle(Msg{Type: "mabs", X: 0.5, Y: 0.5})
-	s.Handle(Msg{Type: "mabs", X: -3, Y: 7}) // wird geklemmt
+	s.Handle(Msg{Type: "mabs", X: -3, Y: 7}) // gets clamped
 	want := []string{"abs 1280,0", "abs 3199,1199", "abs 2240,600", "abs 1280,1199"}
 	if fmt.Sprint(f.log) != fmt.Sprint(want) {
 		t.Fatalf("got %v, want %v", f.log, want)
@@ -55,9 +55,9 @@ func TestRelativeOneToOneAndClamped(t *testing.T) {
 	s, f := newTestSession()
 	s.Handle(Msg{Type: "mabs", X: 0.5, Y: 0.5}) // 2240,600
 	s.Handle(Msg{Type: "mrel", DX: 10, DY: -5})
-	s.Handle(Msg{Type: "mrel", DX: 0.5, DY: 0}) // Bruchteil wird gesammelt
+	s.Handle(Msg{Type: "mrel", DX: 0.5, DY: 0}) // a fraction is collected
 	s.Handle(Msg{Type: "mrel", DX: 0.5, DY: 0})
-	s.Handle(Msg{Type: "mrel", DX: -5000, DY: 5000}) // an den Monitorrand geklemmt
+	s.Handle(Msg{Type: "mrel", DX: -5000, DY: 5000}) // clamped to the edge of the monitor
 	want := []string{"abs 2240,600", "abs 2250,595", "abs 2251,595", "abs 1280,1199"}
 	if fmt.Sprint(f.log) != fmt.Sprint(want) {
 		t.Fatalf("got %v, want %v", f.log, want)
@@ -79,7 +79,7 @@ func TestReleaseOnReset(t *testing.T) {
 	f.log = nil
 	s.Release()
 	if len(f.log) != 0 {
-		t.Fatalf("zweites Release darf nichts senden: %v", f.log)
+		t.Fatalf("a second Release must not send anything: %v", f.log)
 	}
 }
 
@@ -87,7 +87,7 @@ func TestWheelAccumulates(t *testing.T) {
 	s, f := newTestSession()
 	s.Handle(Msg{Type: "wheel", DY: 50})
 	s.Handle(Msg{Type: "wheel", DY: 50})
-	s.Handle(Msg{Type: "wheel", DY: 50}) // ganze Einheiten gehen sofort raus
+	s.Handle(Msg{Type: "wheel", DY: 50}) // whole units go out at once
 	if len(f.log) != 3 || f.log[0] != "wheel 0,50" {
 		t.Fatalf("got %v", f.log)
 	}
@@ -96,7 +96,7 @@ func TestWheelAccumulates(t *testing.T) {
 	s.Handle(Msg{Type: "wheel", DY: 0.4})
 	s.Handle(Msg{Type: "wheel", DY: 0.4})
 	if len(f.log) != 1 || f.log[0] != "wheel 0,1" {
-		t.Fatalf("Bruchteile sammeln: %v", f.log)
+		t.Fatalf("collecting fractions: %v", f.log)
 	}
 }
 

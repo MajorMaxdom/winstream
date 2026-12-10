@@ -7,13 +7,13 @@ import (
 	"unsafe"
 )
 
-// fakeObj ist ein COM-Objekt mit einer einzigen Methode (Index 0).
+// fakeObj is a COM object with a single method (index 0).
 type fakeObj struct{ vtbl *[1]uintptr }
 
-// Während eines COM-Aufrufs kann der Stack der Goroutine wachsen und dabei umziehen. Ergebniszeiger müssen
-// trotzdem ankommen (dafür braucht comCall //go:uintptrescapes). Der Callback erzwingt den Umzug.
+// During a COM call the stack of the goroutine can grow and move. Result pointers have to arrive anyway
+// (that is what comCall needs //go:uintptrescapes for). The callback forces the move.
 func TestComCallSurvivesStackMove(t *testing.T) {
-	cb := syscall.NewCallback(func(_, out uintptr) uintptr { // wie Windows: nur die nackte Adresse, kein Go-Zeiger
+	cb := syscall.NewCallback(func(_, out uintptr) uintptr { // like Windows: only the bare address, not a Go pointer
 		growStack(64)
 		**(**uintptr)(unsafe.Pointer(&out)) = 42
 		return 0
@@ -23,7 +23,7 @@ func TestComCallSurvivesStackMove(t *testing.T) {
 	var mu sync.Mutex
 	lost := 0
 	for range 200 {
-		wg.Go(func() { // frische Goroutine = kleiner Stack
+		wg.Go(func() { // new goroutine = small stack
 			var got uintptr
 			comCall(unsafe.Pointer(obj), 0, uintptr(unsafe.Pointer(&got)))
 			if got != 42 {
@@ -35,7 +35,7 @@ func TestComCallSurvivesStackMove(t *testing.T) {
 	}
 	wg.Wait()
 	if lost > 0 {
-		t.Fatalf("%d von 200 Ergebnissen verloren", lost)
+		t.Fatalf("%d of 200 results lost", lost)
 	}
 }
 

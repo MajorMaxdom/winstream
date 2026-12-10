@@ -9,9 +9,9 @@ import (
 	"winstream/server/internal/clipboard"
 )
 
-// Bilder der Zwischenablage laufen per HTTP statt über den WebSocket: Dort würden sie den Videostrom aufhalten.
+// Clipboard images use HTTP instead of the WebSocket: there they would hold up the video stream.
 
-// getClipImage liefert das Bild mit der Nummer aus der clip-Nachricht als PNG.
+// getClipImage returns the image with the number from the clip message as PNG.
 func (s *Server) getClipImage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
@@ -19,20 +19,20 @@ func (s *Server) getClipImage(w http.ResponseWriter, r *http.Request) {
 	b, err := s.Clip.Image(uint32(seq))
 	if err != nil {
 		if !errors.Is(err, clipboard.ErrImage) {
-			s.Log.Warn("Bild aus der Zwischenablage lesen", "err", err)
+			s.Log.Warn("read image from the clipboard", "err", err)
 		}
-		http.Error(w, "kein Bild", http.StatusNotFound)
+		http.Error(w, "no image", http.StatusNotFound)
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")
 	_, _ = w.Write(b)
 }
 
-// setClipImage legt ein PNG in die Windows-Zwischenablage. Nach der Antwort fügt Strg+V es ein.
+// setClipImage puts a PNG into the Windows clipboard. After the response, Ctrl+V pastes it.
 func (s *Server) setClipImage(w http.ResponseWriter, r *http.Request) {
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, clipboard.MaxPNG))
 	if err != nil {
-		http.Error(w, "zu groß", http.StatusRequestEntityTooLarge)
+		http.Error(w, "too large", http.StatusRequestEntityTooLarge)
 		return
 	}
 	if err := s.Clip.SetImage(b); err != nil {
@@ -40,9 +40,9 @@ func (s *Server) setClipImage(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, clipboard.ErrImage) {
 			code = http.StatusUnsupportedMediaType
 		} else {
-			s.Log.Warn("Bild in die Zwischenablage legen", "err", err)
+			s.Log.Warn("put image into the clipboard", "err", err)
 		}
-		http.Error(w, "nicht übernommen", code)
+		http.Error(w, "not accepted", code)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

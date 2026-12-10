@@ -1,8 +1,8 @@
-// Package auth schützt winstream mit einem Passwort, der einzigen Anmeldung neben der LAN-Firewall.
+// Package auth protects winstream with a password, the only sign-in besides the LAN firewall.
 //
-// Die Datei data/auth.json (scripts/set-password.ps1) enthält Salt und PBKDF2-Hash des Passworts sowie ein
-// zufälliges Geheimnis, mit dem die Sitzungs-Cookies signiert werden. Ein neues Passwort erzeugt ein neues
-// Geheimnis: Alle alten Anmeldungen sind damit ungültig. Fehlt die Datei, ist die Anmeldung aus.
+// The file data/auth.json (scripts/set-password.ps1) contains salt and PBKDF2 hash of the password and a random
+// secret that signs the session cookies. A new password creates a new secret, which makes all earlier
+// sign-ins invalid. Without the file there is no sign-in.
 package auth
 
 import (
@@ -29,7 +29,7 @@ const (
 	CookieName = "winstream"
 	sessionTTL = 7 * 24 * time.Hour
 
-	freeFails = 5 // so viele Fehlversuche ohne Wartezeit
+	freeFails = 5 // this many failed attempts without a waiting time
 	maxLock   = 5 * time.Minute
 	maxHosts  = 1000
 )
@@ -47,11 +47,11 @@ type fails struct {
 	last  time.Time
 }
 
-// Auth liest die Passwortdatei bei Änderungen neu, ein Neustart ist nicht nötig.
+// Auth reads the password file again when it changes, no restart is needed.
 type Auth struct {
 	path   string
 	log    *slog.Logger
-	secure bool // Cookie nur über HTTPS
+	secure bool // cookie only over HTTPS
 	Shares Shares
 
 	mu    sync.Mutex
@@ -60,15 +60,15 @@ type Auth struct {
 	ferr  error
 	fails map[string]*fails
 
-	hashMu sync.Mutex // höchstens eine (teure) Passwortprüfung gleichzeitig
+	hashMu sync.Mutex // at most one (expensive) password check at a time
 }
 
 func New(path string, secureCookie bool, log *slog.Logger) *Auth {
 	return &Auth{path: path, secure: secureCookie, log: log, fails: map[string]*fails{}}
 }
 
-// load liefert nil, nil, wenn kein Passwort gesetzt ist. Eine defekte Datei ist ein Fehler und sperrt den
-// Zugang, statt ihn stillschweigend zu öffnen.
+// load returns nil, nil if no password is set. A damaged file is an error and blocks the access instead of
+// silently opening it.
 func (a *Auth) load() (*file, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -98,12 +98,12 @@ func read(path string) (*file, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if f.Iterations < 100_000 || len(f.Salt) < 16 || len(f.Hash) != 32 || len(f.Secret) < 32 {
-		return nil, fmt.Errorf("%s: unvollständig, scripts/set-password.ps1 erneut ausführen", path)
+		return nil, fmt.Errorf("%s: incomplete, run scripts/set-password.ps1 again", path)
 	}
 	return &f, nil
 }
 
-// Enabled meldet, ob ein Passwort gesetzt ist.
+// Enabled reports whether a password is set.
 func (a *Auth) Enabled() (bool, error) {
 	f, err := a.load()
 	return f != nil || err != nil, err
@@ -129,8 +129,8 @@ func (f *file) valid(tok string, now time.Time) bool {
 	return err == nil && now.Unix() < sec
 }
 
-// LocalToken stellt eine Anmeldung für lokale Werkzeuge (Smoke-Test) aus, die die Passwortdatei lesen dürfen.
-// "" = Anmeldung ist aus.
+// LocalToken issues a sign-in for local tools (smoke test) that may read the password file.
+// "" = there is no sign-in.
 func LocalToken(path string) (string, error) {
 	f, err := read(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -142,7 +142,7 @@ func LocalToken(path string) (string, error) {
 	return f.token(time.Now()), nil
 }
 
-// Authorized meldet, ob die Anfrage angemeldet ist (oder kein Passwort gesetzt ist).
+// Authorized reports whether the request is signed in (or no password is set).
 func (a *Auth) Authorized(r *http.Request) bool {
 	f, err := a.load()
 	if err != nil {
@@ -156,13 +156,13 @@ func (f *file) validRequest(r *http.Request) bool {
 	return err == nil && f.valid(c.Value, time.Now())
 }
 
-// Middleware lässt nur angemeldete Anfragen durch. open sind Pfade ohne Anmeldung.
+// Middleware only lets requests through that are signed in. open are paths without sign-in.
 func (a *Auth) Middleware(next http.Handler, open ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f, err := a.load()
 		if err != nil {
-			a.log.Error("Passwortdatei", "err", err)
-			http.Error(w, "Anmeldung nicht verfügbar, siehe Server-Log", http.StatusServiceUnavailable)
+			a.log.Error("password file", "err", err)
+			http.Error(w, "sign-in not available, see the server log", http.StatusServiceUnavailable)
 			return
 		}
 		if f == nil {
@@ -187,7 +187,7 @@ func (a *Auth) Middleware(next http.Handler, open ...string) http.Handler {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
-		http.Error(w, "nicht angemeldet", http.StatusUnauthorized)
+		http.Error(w, "not signed in", http.StatusUnauthorized)
 	})
 }
 
@@ -200,7 +200,7 @@ func guestPath(r *http.Request) bool {
 	return p == "/" || p == "/ws" || strings.HasSuffix(p, ".js") || strings.HasSuffix(p, ".css")
 }
 
-// Login prüft das Passwort aus dem Formularfeld "password" und setzt das Sitzungs-Cookie.
+// Login checks the password from the form field "password" and sets the session cookie.
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	f, err := a.load()
 	if err != nil || f == nil {
@@ -209,9 +209,9 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
-	pw := r.PostFormValue("password") // vor der Sperre lesen: Ein langsamer Client darf andere nicht aufhalten
-	// Sperre prüfen, Passwort prüfen und Fehlversuch zählen gehören zusammen, sonst umgehen parallele
-	// Anfragen die Wartezeit.
+	pw := r.PostFormValue("password") // read before locking: a slow client must not hold up others
+	// Checking the lock, checking the password and counting the failure belong together, otherwise parallel
+	// requests get around the waiting time.
 	a.hashMu.Lock()
 	defer a.hashMu.Unlock()
 	if wait := a.locked(host, time.Now()); wait > 0 {
@@ -222,14 +222,14 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	h, err := pbkdf2.Key(sha256.New, pw, f.Salt, f.Iterations, len(f.Hash))
 	if err != nil || subtle.ConstantTimeCompare(h, f.Hash) != 1 {
 		n := a.fail(host, time.Now())
-		a.log.Warn("Anmeldung fehlgeschlagen", "remote", host, "versuche", n)
+		a.log.Warn("sign-in failed", "remote", host, "attempts", n)
 		http.Redirect(w, r, "/login?e=pw", http.StatusSeeOther)
 		return
 	}
 	a.mu.Lock()
 	delete(a.fails, host)
 	a.mu.Unlock()
-	a.log.Info("angemeldet", "remote", host)
+	a.log.Info("signed in", "remote", host)
 	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: f.token(time.Now()), Path: "/", HttpOnly: true,
 		Secure: a.secure, SameSite: http.SameSiteLaxMode, MaxAge: int(sessionTTL.Seconds())})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -244,7 +244,7 @@ func (a *Auth) locked(host string, now time.Time) time.Duration {
 	return 0
 }
 
-// fail zählt Fehlversuche pro Adresse; ab freeFails verdoppelt sich die Wartezeit bis maxLock.
+// fail counts failed attempts per address; from freeFails on the waiting time doubles up to maxLock.
 func (a *Auth) fail(host string, now time.Time) int {
 	a.mu.Lock()
 	defer a.mu.Unlock()

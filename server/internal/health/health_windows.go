@@ -1,4 +1,4 @@
-// Package health beurteilt, ob winstream den Desktop gerade streamen kann.
+// Package health judges whether winstream can stream the desktop right now.
 package health
 
 import (
@@ -7,13 +7,13 @@ import (
 	"unsafe"
 )
 
-// Zustände, wie sie /healthz meldet. Der Aufpasser startet nur bei Stream neu (oder wenn gar keine Antwort
-// kommt): Gegen eine Sitzung in RDP oder eine fehlende GPU hilft kein Neustart.
+// States as /healthz reports them. The supervisor only restarts for Stream (or if there is no answer at all):
+// against a session in RDP or a missing GPU a restart does not help.
 const (
 	OK      = "ok"
-	Session = "session" // Sitzung nicht an der Konsole, gesperrt oder UAC-Dialog offen
+	Session = "session" // session not at the console, locked, or a UAC dialog is open
 	GPU     = "gpu"
-	Stream  = "stream" // ein Browser wartet, aber es kommen keine Bilder
+	Stream  = "stream" // a browser is waiting, but no pictures arrive
 )
 
 type Report struct {
@@ -31,26 +31,26 @@ var (
 	procCloseDesktop       = user32.NewProc("CloseDesktop")
 )
 
-// Check prüft Sitzung, GPU und Stream; das erste Problem zählt.
+// Check looks at session, GPU and stream; the first problem counts.
 func Check(gpu func() error, stalled func() bool) Report {
 	var own uint32
 	procProcessIdToSession.Call(uintptr(os.Getpid()), uintptr(unsafe.Pointer(&own)))
 	if console, _, _ := procConsoleSession.Call(); uint32(console) != own {
-		return Report{Session, "Die Windows-Sitzung hängt nicht an der Konsole (RDP verbunden?)"}
+		return Report{Session, "The Windows session is not attached to the console (RDP connected?)"}
 	}
 	if inputDesktop() != "Default" {
-		return Report{Session, "Windows ist gesperrt oder zeigt einen UAC-Dialog"}
+		return Report{Session, "Windows is locked or shows a UAC dialog"}
 	}
 	if err := gpu(); err != nil {
-		return Report{GPU, "Keine nutzbare Grafikkarte gefunden"}
+		return Report{GPU, "No usable graphics card found"}
 	}
 	if stalled() {
-		return Report{Stream, "Der Encoder liefert keine Bilder"}
+		return Report{Stream, "The encoder delivers no pictures"}
 	}
 	return Report{Status: OK}
 }
 
-// inputDesktop liefert den Namen des Desktops, der gerade Eingaben bekommt ("Default", "Winlogon"; leer = kein Zugriff).
+// inputDesktop returns the name of the desktop that receives input right now ("Default", "Winlogon"; empty = no access).
 func inputDesktop() string {
 	h, _, _ := procOpenInputDesktop.Call(0, 0, 1) // DESKTOP_READOBJECTS
 	if h == 0 {

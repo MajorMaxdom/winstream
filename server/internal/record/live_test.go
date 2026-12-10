@@ -17,6 +17,12 @@ func TestLiveRecording(t *testing.T) {
 	if os.Getenv("WINSTREAM_RECORD") == "" {
 		t.Skip("only with WINSTREAM_RECORD=1")
 	}
+	for _, sound := range []bool{true, false} {
+		t.Run(map[bool]string{true: "sound", false: "silent"}[sound], func(t *testing.T) { record(t, sound) })
+	}
+}
+
+func record(t *testing.T, sound bool) {
 	r := &Recorder{Log: slog.Default(), FFmpeg: "ffmpeg", Dir: t.TempDir(), Changed: func() {},
 		Hold: func(int) (*Screen, error) {
 			return &Screen{Release: func() {}, Output: func() (int, int, error) {
@@ -24,7 +30,7 @@ func TestLiveRecording(t *testing.T) {
 				return a, 0, err
 			}}, nil
 		}}
-	if err := r.Start(0); err != nil {
+	if err := r.Start(0, sound); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(8 * time.Second)
@@ -42,7 +48,11 @@ func TestLiveRecording(t *testing.T) {
 	}
 	out, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=duration", "-of", "csv=p=0", p).CombinedOutput()
 	t.Logf("stopped after %v, %d bytes, durations %q %v", took, f[0].Size, out, err)
-	for _, s := range strings.Fields(string(out)) {
+	streams := strings.Fields(string(out))
+	if want := map[bool]int{true: 2, false: 1}[sound]; len(streams) != want {
+		t.Errorf("%d streams, want %d", len(streams), want)
+	}
+	for _, s := range streams {
 		if d, err := strconv.ParseFloat(strings.Trim(s, ","), 64); err != nil || d < 7 || d > 9 {
 			t.Errorf("duration %q, want about 8 s", s)
 		}
