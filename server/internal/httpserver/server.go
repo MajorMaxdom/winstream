@@ -16,6 +16,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"winstream/server/internal/audio"
 	"winstream/server/internal/auth"
 	"winstream/server/internal/clipboard"
 	"winstream/server/internal/display"
@@ -31,6 +32,7 @@ type Server struct {
 	NewInput func(rect func() (display.Rect, error)) *input.Session // nil = Eingabe aus
 	Version  string
 	Clip     *clipboard.Clipboard // nil = keine gemeinsame Zwischenablage
+	Audio    *audio.Streamer      // nil = kein Ton
 	Auth     *auth.Auth
 	// TrustedProxies: nur von diesen Adressen gilt X-Forwarded-For.
 	TrustedProxies []netip.Prefix
@@ -162,9 +164,15 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// Lesen: Steuernachrichten und Eingaben vom Browser.
 	readerDone := make(chan struct{})
 	defer func() { <-readerDone }() // läuft vor in.Release: keine Eingabe mehr nach dem Loslassen
+	var stopAudio func()
 	go func() {
 		defer close(readerDone)
 		defer cancel()
+		defer func() {
+			if stopAudio != nil {
+				stopAudio()
+			}
+		}()
 		for {
 			typ, b, err := conn.Read(ctx)
 			if err != nil {
@@ -235,6 +243,22 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 					log.Info("Einstellungen", "werte", fmt.Sprintf("%+v", m.Prefs), "grund", m.Code)
 					hub.SetPrefs(c, m.Prefs.stream())
 				}
+			case "audio":
+				if s.Audio == nil {
+					continue
+				}
+				if stopAudio != nil {
+					stopAudio()
+					stopAudio = nil
+				}
+				if m.Down {
+					var seq uint32
+					stopAudio = s.Audio.Subscribe(func(opus []byte) {
+						seq++
+						c.PushAudio(stream.AudioMessage(seq, opus))
+					})
+				}
+				log.Info("Ton", "an", m.Down)
 			case "measure":
 				if m.Down != measuring {
 					measuring = m.Down

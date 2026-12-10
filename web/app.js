@@ -2,8 +2,9 @@
 // Protokoll: siehe docs/protokoll.md
 import { setupInput } from "./input.js";
 import { setupClipboard } from "./clipboard.js";
+import { setupAudio, audioSupported } from "./audio.js";
 
-const MSG_VIDEO = 1;
+const MSG_VIDEO = 1, MSG_AUDIO = 2;
 const FLAG_KEY = 1;
 const HEADER = 14;
 const BACKLOG_LIMIT = 30; // Frames in der Decoder-Warteschlange (~0,5 s)
@@ -430,9 +431,11 @@ function connect() {
     setStatus("connecting", "Warte auf Bild…");
     send({ type: "ping", t: nowUs() });
     sendSize(true); // meldet den Bildschirm an; virtuelle Monitore entstehen in dieser Größe
+    audio.onOpen();
   };
   ws.onmessage = (ev) => {
     if (typeof ev.data === "string") onText(ev.data);
+    else if (new Uint8Array(ev.data, 0, 1)[0] === MSG_AUDIO) audio.onPacket(ev.data);
     else onVideo(ev.data);
   };
   ws.onclose = (ev) => {
@@ -446,6 +449,13 @@ function connect() {
     setTimeout(connect, retryMs);
     retryMs = Math.min(retryMs * 2, 5000);
   };
+}
+
+// Alter des gerade hörbaren Tons, zum Vergleich mit der Latenz des Bildes.
+function audioLine() {
+  const a = audio.stats;
+  const age = a.ts === null || clockOffsetUs === null ? "–" : `${((performance.timeOrigin + a.at) + (clockOffsetUs - a.ts) / 1000 + a.outputMs).toFixed(0)} ms`;
+  return `Ton      Alter ${age}, Puffer ${(a.buffered * 1000).toFixed(0)}/${(a.target * 1000).toFixed(0)} ms, Aussetzer ${a.underruns}`;
 }
 
 function updateStats() {
@@ -463,6 +473,7 @@ function updateStats() {
     `Decoder  Ø ${st.decN ? (st.decSum / st.decN).toFixed(1) : "–"} ms, max ${st.decMax.toFixed(0)} ms`,
     `Queue    ${decoder ? decoder.decodeQueueSize : 0}`,
     `Aufbau   ${connectMs === null ? "–" : Math.round(connectMs) + " ms"}`,
+    ...(audio.state() === "on" ? [audioLine()] : []),
     `IDR/Err  ${st.idr}/${st.decErr}`,
     ...(meas.on ? [
       lastMeasReport
@@ -525,6 +536,20 @@ $("btn-files").addEventListener("click", () => {
   a.download = "";
   a.click();
 });
+
+const AUDIO_TITLE = {
+  off: "Ton einschalten", on: "Ton ausschalten",
+  other: "Ton läuft in einem anderen winstream-Fenster", gesture: "Ton startet mit dem nächsten Klick",
+};
+function onAudio(state) {
+  const b = $("btn-audio");
+  b.setAttribute("aria-pressed", String(state !== "off"));
+  b.title = AUDIO_TITLE[state];
+}
+const audio = setupAudio({ send, isOpen: () => !!ws && ws.readyState === WebSocket.OPEN, onChange: onAudio });
+$("btn-audio").disabled = !audioSupported();
+$("btn-audio").addEventListener("click", () => audio.toggle());
+onAudio(audio.state());
 
 const clipboard = setupClipboard({ send, toast, onFiles });
 

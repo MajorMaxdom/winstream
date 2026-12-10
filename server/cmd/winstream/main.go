@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"winstream/server/internal/audio"
 	"winstream/server/internal/auth"
 	"winstream/server/internal/capture"
 	"winstream/server/internal/clipboard"
@@ -30,7 +31,7 @@ import (
 	"winstream/web"
 )
 
-var version = "0.14.0"
+var version = "0.15.0"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
@@ -113,6 +114,7 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: (&httpserver.Server{Log: log, Screens: scr, Static: static, Version: version, Auth: au, TrustedProxies: cfg.Proxies(), Clip: clip,
+			Audio: &audio.Streamer{Log: log, FFmpeg: cfg.FFmpeg},
 			NewInput: func(rect func() (display.Rect, error)) *input.Session {
 				return input.NewSession(input.Windows{}, rect)
 			}}).Handler(),

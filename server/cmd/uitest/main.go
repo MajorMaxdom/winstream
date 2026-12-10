@@ -22,12 +22,18 @@ import (
 //go:embed test.js
 var script []byte
 
+var query = "?screen=1"
+
 func main() {
 	target := flag.String("url", "https://localhost:8443", "winstream")
 	authFile := flag.String("auth", `C:\src\winstream\data\auth.json`, "Passwortdatei des Servers")
 	browser := flag.String("browser", `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`, "Chromium-Browser")
 	shot := flag.String("shot", "", "Bildschirmfoto der Einstellungen hier ablegen (PNG)")
+	tone := flag.Bool("audio", false, "auch den Ton prüfen (auf dem Server muss etwas zu hören sein)")
 	flag.Parse()
+	if *tone {
+		query += "&audio"
+	}
 	if err := run(*target, *authFile, *browser, *shot); err != nil {
 		fmt.Fprintln(os.Stderr, "FEHLER:", err)
 		os.Exit(1)
@@ -93,11 +99,11 @@ func run(target, authFile, browser, shot string) error {
 	}
 	defer func() { time.Sleep(time.Second); _ = os.RemoveAll(dir) }()
 	start := func(args ...string) *exec.Cmd {
-		c := exec.Command(browser, append([]string{"--headless=new", "--no-first-run", "--user-data-dir=" + dir, "--window-size=2560,1440"}, args...)...)
+		c := exec.Command(browser, append([]string{"--headless=new", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--mute-audio", "--user-data-dir=" + dir, "--window-size=2560,1440"}, args...)...)
 		_ = c.Start()
 		return c
 	}
-	c := start("http://localhost:9558/?screen=1")
+	c := start("http://localhost:9558/" + query)
 	defer func() { _ = c.Process.Kill(); _ = c.Wait() }()
 	select {
 	case s := <-done:

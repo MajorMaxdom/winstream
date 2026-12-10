@@ -153,6 +153,15 @@ Bilder laufen als PNG per HTTP, damit sie den Videostrom nicht aufhalten (höchs
 - Angehoben wird nach 15 s ohne Stau bei stehendem Bild, sonst nach 30 s. Führt das gleich wieder zum Stau, verdoppelt sich die Wartezeit (bis 10 min).
 - Der Server meldet die Stufe mit `{"type":"net","percent":50}`. Alle Browser an einem Bildschirm teilen sich die Stufe.
 
+### Ton (seit 0.15.0)
+
+- Der Client bestellt den Ton mit `{"type":"audio","down":true}` und nach jeder neuen Verbindung erneut. Aufnahme und Encoder laufen nur, solange jemand zuhört.
+- Binärnachricht mit Typ `2`, sonst gleicher Kopf wie beim Video: Zeit, Sequenznummer, dann ein Opus-Paket (48 kHz, Stereo, 10 ms, 128 kbit/s).
+- Nach 0,5 s Stille sendet der Server nichts mehr. Ton geht vor Bild; bei Stau bleiben höchstens 30 Pakete (300 ms) liegen, der älteste Ton fällt weg.
+- Aufgenommen wird das Standard-Wiedergabegerät. Wechselt es, folgt die Aufnahme innerhalb einer Sekunde. Ohne Gerät wartet der Server.
+- Der Browser hält etwa 40 ms Vorrat (nach Aussetzern mehr, höchstens 200 ms) und gleicht Taktunterschiede mit höchstens 0,5 % Geschwindigkeitsänderung aus.
+- Sind mehrere Fenster eines Browsers offen, spielt nur eines (Web Lock `winstream-audio`).
+
 ## Moduswechsel (seit 0.8.0)
 
 Mit `screens.mode: auto` fragt der Server alle 5 s per DDC/CI, ob ein physischer Monitor eingeschaltet ist. Ändert sich das (zweite Abfrage nach 1 s), trennt er alle Clients. Sie verbinden sich von selbst neu und bekommen den passenden Modus. Im physischen Modus bestimmt der Monitor die Auflösung, `size` ändert nichts.

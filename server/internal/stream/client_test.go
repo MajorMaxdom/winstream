@@ -110,3 +110,21 @@ func TestTextsBeforeFrames(t *testing.T) {
 		t.Fatal("Textnachricht zuerst")
 	}
 }
+
+// Ton geht vor Bild, und bei Stau fällt der älteste Ton weg.
+func TestClientAudio(t *testing.T) {
+	c := NewClient()
+	k := &Frame{Key: true}
+	c.Push(k)
+	for i := range MaxAudio + 5 {
+		c.PushAudio([]byte{byte(i)})
+	}
+	for i := range MaxAudio {
+		if f := next(t, c); f == nil || len(f.Msg) != 1 || f.Msg[0] != byte(i+5) {
+			t.Fatalf("Paket %d: %+v", i, f)
+		}
+	}
+	if next(t, c) != k {
+		t.Fatal("danach das Bild")
+	}
+}

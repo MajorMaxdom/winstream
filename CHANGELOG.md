@@ -2,6 +2,12 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.15.0] - 2026-12-10
+
+### Neu
+- Ton: winstream nimmt die Windows-Wiedergabe auf (WASAPI-Loopback) und überträgt sie als Opus. Button in der Leiste, beim ersten Mal aus, danach gemerkt
+- Die Statistik zeigt Alter und Puffer des Tons; `uitest -audio` prüft die Wiedergabe
+
 ## [0.14.0] - 2026-12-10
 
 ### Neu

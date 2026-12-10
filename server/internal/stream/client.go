@@ -15,6 +15,7 @@ type Client struct {
 	mu       sync.Mutex
 	queue    []*Frame
 	texts    [][]byte
+	audio    []*Frame
 	needKey  bool
 	idrAsked bool
 	prefs    Prefs // geschützt durch Hub.mu
@@ -79,7 +80,21 @@ func (c *Client) SendText(b []byte) {
 	c.signal()
 }
 
-// Next blockiert, bis eine Textnachricht oder ein Frame bereitsteht.
+// MaxAudio begrenzt die ausstehenden Tonpakete (10 ms je Paket).
+const MaxAudio = 30
+
+// PushAudio reiht ein Tonpaket ein. Ton geht vor Bild; staut es sich, fällt der älteste Ton weg.
+func (c *Client) PushAudio(msg []byte) {
+	c.mu.Lock()
+	if len(c.audio) >= MaxAudio {
+		c.audio = c.audio[1:]
+	}
+	c.audio = append(c.audio, &Frame{Msg: msg})
+	c.mu.Unlock()
+	c.signal()
+}
+
+// Next blockiert, bis etwas bereitsteht: eine Textnachricht, sonst ein Tonpaket oder ein Bild.
 func (c *Client) Next(ctx context.Context) (text []byte, frame *Frame, err error) {
 	for {
 		c.mu.Lock()
@@ -88,6 +103,12 @@ func (c *Client) Next(ctx context.Context) (text []byte, frame *Frame, err error
 			c.texts = c.texts[1:]
 			c.mu.Unlock()
 			return text, nil, nil
+		}
+		if len(c.audio) > 0 {
+			frame = c.audio[0]
+			c.audio = c.audio[1:]
+			c.mu.Unlock()
+			return nil, frame, nil
 		}
 		if len(c.queue) > 0 {
 			frame = c.queue[0]

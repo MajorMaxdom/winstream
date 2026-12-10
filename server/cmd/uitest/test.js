@@ -38,6 +38,19 @@
     log.push(`${ok ? "ok    " : "FEHLER"} Lage ${r.left},${r.top} ${r.width}x${r.height}`);
     $("screen").dispatchEvent(new MouseEvent("mousedown", { button: 5 }));
     if (!$("settings").hidden) { fail++; log.push("FEHLER Klick ins Bild schließt nicht"); }
+    if (location.search.includes("audio")) { // auf dem Server muss dafür etwas zu hören sein
+      $("btn-stats").click();
+      $("btn-audio").click();
+      const line = () => ($("stats").textContent.match(/^Ton .*$/m) || ["kein Ton"])[0];
+      for (let i = 0; i < 40 && !/Alter \d/.test(line()); i++) await sleep(250);
+      log.push(line());
+      const before = +(line().match(/Aussetzer (\d+)/) || [0, 0])[1];
+      await sleep(12000);
+      const a = line(), n = +(a.match(/Aussetzer (\d+)/) || [0, 99])[1] - before;
+      const good = /Alter \d/.test(a) && n === 0;
+      if (!good) fail++;
+      log.push(`${good ? "ok    " : "FEHLER"} ${a}  |  ${$("stats").textContent.match(/^Latenz.*$/m)[0]}`);
+    }
     localStorage.clear();
   } catch (e) { fail++; log.push(`FEHLER ${e.stack}`); }
   log.push(fail ? `${fail} FEHLER` : "ALLE OK");

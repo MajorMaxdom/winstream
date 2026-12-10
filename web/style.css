@@ -83,6 +83,8 @@ button.icon svg {
   stroke-linejoin: round;
 }
 
+button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { display: none; }
+
 #stage {
   position: relative;
   flex: 1;

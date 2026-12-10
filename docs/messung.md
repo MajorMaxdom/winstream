@@ -130,3 +130,8 @@ Testbild 1920×1200 mit farbigem Text, kodiert mit den Einstellungen des Streams
 - NVENC hält die Bitrate bei 4:4:4 nicht immer ein: videoähnliches Testbild 46 statt 20 Mbit/s, mit 4:2:0 21 Mbit/s. Deshalb fällt bei einem Stau zuerst die volle Farbe weg.
 - Reines Rauschen lässt sich auch auf der kleinsten Stufe nicht unter ~23 Mbit/s (60 fps) bringen. Dann hilft auch die Regelung nicht, das Bild bleibt stehen.
 - Nicht geprüft: die kleinste Stufe im Browser (dort wird das Bild wieder auf volle Größe gezogen).
+
+## Ton (0.15.0, 10.12.2026)
+
+- FFmpeg hält Ton aus dem `s16le`-Leser 141 ms zurück (40-ms-Blöcke und Zwischenpuffer). Als WAV-Strom mit `-max_size` für 10 ms: 20 ms. Deshalb geht die Aufnahme als endloser WAV-Strom an FFmpeg.
+- Edge auf der VM, Testton: 0 Aussetzer in je 12 s, Puffer 42 bis 49 ms bei 40 ms Ziel. Auf dem Ubuntu-Client und mit echtem Film (Lippensynchronität) noch nicht geprüft.

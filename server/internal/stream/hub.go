@@ -17,6 +17,7 @@ import (
 // Nachrichtentyp im Binärprotokoll (siehe docs/protokoll.md).
 const (
 	MsgVideo   = 1
+	MsgAudio   = 2
 	FlagKey    = 1
 	HeaderSize = 14
 )
@@ -25,6 +26,15 @@ const (
 type Frame struct {
 	Key bool
 	Msg []byte
+}
+
+// AudioMessage verpackt ein Opus-Paket mit demselben Kopf wie ein Bild.
+func AudioMessage(seq uint32, opus []byte) []byte {
+	msg := make([]byte, HeaderSize, HeaderSize+len(opus))
+	msg[0] = MsgAudio
+	binary.BigEndian.PutUint64(msg[2:10], uint64(time.Now().UnixMicro()))
+	binary.BigEndian.PutUint32(msg[10:14], seq)
+	return append(msg, opus...)
 }
 
 // StreamConfig wird als JSON-Textnachricht an Clients geschickt.
