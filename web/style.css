@@ -110,6 +110,7 @@ button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { d
 
 #cursor { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
 #cursor[hidden] { display: none; }
+#btn-mic[hidden] { display: none; }
 
 #stats {
   position: absolute;
@@ -219,7 +220,7 @@ button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { d
 #rec .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); }
 
 /* View-only guests: nothing that would need control over the desktop. */
-body.guest :is(#zoom, #btn-switch, #btn-screen, #btn-kbd, #btn-monitors, #btn-gather, #btn-clip, #btn-files, #btn-win, #btn-cad, #btn-lock, #btn-settings, #btn-manage, #btn-measure) { display: none !important; }
+body.guest :is(#zoom, #btn-switch, #btn-screen, #btn-kbd, #btn-monitors, #btn-gather, #btn-clip, #btn-files, #btn-win, #btn-cad, #btn-lock, #btn-settings, #btn-manage, #btn-measure, #btn-mic) { display: none !important; }
 
 #toast {
   position: absolute;

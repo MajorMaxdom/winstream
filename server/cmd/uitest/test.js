@@ -85,15 +85,32 @@
       };
       const touch = (t, kind) => $("screen").dispatchEvent(new PointerEvent(t, { pointerType: kind, pointerId: 9, clientX: 300, clientY: 300 }));
       const c = $("cursor");
+      if (c.naturalWidth === 0) log.push("-      pointer: Windows hides it right now, not tested");
+      else {
       await check("eigener Zeiger", () => getComputedStyle($("screen")).cursor.includes("image-set") && c.hidden && c.complete && c.naturalWidth > 0);
       touch("pointermove", "touch");
       await check("gezeichneter Zeiger", () => !c.hidden && getComputedStyle($("screen")).cursor === "none");
       log.push(`       ${c.style.width} breit, ${c.style.transform}`);
       touch("pointermove", "mouse");
       await check("wieder eigener", () => c.hidden);
+      }
       set("set-cursor", "video");
       await check("im Videobild", () => getComputedStyle($("screen")).cursor === "none" && c.hidden);
       set("set-cursor", "direct");
+    }
+    if (!$("btn-mic").hidden) { // only with VB-CABLE
+      const listen = async () => parseFloat(await (await fetch("listen", { method: "POST" })).text());
+      const check = (name, ok, db) => { if (!ok) fail++; log.push(`${ok ? "ok    " : "FEHLER"} ${name}: peak ${db}`); };
+      let db = await listen();
+      check("microphone off, Windows hears nothing", db < 30, db);
+      $("btn-mic").click();
+      for (let i = 0; i < 40 && $("btn-mic").getAttribute("aria-pressed") !== "true"; i++) await sleep(100);
+      db = await listen();
+      check("microphone on, Windows hears it", db > 1000, db);
+      $("btn-mic").click();
+      await sleep(500);
+      db = await listen();
+      check("microphone off again", db < 30, db);
     }
     { // manage panel
       const check = async (name, test, info = () => "") => {

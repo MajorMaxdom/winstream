@@ -38,7 +38,7 @@ import (
 	"winstream/web"
 )
 
-var version = "0.20.0"
+var version = "0.21.0"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
@@ -164,9 +164,9 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		}
 	}
 	handler := &httpserver.Server{Log: log, Screens: scr, Static: static, Version: version, Auth: au, TrustedProxies: cfg.Proxies(), Clip: clip,
-		Started:  time.Now(),
-		Cursor:   &cursor.Watcher{},
-		Recorder: rec, Restart: restart,
+		Started: time.Now(),
+		Cursor:  &cursor.Watcher{},
+		Mic:     &audio.Mic{}, Recorder: rec, Restart: restart,
 		Health: func() health.Report {
 			return health.Check(func() error { _, err := display.ResolveAdapter(cfg.Capture.Adapter); return err }, scr.Stalled)
 		},

@@ -2,6 +2,13 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.21.0] - 2026-12-10
+
+### Added
+- Microphone: the browser's microphone arrives in Windows as "CABLE Output" (button with the microphone). Needs the
+  virtual sound card VB-CABLE, `scripts/install-vbcable.ps1` installs it and leaves the default playback device alone.
+  It never starts by itself; the browser that switches it on last has it. Echo is removed in the browser.
+
 ## [0.20.0] - 2026-12-10
 
 ### Added

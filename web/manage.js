@@ -53,12 +53,12 @@ export function setupManage({ panel, button, toast, screen }) {
 
   function render(s) {
     // Rebuilding a list under the mouse would swallow clicks, so only do it when something has changed.
-    const key = JSON.stringify([s.clients.map((c) => [c.id, c.audio, c.paused, c.window]), s.shares, s.recordings.map((f) => f.name), s.recording.active, s.can_share, s.can_restart]);
+    const key = JSON.stringify([s.clients.map((c) => [c.id, c.audio, c.mic, c.paused, c.window]), s.shares, s.recordings.map((f) => f.name), s.recording.active, s.can_share, s.can_restart]);
     $("m-rec-state").textContent = s.recording.active ? `Screen ${s.recording.screen}, ${clock(s.recording.seconds)}` : `${mb(s.recording.free_bytes)} free`;
     if (key === last) return;
     last = key;
     fill($("m-clients"), s.clients.map((c) => row(`${c.browser}${c.guest ? " (view only)" : ""}`,
-      `${c.address}, screen ${c.screen}${c.audio ? ", sound" : ""}${c.paused ? ", in background" : ""}`,
+      `${c.address}, screen ${c.screen}${c.audio ? ", sound" : ""}${c.mic ? ", microphone" : ""}${c.paused ? ", in background" : ""}`,
       act("Disconnect", () => api("POST", `clients/${c.id}/disconnect`)))), "Nobody is connected");
     fill($("m-shares"), s.shares.map((x) => row(`Screen ${x.screen + 1}`, `until ${new Date(x.expires).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
       act("Revoke", () => api("DELETE", `shares/${x.id}`)))), s.can_share ? "No active links" : "Needs a password (scripts/set-password.ps1)");

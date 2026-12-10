@@ -5,6 +5,7 @@ import { setupClipboard } from "./clipboard.js";
 import { setupCursor } from "./cursor.js";
 import { setupManage } from "./manage.js";
 import { setupAudio, audioSupported } from "./audio.js";
+import { setupMic } from "./mic.js";
 
 const MSG_VIDEO = 1, MSG_AUDIO = 2;
 const FLAG_KEY = 1;
@@ -414,6 +415,9 @@ function onText(text) {
     guest = !!m.guest;
     document.body.classList.toggle("guest", guest);
     updateFollow();
+    $("btn-mic").hidden = !m.mic || !navigator.mediaDevices; // needs VB-CABLE on the server
+  } else if (m.type === "micended") {
+    mic.onEnded(m.text);
   } else if (m.type === "rec") {
     $("rec").hidden = !m.on || m.screen !== screenIdx;
   } else if (m.type === "config") {
@@ -531,6 +535,7 @@ function connect() {
     sendSize(true); // meldet den Bildschirm an; virtuelle Monitore entstehen in dieser Größe
     if (paused) send({ type: "visible", down: false });
     audio.onOpen();
+    mic.onOpen();
     cursor.onOpen();
   };
   ws.onmessage = (ev) => {
@@ -643,6 +648,15 @@ const audio = setupAudio({ send, isOpen: () => !!ws && ws.readyState === WebSock
 $("btn-audio").disabled = !audioSupported();
 $("btn-audio").addEventListener("click", () => audio.toggle());
 onAudio(audio.state());
+
+const mic = setupMic({
+  getSocket: () => ws, send, toast,
+  onChange: (on) => {
+    $("btn-mic").setAttribute("aria-pressed", String(on));
+    $("btn-mic").title = on ? "Turn off microphone" : "Turn on microphone";
+  },
+});
+$("btn-mic").addEventListener("click", () => mic.toggle());
 
 const clipboard = setupClipboard({ send, toast, onFiles });
 

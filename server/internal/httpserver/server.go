@@ -36,6 +36,7 @@ type Server struct {
 	Version  string
 	Clip     *clipboard.Clipboard // nil = keine gemeinsame Zwischenablage
 	Audio    *audio.Streamer      // nil = kein Ton
+	Mic      *audio.Mic           // nil = no microphone
 	Cursor   *cursor.Watcher
 	Auth     *auth.Auth
 	Health   func() health.Report
@@ -87,6 +88,9 @@ const writeTimeout = 3 * time.Second
 
 // closeMode sagt dem Browser, dass die physischen Monitore ein- oder ausgeschaltet wurden.
 const closeMode websocket.StatusCode = 4001
+
+// msgMic is the first byte of a binary message with microphone sound (48 kHz, mono, 16 bit).
+const msgMic = 1
 
 type clientMsg struct {
 	input.Msg
@@ -187,7 +191,8 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	// Die Seite lädt sich neu, wenn sie zu einer älteren Serverversion gehört.
-	c.SendText(jsonMsg(map[string]any{"type": "hello", "version": s.Version, "users": s.Screens.Users(idx), "guest": guest}))
+	c.SendText(jsonMsg(map[string]any{"type": "hello", "version": s.Version, "users": s.Screens.Users(idx), "guest": guest,
+		"mic": s.Mic != nil && !guest && s.Mic.Available()}))
 	c.SendText(s.recMsg())
 
 	if s.Clip != nil && !guest {
@@ -219,7 +224,8 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// Lesen: Steuernachrichten und Eingaben vom Browser.
 	readerDone := make(chan struct{})
 	defer func() { <-readerDone }() // läuft vor in.Release: keine Eingabe mehr nach dem Loslassen
-	var stopAudio func()
+	var stopAudio, stopMic func()
+	var writeMic func([]byte)
 	paused := false // der Browser zeigt die Seite gerade nicht an
 	go func() {
 		defer close(readerDone)
@@ -228,6 +234,9 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			if stopAudio != nil {
 				stopAudio()
 			}
+			if stopMic != nil {
+				stopMic()
+			}
 		}()
 		for {
 			typ, b, err := conn.Read(ctx)
@@ -235,6 +244,9 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if typ != websocket.MessageText {
+				if writeMic != nil && len(b) > 1 && b[0] == msgMic {
+					writeMic(b[1:])
+				}
 				continue
 			}
 			var m clientMsg
@@ -354,6 +366,27 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				}
 				s.viewers.update(func() { vw.audio = m.Down })
 				log.Info("Ton", "an", m.Down)
+			case "mic":
+				if s.Mic == nil {
+					continue
+				}
+				if stopMic != nil {
+					stopMic()
+					stopMic, writeMic = nil, nil
+				}
+				if m.Down {
+					writeMic, stopMic = s.Mic.Start(func(err error) {
+						text := "Another browser is using the microphone now."
+						if err != nil {
+							log.Warn("microphone", "err", err)
+							text = "Microphone: " + err.Error()
+						}
+						s.viewers.update(func() { vw.mic = false })
+						c.SendText(jsonMsg(map[string]string{"type": "micended", "text": text}))
+					})
+				}
+				s.viewers.update(func() { vw.mic = m.Down })
+				log.Info("microphone", "on", m.Down)
 			case "measure":
 				if m.Down != measuring {
 					measuring = m.Down

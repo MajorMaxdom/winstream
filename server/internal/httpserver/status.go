@@ -37,6 +37,7 @@ type clientStatus struct {
 	Connected string `json:"connected"`
 	Window    string `json:"window,omitempty"` // CSS-Pixel @ Pixeldichte
 	Audio     bool   `json:"audio"`
+	Mic       bool   `json:"mic"`
 	Paused    bool   `json:"paused"` // Tab im Hintergrund, bekommt keine Bilder
 	Sent      uint64 `json:"frames_sent"`
 	Dropped   uint64 `json:"frames_dropped"`
@@ -54,6 +55,7 @@ type viewer struct {
 	start   time.Time
 	window  string
 	audio   bool
+	mic     bool
 	paused  bool
 }
 
@@ -115,7 +117,7 @@ func (v *viewers) status(now time.Time) []clientStatus {
 	for _, x := range v.list {
 		sent, dropped := x.c.Counts()
 		out = append(out, clientStatus{ID: x.id, Guest: x.share != "", Screen: x.screen + 1, Address: x.address, Browser: x.browser, Connected: since(now, x.start),
-			Window: x.window, Audio: x.audio, Paused: x.paused, Sent: sent, Dropped: dropped})
+			Window: x.window, Audio: x.audio, Mic: x.mic, Paused: x.paused, Sent: sent, Dropped: dropped})
 	}
 	return out
 }

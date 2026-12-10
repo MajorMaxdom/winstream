@@ -86,6 +86,10 @@ const (
 // capture nimmt das Standard-Wiedergabegerät auf, bis ctx endet, das Gerät wechselt oder verschwindet.
 // onPCM bekommt 48 kHz, Stereo, 16 Bit. Spielt nichts, kommen auch keine Daten.
 func capture(ctx context.Context, onOpen func(id string), onPCM func([]byte) error) error {
+	return captureFrom(ctx, defaultDevice, onOpen, onPCM)
+}
+
+func captureFrom(ctx context.Context, pick func(*comObj) (*comObj, string, error), onOpen func(id string), onPCM func([]byte) error) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	if r, _, _ := procCoInit.Call(0, 0); int32(r) < 0 {
@@ -98,7 +102,7 @@ func capture(ctx context.Context, onOpen func(id string), onPCM func([]byte) err
 		return fmt.Errorf("MMDeviceEnumerator: %w", hresult(r))
 	}
 	defer enum.release()
-	dev, id, err := defaultDevice(enum)
+	dev, id, err := pick(enum)
 	if err != nil {
 		return err
 	}
@@ -139,7 +143,7 @@ func capture(ctx context.Context, onOpen func(id string), onPCM func([]byte) err
 		}
 		if time.Since(checked) > checkDevice {
 			checked = time.Now()
-			d, cur, err := defaultDevice(enum)
+			d, cur, err := pick(enum)
 			d.release()
 			if err != nil {
 				return err

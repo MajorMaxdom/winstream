@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	_ "embed"
 	"flag"
@@ -20,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"winstream/server/internal/audio"
 	"winstream/server/internal/auth"
 )
 
@@ -135,6 +137,16 @@ func run(target, authFile, browser, shot string) error {
 		}
 	})
 	mux.HandleFunc("POST /freeze", func(http.ResponseWriter, *http.Request) { time.AfterFunc(300*time.Millisecond, fz.freeze) })
+	// Listens to what arrives in the virtual sound card and answers with the peak level.
+	mux.HandleFunc("POST /listen", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+		defer cancel()
+		peak, err := audio.MicPeak(ctx)
+		if err != nil {
+			peak = -1
+		}
+		_, _ = fmt.Fprint(w, peak)
+	})
 	mux.HandleFunc("GET /uitest.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
 		_, _ = w.Write(script)
@@ -204,7 +216,7 @@ func run(target, authFile, browser, shot string) error {
 	}
 	defer func() { time.Sleep(time.Second); _ = os.RemoveAll(dir) }()
 	start := func(args ...string) *exec.Cmd {
-		c := exec.Command(browser, append([]string{"--headless=new", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--mute-audio", "--user-data-dir=" + dir, "--window-size=2560,1440"}, args...)...)
+		c := exec.Command(browser, append([]string{"--headless=new", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--mute-audio", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--user-data-dir=" + dir, "--window-size=2560,1440"}, args...)...)
 		_ = c.Start()
 		return c
 	}
