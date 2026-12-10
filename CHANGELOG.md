@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.9.1] - 2026-12-10
+
+### Behoben
+- Fenster holen (Button und beim Wechsel auf virtuelle Bildschirme) übersah maximierte Fenster, deren normale Lage schon auf dem Zielbildschirm lag
+
 ## [0.9.0] - 2026-12-10
 
 ### Neu

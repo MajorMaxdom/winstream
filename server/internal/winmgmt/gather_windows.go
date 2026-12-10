@@ -18,6 +18,8 @@ var (
 	procGetClassName        = user32.NewProc("GetClassNameW")
 	procGetWindowLong       = user32.NewProc("GetWindowLongPtrW")
 	procGetWindowPlacement  = user32.NewProc("GetWindowPlacement")
+	procGetWindowRect       = user32.NewProc("GetWindowRect")
+	procIsHungAppWindow     = user32.NewProc("IsHungAppWindow")
 	procSetWindowPlacement  = user32.NewProc("SetWindowPlacement")
 	procDwmGetWindowAttr    = dwmapi.NewProc("DwmGetWindowAttribute")
 )
@@ -43,6 +45,9 @@ const (
 	gwlExStyle     = ^uintptr(19) // GWL_EXSTYLE = -20
 	wsExToolWindow = 0x00000080
 	dwmwaCloaked   = 14
+	swMinimized    = 2 // SW_SHOWMINIMIZED
+	swMaximized    = 3
+	swShowNoActive = 4 // normale Größe, ohne den Fokus zu nehmen
 )
 
 // Ein einziger Callback für den ganzen Prozess (Windows begrenzt die Zahl der Callbacks).
@@ -74,23 +79,44 @@ func enumProc(h syscall.Handle, _ uintptr) uintptr {
 		return 1
 	}
 	t, n := curTgt, wp.NormalPos
-	cx, cy := (n.Left+n.Right)/2, (n.Top+n.Bottom)/2
-	if cx >= t.Left && cx < t.Right && cy >= t.Top && cy < t.Bottom {
+	// Es zählt, wo das Fenster wirklich ist: Bei maximierten Fenstern kann NormalPos (die Lage nach dem
+	// Verkleinern) auf einem anderen Monitor liegen. Nur minimierte haben keine echte Lage.
+	pos := n
+	if wp.ShowCmd != swMinimized {
+		procGetWindowRect.Call(uintptr(h), uintptr(unsafe.Pointer(&pos)))
+	}
+	if centerIn(pos, t) {
 		return 1
 	}
-	w, hgt := min(n.W(), t.W()), min(n.H(), t.H())
-	left, top := t.Left+(t.W()-w)/2, t.Top+(t.H()-hgt)/2
-	wp.NormalPos = display.Rect{Left: left, Top: top, Right: left + w, Bottom: top + hgt}
+	if !centerIn(n, t) {
+		w, hgt := min(n.W(), t.W()), min(n.H(), t.H())
+		left, top := t.Left+(t.W()-w)/2, t.Top+(t.H()-hgt)/2
+		wp.NormalPos = display.Rect{Left: left, Top: top, Right: left + w, Bottom: top + hgt}
+	}
 	wp.Flags = 0
+	if wp.ShowCmd == swMaximized {
+		// Ein maximiertes Fenster wechselt den Monitor nicht: erst verkleinern und verschieben, dann maximieren.
+		wp.ShowCmd = swShowNoActive
+		procSetWindowPlacement.Call(uintptr(h), uintptr(unsafe.Pointer(&wp)))
+		wp.ShowCmd = swMaximized
+	}
 	if r, _, _ := procSetWindowPlacement.Call(uintptr(h), uintptr(unsafe.Pointer(&wp))); r != 0 {
 		curMoved++
 	}
 	return 1
 }
 
+func centerIn(r, t display.Rect) bool {
+	cx, cy := (r.Left+r.Right)/2, (r.Top+r.Bottom)/2
+	return cx >= t.Left && cx < t.Right && cy >= t.Top && cy < t.Bottom
+}
+
 func eligible(h syscall.Handle) bool {
 	if v, _, _ := procIsWindowVisible.Call(uintptr(h)); v == 0 {
 		return false
+	}
+	if hung, _, _ := procIsHungAppWindow.Call(uintptr(h)); hung != 0 {
+		return false // ein hängendes Programm würde das Holen blockieren
 	}
 	if n, _, _ := procGetWindowTextLength.Call(uintptr(h)); n == 0 {
 		return false
