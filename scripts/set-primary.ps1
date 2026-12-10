@@ -1,4 +1,4 @@
-# Macht einen Monitor zum Hauptbildschirm (Position 0,0) und verschiebt die anderen so,
+﻿# Macht einen Monitor zum Hauptbildschirm (Position 0,0) und verschiebt die anderen so,
 # dass die Anordnung erhalten bleibt. Ohne -Apply wird nur angezeigt, was passieren würde.
 # Aufruf: .\scripts\set-primary.ps1 -Device '\\.\DISPLAY2' [-Apply]
 param(

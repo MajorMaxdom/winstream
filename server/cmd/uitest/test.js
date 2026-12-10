@@ -15,6 +15,23 @@
   const set = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event("change")); };
   if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
   if (location.search.includes("shot")) { now(); return; }
+  if (location.search.includes("freeze")) {
+    const state = async (want) => {
+      const t = performance.now();
+      while ($("status").dataset.state !== want && performance.now() - t < 25000) await sleep(50);
+      const ok = $("status").dataset.state === want;
+      if (!ok) fail++;
+      log.push(`${ok ? "ok    " : "FEHLER"} ${want} nach ${((performance.now() - t) / 1000).toFixed(1)} s`);
+    };
+    await state("live");
+    await sleep(2000);
+    await fetch("freeze", { method: "POST" });
+    await state("error");
+    await state("live");
+    log.push(fail ? `${fail} FEHLER` : "ALLE OK");
+    await fetch("uitest", { method: "POST", body: log.join("\n") });
+    return;
+  }
   try {
     localStorage.clear();
     $("stats").hidden || log.push("FEHLER Statistik sichtbar");

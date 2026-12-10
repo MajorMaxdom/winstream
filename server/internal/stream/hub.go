@@ -75,6 +75,7 @@ type Hub struct {
 	cfgFull  bool // cfgMsg beschreibt einen 4:4:4-Strom
 	gen      int
 	seq      uint32
+	lastPkt  time.Time          // letztes Bild des Encoders (oder Beginn des Wartens darauf)
 	cancel   context.CancelFunc // laufender Encoder
 	running  bool
 	paused   bool          // Bildschirmanordnung wird gerade geändert
@@ -115,6 +116,7 @@ func (h *Hub) Add(c *Client) {
 	if len(h.clients) == 0 {
 		h.net = netControl{}
 		h.slow = 0 // neuer Versuch mit voller Bildrate
+		h.lastPkt = time.Now()
 	}
 	h.clients[c] = struct{}{}
 	c.SendText(h.netMsgLocked())
@@ -343,6 +345,7 @@ func (h *Hub) onPacket(p capture.Packet) {
 	}
 	binary.BigEndian.PutUint64(msg[2:10], uint64(time.Now().UnixMicro()))
 	h.mu.Lock()
+	h.lastPkt = time.Now()
 	h.seq++
 	binary.BigEndian.PutUint32(msg[10:14], h.seq)
 	copy(msg[HeaderSize:], p.Data)
@@ -388,6 +391,13 @@ func (h *Hub) Resume() {
 	if len(h.clients) > 0 && !h.running {
 		h.startLocked()
 	}
+}
+
+// Stalled meldet, ob Clients schon länger als d vergeblich auf Bilder warten.
+func (h *Hub) Stalled(d time.Duration) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.clients) > 0 && time.Since(h.lastPkt) > d
 }
 
 // Stop beendet den Encoder (beim Herunterfahren).

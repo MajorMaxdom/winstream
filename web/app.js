@@ -19,7 +19,8 @@ let ws = null;
 let decoder = null;
 let streamCfg = null;
 let waitKey = true;
-let retryMs = 500;
+let retryMs = 500, retryTimer = 0;
+let waitSince = 0; // so lange warten wir schon auf ein Lebenszeichen des Servers (0 = gerade eines bekommen)
 let connectStart = 0;
 let connectMs = null;
 let clockOffsetUs = null; // Serverzeit - lokale Zeit
@@ -161,8 +162,7 @@ function switchScreen() {
   if (!ws || !screenInfo || screenInfo.mode !== "physical" || screenInfo.count < 2) return;
   input.reset();
   screenIdx = (screenIdx + 1) % screenInfo.count;
-  ws.onclose = ws.onmessage = null;
-  ws.close();
+  dropSocket();
   waitKey = true;
   connect();
 }
@@ -418,7 +418,51 @@ function onText(text) {
   }
 }
 
+// Gibt die Verbindung auf, ohne auf den Server zu warten: close() allein meldet sich bei totem Netz erst nach Minuten.
+function dropSocket() {
+  const old = ws;
+  ws = null;
+  if (!old) return;
+  old.onopen = old.onmessage = old.onclose = null;
+  old.close();
+}
+
+// Der Server schickt ständig Bilder und beantwortet jede Sekunde einen Ping. Schweigt er, ist die Verbindung tot
+// (WLAN weg, Rechner aus dem Standby, VM hart neu gestartet), auch wenn der Browser sie noch für offen hält.
+const DEAD_MS = 10000;
+function checkAlive() {
+  if (ws && waitSince && performance.now() - waitSince > DEAD_MS) {
+    dropSocket();
+    onLost(0);
+  }
+}
+
+function onLost(code) {
+  ws = null;
+  // Monitore aus- oder eingeschaltet: Jedes Fenster beginnt wieder mit seinem eigenen Bildschirm.
+  if (code === CLOSE_MODE) screenIdx = homeIdx;
+  // Anmeldung abgelaufen oder Passwort geändert: neu laden, der Server leitet zur Anmeldung.
+  fetch("app.js", { method: "HEAD", cache: "no-store" })
+    .then((r) => { if (r.status === 401) location.reload(); }).catch(() => {});
+  setStatus("error", "Getrennt, neuer Versuch…");
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(connect, retryMs);
+  retryMs = Math.min(retryMs * 2, 5000);
+}
+
+// Netz wieder da oder Fenster wieder im Blick: nicht auf den nächsten Versuch warten.
+function retryNow() {
+  checkAlive();
+  if (ws || !retryTimer) return;
+  clearTimeout(retryTimer);
+  connect();
+}
+window.addEventListener("online", retryNow);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) retryNow(); });
+
 function connect() {
+  retryTimer = 0;
+  waitSince = performance.now();
   setStatus("connecting", "Verbinde…");
   connectStart = performance.now();
   connectMs = null;
@@ -434,21 +478,12 @@ function connect() {
     audio.onOpen();
   };
   ws.onmessage = (ev) => {
+    waitSince = 0;
     if (typeof ev.data === "string") onText(ev.data);
     else if (new Uint8Array(ev.data, 0, 1)[0] === MSG_AUDIO) audio.onPacket(ev.data);
     else onVideo(ev.data);
   };
-  ws.onclose = (ev) => {
-    ws = null;
-    // Monitore aus- oder eingeschaltet: Jedes Fenster beginnt wieder mit seinem eigenen Bildschirm.
-    if (ev.code === CLOSE_MODE) screenIdx = homeIdx;
-    // Anmeldung abgelaufen oder Passwort geändert: neu laden, der Server leitet zur Anmeldung.
-    fetch("app.js", { method: "HEAD", cache: "no-store" })
-      .then((r) => { if (r.status === 401) location.reload(); }).catch(() => {});
-    setStatus("error", "Getrennt, neuer Versuch…");
-    setTimeout(connect, retryMs);
-    retryMs = Math.min(retryMs * 2, 5000);
-  };
+  ws.onclose = (ev) => onLost(ev.code);
 }
 
 // Alter des gerade hörbaren Tons, zum Vergleich mit der Latenz des Bildes.
@@ -459,6 +494,7 @@ function audioLine() {
 }
 
 function updateStats() {
+  checkAlive();
   st.fps = st.frames;
   st.mbit = (st.bytes * 8) / 1e6;
   st.lat = st.latN ? st.latSum / st.latN : null;
@@ -489,6 +525,7 @@ function updateStats() {
   }
   st.frames = st.bytes = st.latSum = st.latN = 0;
   st.maxGap = st.gaps40 = st.decSum = st.decN = st.decMax = 0;
+  waitSince ||= performance.now();
   send({ type: "ping", t: nowUs() });
 }
 

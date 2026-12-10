@@ -500,6 +500,19 @@ func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64, zoom
 	return nil
 }
 
+// Stalled meldet, ob an einem Bildschirm ein Client seit 30 s kein Bild bekommt. Ohne dup_frames ist das bei
+// ruhigem Bild normal. Die Sperre ist Absicht: Hängt der Manager, bleibt auch die Antwort von /healthz aus.
+func (m *Manager) Stalled() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.slots {
+		if m.cfg.Capture.DupFrames && s.hub.Stalled(30*time.Second) {
+			return true
+		}
+	}
+	return false
+}
+
 // Users meldet, wie viele Clients den Bildschirm gerade benutzen.
 func (m *Manager) Users(idx int) int {
 	m.mu.Lock()

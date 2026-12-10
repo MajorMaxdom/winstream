@@ -146,3 +146,17 @@ Monitore und Proxmox-Host hängen an derselben Steckdose: Stromlos sind die Moni
    Ergebnis: bestanden. 10 s nach dem Windows-Start (18:46:59) lauscht winstream, 18 s danach ist das erste Bild kodiert. Monitore als aus erkannt, Modus `virtual`, der Browser hat sich selbst wieder verbunden und den Ton eingeschaltet. Beide Audioausgänge `State=1`, Testton 3,98 s von 4 s, keine Systemfehler.
 2. **Monitore stromlos oder abgesteckt** (geplant für den 11.12.2026, Nutzer vor Ort). Prüfen: Verschwinden die Audioausgänge, und kommt der Ton nach dem Wiedereinstecken ohne Neustart von winstream zurück?
 3. **Host und Monitore gemeinsam stromlos** (Nutzer entscheidet, ob und wann). Prüfen: In welchem Zustand kommen die Monitore zurück, erkennt winstream ihn richtig, ist der Ton da?
+
+## Ausfälle (0.16.0, 10.12.2026)
+
+Zweite Instanz auf `127.0.0.1:9443`, Ausfälle künstlich ausgelöst:
+
+| Ausfall | Ergebnis |
+|---|---|
+| Server abgestürzt (Prozess beendet) | antwortet nach 1,1 s wieder |
+| Server hängt (Prozess angehalten) | antwortet nach 37 s wieder (drei Prüfungen) |
+| FFmpeg hängt (Prozess angehalten) | neues Bild nach 10,5 s |
+| Aufpasser beendet | Server und FFmpeg enden mit, nichts bleibt übrig |
+| Verbindung verstummt, ohne zu schließen (`uitest -freeze`) | Browser bemerkt es nach 11,9 s, Bild 1,4 s später |
+
+Nicht geprüft: `install.ps1` auf einem leeren Rechner (Installation von FFmpeg und Go), Rückkehr zur alten Version, `-Uninstall`, Zustand `session` mit echter RDP-Verbindung.

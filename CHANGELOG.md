@@ -2,6 +2,20 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.16.0] - 2026-12-10
+
+### Neu
+- Aufpasser (`winstream.exe -watch`, so läuft jetzt der Autostart): startet den Server nach Absturz oder Hänger neu und beendet FFmpeg immer mit
+- `/healthz` sagt, ob wirklich gestreamt werden kann (Sitzung an der Konsole, GPU, Bilder kommen an), und antwortet sonst mit 503
+- `scripts/install.ps1`: Voraussetzungen prüfen, einrichten, aktualisieren (mit Rückkehr zur alten Version), entfernen
+- Die Logdatei ist auf 10 MB begrenzt, die vorige bleibt als `winstream.log.1`
+
+### Geändert
+- Der Browser bemerkt eine stumme Verbindung (WLAN weg, Standby) nach rund 10 s und verbindet neu, sofort wenn das Netz zurück ist oder das Fenster wieder sichtbar wird
+- winstream und FFmpeg laufen mit normaler Priorität statt „niedriger als normal“
+- Hängt FFmpeg 10 s ohne Bild, wird es neu gestartet
+- `build.ps1` bricht bei fehlgeschlagenen Tests ab
+
 ## [0.15.0] - 2026-12-10
 
 ### Neu

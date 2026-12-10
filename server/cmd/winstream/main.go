@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"syscall"
 	"time"
 
@@ -25,35 +26,65 @@ import (
 	"winstream/server/internal/clipboard"
 	"winstream/server/internal/config"
 	"winstream/server/internal/display"
+	"winstream/server/internal/health"
 	"winstream/server/internal/httpserver"
 	"winstream/server/internal/input"
+	"winstream/server/internal/logfile"
 	"winstream/server/internal/screens"
+	"winstream/server/internal/supervise"
 	"winstream/web"
 )
 
-var version = "0.15.0"
+var version = "0.16.0"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
 	webDir := flag.String("web", "", "Frontend aus diesem Verzeichnis statt eingebettet ausliefern (Entwicklung)")
 	printArgs := flag.Bool("print-ffmpeg", false, "FFmpeg-Kommandozeile ausgeben und beenden")
 	logPath := flag.String("log", "", "in diese Datei loggen statt auf stderr (Autostart ohne Konsole)")
+	watch := flag.Bool("watch", false, "Aufpasser: startet winstream als Kindprozess und nach Absturz oder Hänger neu (Autostart)")
 	flag.Parse()
+	if *watch {
+		runWatch(*cfgPath, *logPath)
+		return
+	}
 
 	var out io.Writer = os.Stderr
 	if *logPath != "" {
-		f, err := os.OpenFile(*logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		// Panics landen sonst im Nichts (kein Konsolenfenster).
+		f, err := logfile.Open(*logPath, logfile.MaxSize,
+			func(f *os.File) { _ = debug.SetCrashOutput(f, debug.CrashOptions{}) },
+			func() { _ = debug.SetCrashOutput(nil, debug.CrashOptions{}) })
 		if err != nil {
 			os.Exit(3) // 2 ist bei Go der Exit-Code einer Panic
 		}
 		defer f.Close()
 		out = f
-		stdlog.SetOutput(f)                               // Meldungen von net/http (z. B. TLS-Fehler) ebenfalls in die Datei
-		_ = debug.SetCrashOutput(f, debug.CrashOptions{}) // Panics landen sonst im Nichts (kein Konsolenfenster)
+		stdlog.SetOutput(f) // Meldungen von net/http (z. B. TLS-Fehler) ebenfalls in die Datei
 	}
 	log := slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	if err := run(log, *cfgPath, *webDir, *printArgs); err != nil {
 		log.Error("Abbruch", "err", err)
+		os.Exit(1)
+	}
+}
+
+// runWatch läuft als Aufgabe der Aufgabenplanung und hält den eigentlichen Server am Leben.
+func runWatch(cfgPath, logPath string) {
+	var out io.Writer = os.Stderr
+	if logPath != "" {
+		out = logfile.Append(logPath)
+	}
+	log := slog.New(slog.NewTextHandler(out, nil))
+	args := slices.DeleteFunc(slices.Clone(os.Args[1:]), func(a string) bool { return a == "-watch" || a == "--watch" })
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	err := supervise.Run(ctx, log, args, func() (string, bool, error) {
+		cfg, err := config.Load(cfgPath)
+		return cfg.Listen, cfg.TLS.Mode != "off", err
+	})
+	if err != nil {
+		log.Error("Aufpasser", "err", err)
 		os.Exit(1)
 	}
 }
@@ -114,6 +145,9 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	srv := &http.Server{
 		Addr: cfg.Listen,
 		Handler: (&httpserver.Server{Log: log, Screens: scr, Static: static, Version: version, Auth: au, TrustedProxies: cfg.Proxies(), Clip: clip,
+			Health: func() health.Report {
+				return health.Check(func() error { _, err := display.ResolveAdapter(cfg.Capture.Adapter); return err }, scr.Stalled)
+			},
 			Audio: &audio.Streamer{Log: log, FFmpeg: cfg.FFmpeg},
 			NewInput: func(rect func() (display.Rect, error)) *input.Session {
 				return input.NewSession(input.Windows{}, rect)

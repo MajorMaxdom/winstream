@@ -9,11 +9,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
+	"sync"
 	"time"
 
 	"winstream/server/internal/auth"
@@ -30,7 +32,11 @@ func main() {
 	browser := flag.String("browser", `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`, "Chromium-Browser")
 	shot := flag.String("shot", "", "Bildschirmfoto der Einstellungen hier ablegen (PNG)")
 	tone := flag.Bool("audio", false, "auch den Ton prüfen (auf dem Server muss etwas zu hören sein)")
+	freeze := flag.Bool("freeze", false, "nur prüfen, ob die Seite eine stumme Verbindung bemerkt und neu verbindet")
 	flag.Parse()
+	if *freeze {
+		query += "&freeze"
+	}
 	if *tone {
 		query += "&audio"
 	}
@@ -38,6 +44,59 @@ func main() {
 		fmt.Fprintln(os.Stderr, "FEHLER:", err)
 		os.Exit(1)
 	}
+}
+
+// freezer lässt alle bis dahin geöffneten Verbindungen verstummen, ohne sie zu schließen (wie bei WLAN-Ausfall).
+type freezer struct {
+	net.Listener
+	mu    sync.Mutex
+	conns []*frozenConn
+}
+
+type frozenConn struct {
+	net.Conn
+	mu     sync.Mutex
+	frozen bool
+}
+
+func (f *freezer) Accept() (net.Conn, error) {
+	c, err := f.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	fc := &frozenConn{Conn: c}
+	f.mu.Lock()
+	f.conns = append(f.conns, fc)
+	f.mu.Unlock()
+	return fc, nil
+}
+
+func (f *freezer) freeze() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.conns {
+		c.mu.Lock()
+		c.frozen = true
+		c.mu.Unlock()
+	}
+}
+
+func (c *frozenConn) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.frozen {
+		return len(p), nil // verschluckt
+	}
+	return c.Conn.Write(p)
+}
+
+func (c *frozenConn) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.frozen {
+		return nil // auch das Ende bekommt der Browser nicht mit
+	}
+	return c.Conn.Close()
 }
 
 func run(target, authFile, browser, shot string) error {
@@ -49,6 +108,11 @@ func run(target, authFile, browser, shot string) error {
 	if err != nil {
 		return err
 	}
+	ln, err := net.Listen("tcp", "127.0.0.1:9558")
+	if err != nil {
+		return err
+	}
+	fz := &freezer{Listener: ln}
 	done := make(chan string, 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /uitest", func(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +122,7 @@ func run(target, authFile, browser, shot string) error {
 		default:
 		}
 	})
+	mux.HandleFunc("POST /freeze", func(http.ResponseWriter, *http.Request) { time.AfterFunc(300*time.Millisecond, fz.freeze) })
 	mux.HandleFunc("GET /uitest.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
 		_, _ = w.Write(script)
@@ -89,8 +154,9 @@ func run(target, authFile, browser, shot string) error {
 			return nil
 		},
 	})
-	srv := &http.Server{Addr: "127.0.0.1:9558", Handler: mux}
-	go func() { _ = srv.ListenAndServe() }()
+	srv := &http.Server{Handler: mux}
+	srv.SetKeepAlivesEnabled(false) // sonst liefe die Ergebnismeldung über eine verstummte Verbindung
+	go func() { _ = srv.Serve(fz) }()
 	defer srv.Close()
 
 	dir, err := os.MkdirTemp("", "uitest")

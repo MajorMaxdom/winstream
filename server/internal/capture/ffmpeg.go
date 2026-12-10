@@ -66,6 +66,9 @@ func b2i(b bool) int {
 // Tweak verändert die Kommandozeile vor dem Start (nur für Messungen mit latbench).
 var Tweak = func(args []string) []string { return args }
 
+// stallTimeout: So lange darf FFmpeg nichts liefern. Mit dup_frames kommt sonst auch bei ruhigem Bild ständig etwas.
+const stallTimeout = 10 * time.Second
+
 // Run startet einen FFmpeg-Prozess und ruft onPacket für jedes Paket auf,
 // bis ctx beendet wird oder FFmpeg sich beendet.
 func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, onPacket func(Packet)) error {
@@ -97,6 +100,15 @@ func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, on
 		}
 	}()
 
+	stall := func() {}
+	if c.Capture.DupFrames {
+		t := time.AfterFunc(stallTimeout, func() {
+			log.Error("FFmpeg hängt, wird beendet", "ohne Bild", stallTimeout)
+			_ = cmd.Process.Kill()
+		})
+		defer t.Stop()
+		stall = func() { t.Reset(stallTimeout) }
+	}
 	readErr := func() error {
 		r, err := newFLVReader(stdout)
 		if err != nil {
@@ -108,6 +120,7 @@ func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, on
 			if err != nil {
 				return err
 			}
+			stall()
 			if first && p.Key {
 				first = false
 				log.Info("erster Keyframe", "ms", time.Since(start).Milliseconds())

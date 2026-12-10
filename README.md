@@ -2,23 +2,45 @@
 
 Selbst gehostetes, latenzarmes Remote-Desktop für Windows Server 2025: Der Desktop wird per NVENC kodiert und über einen WebSocket in den Browser gestreamt (WebCodecs). Eine Client-Installation ist nicht nötig.
 
-## Stand: 0.15.0, Etappe 6 in Arbeit
+## Stand: 0.16.0, Etappe 7 gebaut, letzte Prüfungen in [TODO.md](TODO.md)
 
 - Etappen 1 und 2 laufen: Bild, Eingabe, virtuelle Monitore in Fenstergröße, zweiter Bildschirm, Touch
 - Etappe 3 erfüllt: 1080p60 mit 31 ms (p50) und 38 ms (p95) bis zum Canvas, CPU unter 15 %, siehe [docs/messung.md](docs/messung.md)
 - Etappe 4 abgeschlossen: Passwort, Origin-Prüfung, Zugriff nur aus dem LAN (Firewall). Betrieb hinter Caddy ist möglich, wird aber nicht genutzt ([docs/caddy.md](docs/caddy.md))
 - Etappe 5: Zwischenablage (Text, Bilder, Dateien), mehrere Monitore, volle Farbauflösung, Einstellungsfenster, dynamische Bitrate und Auflösung
 - Etappe 6: Ton läuft, auch bei ausgeschalteten Monitoren und nach einem VM-Neustart. Offen: Lippensynchronität prüfen; Ton bei stromlosen Monitoren (siehe Testplan in [docs/messung.md](docs/messung.md))
+- Etappe 7: Autostart mit Aufpasser, Healthcheck, Wiederverbinden, Installationsskript
 - **Passwort setzen:** `.\scripts\set-password.ps1` (ohne Passwort ist der Desktop für alle im LAN offen)
 
 ## Voraussetzungen
 
 - NVIDIA-GPU mit NVENC, Treiber installiert
 - **FFmpeg 8.0.x** (`winget install Gyan.FFmpeg -v 8.0.1`, danach `winget pin add Gyan.FFmpeg`). 8.1 und neuer funktionieren mit Pascal-Treibern (R580) nicht mehr.
+- **SudoVDA** für virtuelle Monitore (im Installer von [Apollo](https://github.com/ClassicOldSong/Apollo) enthalten), nötig, wenn die Monitore aus sind
+- Automatische Windows-Anmeldung, damit winstream nach einem Neustart von selbst läuft
 - Go 1.27 zum Bauen (`winget install GoLang.Go`)
 - Die Sitzung muss an der **Konsole** hängen, nicht an RDP (siehe unten)
 
-## Bauen und starten
+## Installieren und aktualisieren
+
+In einer PowerShell als Administrator:
+
+```powershell
+.\scripts\install.ps1 -Check       # nur prüfen, nichts ändern
+.\scripts\install.ps1              # einrichten oder neue Version einspielen
+.\scripts\install.ps1 -Uninstall   # Autostart und Firewall-Regel entfernen
+```
+
+Beim Aktualisieren läuft die alte Version weiter, bis die neue gebaut und getestet ist. Startet die neue nicht, kommt die alte zurück.
+
+## Betrieb
+
+- Aufgabe `winstream` in der Aufgabenplanung: `Stop-ScheduledTask winstream`, `Start-ScheduledTask winstream`
+- Log: `data\winstream.log`
+- `https://<IP>:8443/healthz` (ohne Anmeldung) antwortet mit 200 und `{"status":"ok"}`, sonst mit 503 und dem Grund: `session` (RDP verbunden, gesperrt oder UAC-Dialog), `gpu`, `stream` (keine Bilder)
+- Der Aufpasser prüft alle 10 s und startet nach drei Fehlschlägen neu. Bei `session` und `gpu` nicht, dort hilft kein Neustart
+
+## Von Hand bauen und starten
 
 ```powershell
 .\scripts\build.ps1
@@ -48,4 +70,4 @@ go test ./...
 - `server/`: Go-Server (`cmd/winstream`, `cmd/smoketest`, `internal/…`)
 - `web/`: Frontend (Vanilla JS, eingebettet)
 - `docs/`: [Protokoll](docs/protokoll.md), [Betrieb hinter Caddy](docs/caddy.md)
-- `scripts/`: Build, Firewall, Konsole
+- `scripts/`: Installation, Build, Autostart, Firewall, Passwort, Konsole

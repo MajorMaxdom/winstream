@@ -20,6 +20,7 @@ import (
 	"winstream/server/internal/auth"
 	"winstream/server/internal/clipboard"
 	"winstream/server/internal/display"
+	"winstream/server/internal/health"
 	"winstream/server/internal/input"
 	"winstream/server/internal/screens"
 	"winstream/server/internal/stream"
@@ -34,6 +35,7 @@ type Server struct {
 	Clip     *clipboard.Clipboard // nil = keine gemeinsame Zwischenablage
 	Audio    *audio.Streamer      // nil = kein Ton
 	Auth     *auth.Auth
+	Health   func() health.Report
 	// TrustedProxies: nur von diesen Adressen gilt X-Forwarded-For.
 	TrustedProxies []netip.Prefix
 }
@@ -58,7 +60,7 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST /files", s.setFiles)
 	}
 	mux.HandleFunc("GET /ws", s.handleWS)
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /healthz", s.handleHealth)
 	// Fremde Webseiten dürfen weder anmelden (CrossOriginProtection) noch den WebSocket öffnen
 	// (websocket.Accept prüft den Origin) noch winstream in einen Frame einbetten.
 	h := http.NewCrossOriginProtection().Handler(mux)
@@ -70,6 +72,17 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		h.ServeHTTP(w, r)
 	})
+}
+
+// handleHealth ist ohne Anmeldung erreichbar und verrät deshalb nur den Zustand, keine Version und keine Namen.
+func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	r := s.Health()
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Status != health.OK {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}
+	_, _ = w.Write(append(jsonMsg(r), '\n'))
 }
 
 const writeTimeout = 3 * time.Second

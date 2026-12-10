@@ -1,4 +1,4 @@
-# Automatischer Messlauf für Etappe 3: Edge (headless) verbindet sich lokal mit winstream, misst per
+﻿# Automatischer Messlauf für Etappe 3: Edge (headless) verbindet sich lokal mit winstream, misst per
 # Zeitstempel im Bild die Latenz und meldet alle 5 s an den Server-Log. Parallel werden CPU-Last
 # (gesamt und nur winstream + ffmpeg) und GPU/NVENC-Last (nvidia-smi) aufgezeichnet.
 #
