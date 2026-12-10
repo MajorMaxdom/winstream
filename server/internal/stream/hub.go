@@ -394,7 +394,7 @@ func (h *Hub) onPacket(p capture.Packet) {
 	f := &Frame{Key: p.Key, Msg: msg}
 	stalled := false
 	for c := range h.clients {
-		stalled = c.Push(f) || stalled
+		stalled = c.Push(f) && !c.Passive || stalled
 	}
 	now := time.Now()
 	switch {

@@ -16,7 +16,7 @@ func TestBrowserName(t *testing.T) {
 		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36 Edg/145.0.0.0":    "Edge 145, Windows",
 		"Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Mobile Safari/537.36":                     "Chrome 145, Android",
 		"Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile Safari/604.1": "Safari 19, iOS",
-		"Chrome/": "Chrome", "": "unbekannt", "Go-http-client/1.1": "unbekannt",
+		"Chrome/": "Chrome", "": "unknown", "Go-http-client/1.1": "unknown",
 	} {
 		if got := browserName(ua); got != want {
 			t.Errorf("%q: %q, erwartet %q", ua, got, want)

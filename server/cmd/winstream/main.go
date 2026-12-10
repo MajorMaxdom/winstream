@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
@@ -31,12 +32,13 @@ import (
 	"winstream/server/internal/httpserver"
 	"winstream/server/internal/input"
 	"winstream/server/internal/logfile"
+	"winstream/server/internal/record"
 	"winstream/server/internal/screens"
 	"winstream/server/internal/supervise"
 	"winstream/web"
 )
 
-var version = "0.19.0"
+var version = "0.20.0"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
@@ -143,18 +145,39 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	if webDir != "" {
 		static = os.DirFS(webDir)
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	rec := &record.Recorder{Log: log, FFmpeg: cfg.FFmpeg, Dir: filepath.Join(cfg.DataDir, "recordings"), Hold: scr.Hold}
+	defer rec.Stop() // before scr.Stop, so the last file is complete
+	var restart func(string) error
+	if os.Getenv(supervise.Env) != "" {
+		restart = func(target string) error {
+			switch target {
+			case "winstream":
+				time.AfterFunc(200*time.Millisecond, stop) // the supervisor starts it again; let the reply go out first
+			case "windows":
+				return exec.Command("shutdown.exe", "/r", "/t", "5", "/d", "p:0:0", "/c", "Restart requested in winstream").Run()
+			default:
+				return fmt.Errorf("unknown target %q", target)
+			}
+			return nil
+		}
+	}
+	handler := &httpserver.Server{Log: log, Screens: scr, Static: static, Version: version, Auth: au, TrustedProxies: cfg.Proxies(), Clip: clip,
+		Started:  time.Now(),
+		Cursor:   &cursor.Watcher{},
+		Recorder: rec, Restart: restart,
+		Health: func() health.Report {
+			return health.Check(func() error { _, err := display.ResolveAdapter(cfg.Capture.Adapter); return err }, scr.Stalled)
+		},
+		Audio: &audio.Streamer{Log: log, FFmpeg: cfg.FFmpeg},
+		NewInput: func(rect func() (display.Rect, error)) *input.Session {
+			return input.NewSession(input.Windows{}, rect)
+		}}
+	rec.Changed = handler.RecordingChanged
 	srv := &http.Server{
-		Addr: cfg.Listen,
-		Handler: (&httpserver.Server{Log: log, Screens: scr, Static: static, Version: version, Auth: au, TrustedProxies: cfg.Proxies(), Clip: clip,
-			Started: time.Now(),
-			Cursor:  &cursor.Watcher{},
-			Health: func() health.Report {
-				return health.Check(func() error { _, err := display.ResolveAdapter(cfg.Capture.Adapter); return err }, scr.Stalled)
-			},
-			Audio: &audio.Streamer{Log: log, FFmpeg: cfg.FFmpeg},
-			NewInput: func(rect func() (display.Rect, error)) *input.Session {
-				return input.NewSession(input.Windows{}, rect)
-			}}).Handler(),
+		Addr:              cfg.Listen,
+		Handler:           handler.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -167,17 +190,15 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		log.Info("selbstsigniertes Zertifikat", "datei", path)
 		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 	case "file":
-		cert, err := tls.LoadX509KeyPair(cfg.TLS.Cert, cfg.TLS.Key)
+		cert, err := httpserver.NewReloader(cfg.TLS.Cert, cfg.TLS.Key, log)
 		if err != nil {
 			return err
 		}
-		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+		srv.TLSConfig = &tls.Config{GetCertificate: cert.Get, MinVersion: tls.VersionTLS12}
 	case "off":
 		log.Warn("TLS aus: WebCodecs braucht HTTPS, nur hinter einem TLS-Proxy (Caddy) verwenden")
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	errc := make(chan error, 1)
 	go func() {
 		log.Info("lausche", "addr", cfg.Listen, "tls", cfg.TLS.Mode)

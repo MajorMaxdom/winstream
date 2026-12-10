@@ -52,6 +52,7 @@ type Auth struct {
 	path   string
 	log    *slog.Logger
 	secure bool // Cookie nur über HTTPS
+	Shares Shares
 
 	mu    sync.Mutex
 	mtime time.Time
@@ -178,12 +179,25 @@ func (a *Auth) Middleware(next http.Handler, open ...string) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if _, ok := a.Shares.FromRequest(r); ok && guestPath(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if r.URL.Path == "/" {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
 		http.Error(w, "nicht angemeldet", http.StatusUnauthorized)
 	})
+}
+
+// guestPath lists what a view-only link opens: the page itself and the stream.
+func guestPath(r *http.Request) bool {
+	p := r.URL.Path
+	if r.Method != http.MethodGet || strings.Count(p, "/") != 1 {
+		return false
+	}
+	return p == "/" || p == "/ws" || strings.HasSuffix(p, ".js") || strings.HasSuffix(p, ".css")
 }
 
 // Login prüft das Passwort aus dem Formularfeld "password" und setzt das Sitzungs-Cookie.

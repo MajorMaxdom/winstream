@@ -160,7 +160,7 @@ func startEncoder(ctx context.Context, ffmpeg string, onPacket func([]byte)) (*e
 		return nil, fmt.Errorf("ffmpeg starten: %w", err)
 	}
 	e := &encoder{in: in, cmd: cmd, done: make(chan struct{})}
-	if _, err := in.Write(wavHeader()); err != nil {
+	if _, err := in.Write(WAVHeader()); err != nil {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 		return nil, fmt.Errorf("ffmpeg: %w", err)
@@ -184,8 +184,28 @@ func startEncoder(ctx context.Context, ffmpeg string, onPacket func([]byte)) (*e
 	return e, nil
 }
 
-// wavHeader beschreibt einen endlosen WAV-Strom.
-func wavHeader() []byte {
+// CapturePCM delivers the sound Windows plays (48 kHz, stereo, 16 bit) until ctx ends, across device changes.
+// Nothing is delivered while nothing plays.
+func CapturePCM(ctx context.Context, f func([]byte)) {
+	for ctx.Err() == nil {
+		err := capture(ctx, func(string) {}, func(p []byte) error { f(p); return nil })
+		if err != nil {
+			select {
+			case <-ctx.Done():
+			case <-time.After(retryEvery):
+			}
+		}
+	}
+}
+
+// Duration is the playing time of n bytes of PCM.
+func Duration(n int) time.Duration { return time.Duration(n/frameBytes) * time.Second / Rate }
+
+// Bytes is the size of PCM with playing time d.
+func Bytes(d time.Duration) int { return int(d*Rate/time.Second) * frameBytes }
+
+// WAVHeader beschreibt einen endlosen WAV-Strom.
+func WAVHeader() []byte {
 	h := []byte("RIFF\xff\xff\xff\xffWAVEfmt ")
 	h = binary.LittleEndian.AppendUint32(h, 16)
 	h = binary.LittleEndian.AppendUint16(h, 1) // PCM

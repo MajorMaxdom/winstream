@@ -12,6 +12,7 @@
     <span id="status" class="status" data-state="connecting">
       <span class="dot"></span><span id="status-text">Verbinde…</span>
     </span>
+    <span id="rec" title="This screen is being recorded" hidden><span class="dot"></span>REC</span>
     <span class="spacer"></span>
     <select id="zoom" title="Skalierung: Größe von Text und Symbolen" aria-label="Skalierung" disabled>
       <option value="75">75 %</option>
@@ -70,6 +71,10 @@
     <button id="btn-settings" class="icon" title="Einstellungen: Farbe, Bitrate, Bildrate" aria-pressed="false">
       <!-- Lucide: sliders-horizontal -->
       <svg viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+    </button>
+    <button id="btn-manage" class="icon" title="Manage: connections, view-only links, recordings, restart" aria-pressed="false">
+      <!-- Lucide: users -->
+      <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
     </button>
     <button id="btn-measure" class="icon" title="Latenz messen (Zeitstempel im Bild)" aria-pressed="false">
       <!-- Lucide: timer -->
@@ -132,7 +137,28 @@
       <p id="set-note"></p>
       <p id="set-now"></p>
     </section>
-    <div id="message" hidden></div>
+    <section id="manage" aria-label="Manage" hidden>
+      <h2>Connections</h2>
+      <ul id="m-clients"></ul>
+      <h2>View-only links</h2>
+      <ul id="m-shares"></ul>
+      <div class="row">
+        <select id="m-share-time" aria-label="Valid for">
+          <option value="15">15 minutes</option>
+          <option value="60" selected>1 hour</option>
+          <option value="240">4 hours</option>
+          <option value="1440">24 hours</option>
+        </select>
+        <button id="m-share">Create link</button>
+      </div>
+      <input id="m-link" readonly aria-label="View-only link" hidden>
+      <h2>Recording</h2>
+      <div class="row"><button id="m-rec" data-on="false">Start recording</button><small id="m-rec-state"></small></div>
+      <ul id="m-files"></ul>
+      <h2>Restart</h2>
+      <div class="row"><button id="m-restart">winstream</button><button id="m-reboot">Windows</button></div>
+    </section>
+    <div id="message" hidden><span id="message-text"></span><button id="btn-reconnect" hidden>Reconnect</button></div>
     <div id="toast" role="status" hidden></div>
   </main>
   <script type="module" src="app.js"></script>

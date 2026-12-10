@@ -23,6 +23,7 @@ import (
 	"winstream/server/internal/display"
 	"winstream/server/internal/health"
 	"winstream/server/internal/input"
+	"winstream/server/internal/record"
 	"winstream/server/internal/screens"
 	"winstream/server/internal/stream"
 )
@@ -39,6 +40,8 @@ type Server struct {
 	Auth     *auth.Auth
 	Health   func() health.Report
 	Started  time.Time
+	Recorder *record.Recorder
+	Restart  func(target string) error // nil = not possible
 	// TrustedProxies: nur von diesen Adressen gilt X-Forwarded-For.
 	TrustedProxies []netip.Prefix
 
@@ -65,11 +68,12 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST /files", s.setFiles)
 	}
 	mux.HandleFunc("GET /ws", s.handleWS)
+	s.routes(mux)
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	// Fremde Webseiten dürfen weder anmelden (CrossOriginProtection) noch den WebSocket öffnen
 	// (websocket.Accept prüft den Origin) noch winstream in einen Frame einbetten.
 	h := http.NewCrossOriginProtection().Handler(mux)
-	h = s.Auth.Middleware(h, "/login", "/login.js", "/style.css", "/healthz")
+	h = s.Auth.Middleware(h, "/login", "/login.js", "/style.css", "/healthz", "/view")
 	h = realIP(h, s.TrustedProxies)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'")
@@ -134,13 +138,43 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 
 	start := time.Now()
 	idx, _ := strconv.Atoi(r.URL.Query().Get("screen"))
+	// A view-only guest: no input, no clipboard, no settings that would affect others.
+	var share auth.Share
+	guest := false
+	if !s.Auth.Authorized(r) {
+		if share, guest = s.Auth.Shares.FromRequest(r); !guest {
+			_ = conn.Close(closeEnded, "This link is no longer valid")
+			return
+		}
+		idx = share.Screen
+	}
 	c := stream.NewClient()
+	c.Passive = guest
 	log := s.Log.With("remote", r.RemoteAddr, "screen", idx)
 	log.Info("Client verbunden")
 	vw := newViewer(c, idx, r, start)
-	defer s.viewers.add(vw)()
+	vw.end = func(reason string) {
+		_ = conn.Close(closeEnded, reason)
+		cancel()
+	}
+	if guest {
+		vw.share = share.ID
+		t := time.AfterFunc(time.Until(share.Expires), func() { vw.end("This link has expired") })
+		defer t.Stop()
+	}
+	remove := s.viewers.add(vw)
+	defer func() {
+		remove()
+		if !guest { // nobody is at the desk any more: guests must not keep watching an unattended desktop
+			time.AfterFunc(guestGrace, func() {
+				if !s.viewers.hosted(idx) {
+					s.viewers.close(func(v *viewer) bool { return v.share != "" && v.screen == idx }, "The host has left")
+				}
+			})
+		}
+	}()
 	var in *input.Session
-	if s.NewInput != nil {
+	if s.NewInput != nil && !guest {
 		in = s.NewInput(func() (display.Rect, error) { return s.Screens.Rect(idx) })
 		defer in.Release()
 	}
@@ -153,9 +187,10 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	// Die Seite lädt sich neu, wenn sie zu einer älteren Serverversion gehört.
-	c.SendText(jsonMsg(map[string]any{"type": "hello", "version": s.Version, "users": s.Screens.Users(idx)}))
+	c.SendText(jsonMsg(map[string]any{"type": "hello", "version": s.Version, "users": s.Screens.Users(idx), "guest": guest}))
+	c.SendText(s.recMsg())
 
-	if s.Clip != nil {
+	if s.Clip != nil && !guest {
 		defer s.Clip.Subscribe(func(u clipboard.Update) {
 			m := map[string]any{"type": "clip", "text": u.Text, "image": u.Image, "own": u.Own}
 			if len(u.Files) > 0 {
@@ -217,11 +252,33 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				}
 				continue
 			}
+			if guest {
+				switch m.Type {
+				case "size":
+					if hub == nil && !s.viewers.hosted(idx) {
+						vw.end("The host is not connected right now")
+						return
+					}
+					if hub != nil {
+						continue // the host decides on the size
+					}
+				case "visible", "cursorpos", "audio", "ping", "settings":
+				default:
+					continue
+				}
+				m.Mbit, m.Prefs.FPS = 0, 0 // the encoder is shared, guests do not slow it down
+			}
 			switch m.Type {
 			case "size":
 				s.viewers.update(func() { vw.window = fmt.Sprintf("%dx%d@%g", m.W, m.H, m.DPR) })
 				if hub == nil {
-					h, info, ch, err := s.Screens.Attach(idx, m.W, m.H, m.DPR, m.Zoom)
+					attach := func() (*stream.Hub, screens.Info, <-chan struct{}, error) {
+						if guest {
+							return s.Screens.Join(idx)
+						}
+						return s.Screens.Attach(idx, m.W, m.H, m.DPR, m.Zoom)
+					}
+					h, info, ch, err := attach()
 					if err != nil {
 						log.Warn("Bildschirm nicht verfügbar", "err", err)
 						c.SendText(jsonMsg(map[string]string{"type": "error", "text": err.Error()}))

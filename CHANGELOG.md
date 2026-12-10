@@ -2,6 +2,20 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.20.0] - 2026-12-10
+
+### Added
+- "Manage" panel (icon with two people): shows who is connected and disconnects others. A disconnected browser
+  does not come back on its own, it offers a "Reconnect" button.
+- View-only links: valid for 15 minutes to 24 hours, revocable, for one screen. Guests see the picture and can listen,
+  but have no mouse, keyboard, clipboard, files or settings. They can only watch while a regular user is connected
+  (15 s grace), and cannot slow the stream down. Restarting winstream revokes all links.
+- Recording of one screen with sound to MP4 (30 fps, up to 4 hours, stops when less than 5 GB are free). Files are in
+  `data/recordings` and can be downloaded and deleted in the panel. A red "REC" appears in every browser on that screen.
+- Restart buttons for winstream and Windows, both with confirmation.
+- A renewed certificate (`tls.mode: file`) is used within 30 s, without a restart.
+- `server/cmd/apitest` checks links, permissions, recording, disconnecting and restarting against a running server.
+
 ## [0.19.0] - 2026-12-10
 
 ### Neu

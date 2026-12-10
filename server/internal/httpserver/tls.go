@@ -9,10 +9,12 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
+	"log/slog"
 	"math/big"
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -70,4 +72,56 @@ func SelfSigned(dir string) (tls.Certificate, string, error) {
 		return c, "", fmt.Errorf("erzeugtes Zertifikat laden: %w", err)
 	}
 	return c, certPath, nil
+}
+
+// Reloader serves a certificate from files and picks up a renewed one without a restart. If the new files are
+// unusable (for example only half written), the previous certificate stays in use.
+type Reloader struct {
+	cert, key string
+	log       *slog.Logger
+
+	mu      sync.Mutex
+	cur     *tls.Certificate
+	stamp   [2]time.Time
+	checked time.Time
+}
+
+const reloadEvery = 30 * time.Second
+
+func NewReloader(cert, key string, log *slog.Logger) (*Reloader, error) {
+	r := &Reloader{cert: cert, key: key, log: log}
+	c, err := tls.LoadX509KeyPair(cert, key)
+	if err != nil {
+		return nil, err
+	}
+	r.cur, r.stamp, r.checked = &c, r.stamps(), time.Now()
+	return r, nil
+}
+
+func (r *Reloader) stamps() (t [2]time.Time) {
+	for i, p := range []string{r.cert, r.key} {
+		if st, err := os.Stat(p); err == nil {
+			t[i] = st.ModTime()
+		}
+	}
+	return
+}
+
+func (r *Reloader) Get(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if time.Since(r.checked) < reloadEvery {
+		return r.cur, nil
+	}
+	r.checked = time.Now()
+	if st := r.stamps(); st != r.stamp {
+		c, err := tls.LoadX509KeyPair(r.cert, r.key)
+		if err != nil { // keep the old stamp and try again
+			r.log.Warn("new certificate not usable, keeping the previous one", "err", err)
+			return r.cur, nil
+		}
+		r.cur, r.stamp = &c, st
+		r.log.Info("certificate reloaded", "file", r.cert)
+	}
+	return r.cur, nil
 }

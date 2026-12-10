@@ -172,6 +172,55 @@ button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { d
 #settings #set-note { color: var(--warn); }
 #set-now { font: 12px var(--mono); }
 
+#manage {
+  position: absolute;
+  z-index: 5;
+  top: 8px;
+  right: 8px;
+  width: min(420px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+#manage[hidden], #manage [hidden] { display: none; }
+#manage h2 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; }
+#manage h2:first-child { margin-top: 0; }
+#manage ul { margin: 0; padding: 0; list-style: none; }
+#manage li, #manage .row { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+#manage li + li { border-top: 1px solid var(--border); }
+#manage li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#manage small { flex: 1; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#manage .empty { color: var(--muted); }
+#manage button, #manage a, #manage select, #manage input, #message button {
+  flex: none;
+  height: 26px;
+  padding: 0 8px;
+  font: 12px/24px var(--font);
+  color: var(--text);
+  text-decoration: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+#manage button, #manage a, #message button { cursor: pointer; }
+#manage button:hover, #manage a:hover, #message button:hover { border-color: var(--accent); }
+#manage button:focus-visible, #manage a:focus-visible, #manage select:focus-visible, #message button:focus-visible { outline: 1px solid var(--accent); }
+#manage button:disabled { opacity: 0.35; cursor: default; border-color: var(--border); }
+#manage button.armed, #m-rec[data-on="true"] { color: var(--err); border-color: var(--err); }
+#m-link { width: 100%; margin-top: 6px; font-family: var(--mono) !important; }
+#message button { margin-left: 12px; }
+#message button[hidden] { display: none; }
+
+#rec { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--err); }
+#rec[hidden] { display: none; }
+#rec .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); }
+
+/* View-only guests: nothing that would need control over the desktop. */
+body.guest :is(#zoom, #btn-switch, #btn-screen, #btn-kbd, #btn-monitors, #btn-gather, #btn-clip, #btn-files, #btn-win, #btn-cad, #btn-lock, #btn-settings, #btn-manage, #btn-measure) { display: none !important; }
+
 #toast {
   position: absolute;
   bottom: 16px;

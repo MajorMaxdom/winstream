@@ -22,6 +22,10 @@ type Client struct {
 	prefs    Prefs // geschützt durch Hub.mu
 	notify   chan struct{}
 
+	// Passive clients (view-only guests) must not affect the others: if they cannot keep up, they wait for the next
+	// regular keyframe instead of forcing an encoder restart or lower quality.
+	Passive bool
+
 	Sent, Dropped uint64
 }
 

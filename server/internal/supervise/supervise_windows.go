@@ -19,6 +19,9 @@ import (
 	"winstream/server/internal/health"
 )
 
+// Env is set for the server, so it knows that somebody restarts it after it exits.
+const Env = "WINSTREAM_SUPERVISED"
+
 const (
 	pollEvery    = 10 * time.Second
 	pollTimeout  = 5 * time.Second
@@ -96,6 +99,7 @@ func runOnce(ctx context.Context, log *slog.Logger, exe string, args []string, j
 	}
 	defer syscall.CloseHandle(job) // beendet den Server samt FFmpeg
 	cmd := exec.Command(exe, args...)
+	cmd.Env = append(os.Environ(), Env+"=1")
 	if err := cmd.Start(); err != nil {
 		return err.Error()
 	}

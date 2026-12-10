@@ -1,10 +1,13 @@
 package httpserver
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"net"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +29,8 @@ type details struct {
 }
 
 type clientStatus struct {
+	ID        string `json:"id"`
+	Guest     bool   `json:"guest"` // view-only link
 	Screen    int    `json:"screen"`
 	Address   string `json:"address"`
 	Browser   string `json:"browser"`
@@ -39,6 +44,9 @@ type clientStatus struct {
 
 // viewer ist ein verbundener Browser.
 type viewer struct {
+	id      string
+	share   string // ID of the view-only link, "" = regular user
+	end     func(reason string)
 	c       *stream.Client
 	screen  int
 	address string
@@ -65,6 +73,35 @@ func (v *viewers) add(x *viewer) (remove func()) {
 	}
 }
 
+// close ends all matching connections; the browsers do not reconnect on their own.
+func (v *viewers) close(match func(*viewer) bool, reason string) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	found := false
+	for _, x := range v.list {
+		if match(x) {
+			found = true
+			go x.end(reason)
+		}
+	}
+	return found
+}
+
+func (v *viewers) broadcast(msg []byte) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for _, x := range v.list {
+		x.c.SendText(msg)
+	}
+}
+
+// hosted reports whether a regular user is watching this screen.
+func (v *viewers) hosted(screen int) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return slices.ContainsFunc(v.list, func(x *viewer) bool { return x.share == "" && x.screen == screen })
+}
+
 func (v *viewers) update(f func()) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -77,7 +114,7 @@ func (v *viewers) status(now time.Time) []clientStatus {
 	out := []clientStatus{} // leer statt null im JSON
 	for _, x := range v.list {
 		sent, dropped := x.c.Counts()
-		out = append(out, clientStatus{Screen: x.screen + 1, Address: x.address, Browser: x.browser, Connected: since(now, x.start),
+		out = append(out, clientStatus{ID: x.id, Guest: x.share != "", Screen: x.screen + 1, Address: x.address, Browser: x.browser, Connected: since(now, x.start),
 			Window: x.window, Audio: x.audio, Paused: x.paused, Sent: sent, Dropped: dropped})
 	}
 	return out
@@ -90,12 +127,14 @@ func newViewer(c *stream.Client, screen int, r *http.Request, now time.Time) *vi
 	if err != nil {
 		host = r.RemoteAddr
 	}
-	return &viewer{c: c, screen: screen, address: host, browser: browserName(r.UserAgent()), start: now}
+	id := make([]byte, 6)
+	_, _ = rand.Read(id)
+	return &viewer{id: hex.EncodeToString(id), c: c, screen: screen, address: host, browser: browserName(r.UserAgent()), start: now}
 }
 
 // browserName kürzt den User-Agent auf "Firefox 162, macOS".
 func browserName(ua string) string {
-	name := "unbekannt"
+	name := "unknown"
 	for _, b := range [][2]string{{"Edg/", "Edge"}, {"OPR/", "Opera"}, {"Firefox/", "Firefox"}, {"Chrome/", "Chrome"}, {"Version/", "Safari"}} {
 		if _, rest, ok := strings.Cut(ua, b[0]); ok {
 			major := rest[:len(rest)-len(strings.TrimLeft(rest, "0123456789"))]
@@ -123,8 +162,14 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(append(jsonMsg(rep), '\n'))
 		return
 	}
+	_, _ = fmt.Fprintf(w, "%s\n", jsonIndent(s.details(rep)))
+}
+
+func (s *Server) details(rep health.Report) details {
 	now := time.Now()
 	mode, scr := s.Screens.Status()
-	_, _ = fmt.Fprintf(w, "%s\n", jsonIndent(details{Report: rep, Version: s.Version, Started: s.Started.Format(time.RFC3339),
-		Uptime: since(now, s.Started), Mode: mode, Screens: scr, Clients: s.viewers.status(now)}))
+	return details{Report: rep, Version: s.Version, Started: s.Started.Format(time.RFC3339),
+		Uptime: since(now, s.Started), Mode: mode, Screens: scr, Clients: s.viewers.status(now)}
 }
+
+func itoa(n int) string { return strconv.Itoa(n) }

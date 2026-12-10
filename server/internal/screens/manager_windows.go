@@ -20,6 +20,7 @@ import (
 	"winstream/server/internal/capture"
 	"winstream/server/internal/config"
 	"winstream/server/internal/display"
+	"winstream/server/internal/record"
 	"winstream/server/internal/stream"
 	"winstream/server/internal/vdisplay"
 	"winstream/server/internal/winmgmt"
@@ -145,6 +146,48 @@ func (m *Manager) Attach(idx, w, h int, dpr float64, zoom int) (hub *stream.Hub,
 		s.teardown = nil
 	}
 	return s.hub, m.infoLocked(s), m.changed, nil
+}
+
+// Join adds a viewer to a screen somebody is already using. It never changes the size of the monitor.
+func (m *Manager) Join(idx int) (hub *stream.Hub, info Info, changed <-chan struct{}, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if idx < 0 || idx >= len(m.slots) || m.mode == "" || m.slots[idx].refs == 0 {
+		return nil, Info{}, nil, errors.New("nobody is using this screen right now")
+	}
+	s := m.slots[idx]
+	s.refs++
+	return s.hub, m.infoLocked(s), m.changed, nil
+}
+
+// Hold keeps a screen alive for a recording, even if all browsers disconnect. When the mode changes (monitors switched
+// on or off), it joins the new session as soon as somebody uses the screen again.
+func (m *Manager) Hold(idx int) (*record.Screen, error) {
+	_, _, changed, err := m.Join(idx)
+	if err != nil {
+		return nil, err
+	}
+	return &record.Screen{
+		Output: func() (int, int, error) {
+			select {
+			case <-changed:
+				_, _, ch, err := m.Join(idx)
+				if err != nil {
+					return 0, 0, err
+				}
+				changed = ch
+			default:
+			}
+			return m.Output(idx)
+		},
+		Release: func() { m.Detach(idx, changed) },
+	}, nil
+}
+
+// Output returns adapter and DXGI output of an active screen.
+func (m *Manager) Output(idx int) (adapter, out int, err error) {
+	adapter, out, _, err = m.output(idx)
+	return
 }
 
 // Resize passt einen virtuellen Bildschirm an eine neue Fenstergröße an (physisch: ohne Wirkung).

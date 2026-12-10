@@ -14,7 +14,7 @@
   };
   const set = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event("change")); };
   if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
-  if (location.search.includes("shot")) { now(); return; }
+  if (location.search.includes("shot")) { (location.search.includes("manage") ? $("btn-manage") : $("btn-settings")).click(); return; }
   if (location.search.includes("freeze")) {
     const state = async (want) => {
       const t = performance.now();
@@ -30,6 +30,14 @@
     await state("live");
     log.push(fail ? `${fail} FEHLER` : "ALLE OK");
     await fetch("uitest", { method: "POST", body: log.join("\n") });
+    return;
+  }
+  if (location.search.includes("guest")) {
+    const fps = () => { if ($("stats").hidden) $("btn-stats").click(); return +($("stats").textContent.match(/^fps +(\d+)/m) || [0, 0])[1]; };
+    for (let i = 0; i < 60 && fps() < 10; i++) await sleep(250);
+    await sleep(500);
+    const hidden = ["btn-manage", "btn-settings", "btn-files", "btn-clip", "btn-win", "btn-lock", "btn-gather"].every((id) => getComputedStyle($(id)).display === "none");
+    await fetch("guestresult", { method: "POST", body: `${fps() >= 10 && hidden && document.body.classList.contains("guest") ? "ok    " : "FEHLER"} guest page: ${fps()} fps, controls hidden: ${hidden}, ${$("status").textContent}` });
     return;
   }
   try {
@@ -86,6 +94,37 @@
       set("set-cursor", "video");
       await check("im Videobild", () => getComputedStyle($("screen")).cursor === "none" && c.hidden);
       set("set-cursor", "direct");
+    }
+    { // manage panel
+      const check = async (name, test, info = () => "") => {
+        for (let i = 0; i < 80 && !test(); i++) await sleep(100);
+        const ok = test();
+        if (!ok) fail++;
+        log.push(`${ok ? "ok    " : "FEHLER"} ${name} ${info()}`);
+      };
+      $("btn-manage").click();
+      await check("manage: connection listed", () => $("m-clients").textContent.includes("Disconnect"), () => $("m-clients").innerText.replace(/\n+/g, " | "));
+      await check("settings closed", () => $("settings").hidden);
+      $("m-share").click();
+      await check("link created", () => $("m-link").value.includes("view?t=") && $("m-shares").textContent.includes("Revoke"));
+      const guest = await (await fetch("guest", { method: "POST", body: new URL($("m-link").value).searchParams.get("t") })).text();
+      if (!guest.startsWith("ok")) fail++;
+      log.push(guest);
+      [...$("m-shares").querySelectorAll("button")].pop().click();
+      await check("link revoked", () => $("m-shares").textContent.includes("No active"), () => $("m-shares").textContent);
+      $("m-rec").click();
+      await check("recording is shown", () => !$("rec").hidden && $("m-rec").textContent.startsWith("Stop"), () => $("m-rec-state").textContent);
+      await sleep(2500);
+      $("m-rec").click();
+      await check("recording finished", () => $("rec").hidden && $("m-files").textContent.includes("Download"), () => $("m-files").innerText.replace(/\n+/g, " | "));
+      const n = $("m-files").children.length, del = $("m-files").querySelector("button");
+      del.click();
+      await sleep(300);
+      await check("delete asks first", () => del.textContent === "Really?");
+      del.click();
+      await check("recording deleted", () => $("m-files").children.length < n || $("m-files").textContent.includes("No recordings"));
+      $("btn-manage").click();
+      await check("panel closed", () => $("manage").hidden);
     }
     { // Tab im Hintergrund: Bilder hören auf und kommen beim Zurückkehren wieder
       const hide = (v) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); };

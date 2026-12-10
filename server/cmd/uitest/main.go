@@ -15,7 +15,9 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"winstream/server/internal/auth"
@@ -33,7 +35,11 @@ func main() {
 	shot := flag.String("shot", "", "Bildschirmfoto der Einstellungen hier ablegen (PNG)")
 	tone := flag.Bool("audio", false, "auch den Ton prüfen (auf dem Server muss etwas zu hören sein)")
 	freeze := flag.Bool("freeze", false, "nur prüfen, ob die Seite eine stumme Verbindung bemerkt und neu verbindet")
+	manage := flag.Bool("shot-manage", false, "-shot zeigt das Verwaltungsfenster")
 	flag.Parse()
+	if *manage {
+		shotView = "&manage"
+	}
 	if *freeze {
 		query += "&freeze"
 	}
@@ -99,6 +105,12 @@ func (c *frozenConn) Close() error {
 	return c.Conn.Close()
 }
 
+// viewTok is the token of the view-only link the guest's browser uses.
+var viewTok atomic.Value
+
+// shotView selects the panel for -shot: "" = settings, "&manage" = manage.
+var shotView string
+
 func run(target, authFile, browser, shot string) error {
 	u, err := url.Parse(target)
 	if err != nil {
@@ -127,12 +139,40 @@ func run(target, authFile, browser, shot string) error {
 		w.Header().Set("Content-Type", "text/javascript")
 		_, _ = w.Write(script)
 	})
+	guestDone := make(chan string, 1)
+	mux.HandleFunc("POST /guestresult", func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		guestDone <- string(b)
+	})
+	// Opens a view-only link in a second browser, while the first one is the host. Answers with the result.
+	mux.HandleFunc("POST /guest", func(w http.ResponseWriter, r *http.Request) {
+		link, _ := io.ReadAll(r.Body)
+		viewTok.Store(string(link))
+		dir, err := os.MkdirTemp("", "uitest-guest")
+		if err != nil {
+			return
+		}
+		c := exec.Command(browser, "--headless=new", "--no-first-run", "--user-data-dir="+dir, "--window-size=1280,800", "http://127.0.0.1:9558/?guest")
+		_ = c.Start()
+		select {
+		case s := <-guestDone:
+			_, _ = io.WriteString(w, s)
+		case <-time.After(20 * time.Second):
+			_, _ = io.WriteString(w, "FEHLER guest page does not answer")
+		}
+		_ = c.Process.Kill()
+		_ = c.Wait()
+		go func() { time.Sleep(time.Second); _ = os.RemoveAll(dir) }()
+	})
 	mux.Handle("/", &httputil.ReverseProxy{
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, // nur localhost
 		Rewrite: func(p *httputil.ProxyRequest) {
 			p.SetURL(u)
 			p.Out.Host = u.Host
 			p.Out.Header.Set("Cookie", auth.CookieName+"="+tok)
+			if strings.HasPrefix(p.In.Host, "127.") { // the guest's browser
+				p.Out.Header.Set("Cookie", auth.ViewCookie+"="+viewTok.Load().(string))
+			}
 			p.Out.Header.Del("Accept-Encoding")
 			if p.In.Header.Get("Origin") != "" {
 				p.Out.Header.Set("Origin", target)
@@ -176,14 +216,14 @@ func run(target, authFile, browser, shot string) error {
 		if !bytes.HasSuffix([]byte(s), []byte("ALLE OK")) {
 			return fmt.Errorf("Bedientest nicht bestanden")
 		}
-	case <-time.After(90 * time.Second):
+	case <-time.After(150 * time.Second):
 		return fmt.Errorf("keine Antwort vom Browser")
 	}
 	if shot != "" {
 		_ = c.Process.Kill()
 		_ = c.Wait()
 		time.Sleep(time.Second)
-		s := start("--screenshot="+shot, "--timeout=9000", "http://localhost:9558/?screen=1&shot")
+		s := start("--screenshot="+shot, "--timeout=9000", "http://localhost:9558/?screen=1&shot"+shotView)
 		t := time.AfterFunc(30*time.Second, func() { _ = s.Process.Kill() })
 		_ = s.Wait()
 		t.Stop()

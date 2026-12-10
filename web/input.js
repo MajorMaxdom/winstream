@@ -116,6 +116,7 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
   }
 
   function onKey(e, down) {
+    if (e.target.closest && e.target.closest("#manage")) return; // the panel has its own buttons and fields
     if (!ok() || e.isComposing || !e.code || e.code === "Unidentified") return;
     if (down && !e.repeat && isPaste(e)) holdForPaste(); // ohne preventDefault, sonst kommt kein paste-Event
     else e.preventDefault();

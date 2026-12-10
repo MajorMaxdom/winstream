@@ -3,6 +3,7 @@
 import { setupInput } from "./input.js";
 import { setupClipboard } from "./clipboard.js";
 import { setupCursor } from "./cursor.js";
+import { setupManage } from "./manage.js";
 import { setupAudio, audioSupported } from "./audio.js";
 
 const MSG_VIDEO = 1, MSG_AUDIO = 2;
@@ -10,6 +11,7 @@ const FLAG_KEY = 1;
 const HEADER = 14;
 const BACKLOG_LIMIT = 30; // Frames in der Decoder-Warteschlange (~0,5 s)
 const CLOSE_MODE = 4001; // wie closeMode im Server
+const CLOSE_ENDED = 4002; // closeEnded on the server: do not reconnect automatically
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("screen");
@@ -27,6 +29,7 @@ let connectMs = null;
 let clockOffsetUs = null; // Serverzeit - lokale Zeit
 let rttMs = null;
 let serverVersion = null;
+let guest = false; // opened through a view-only link
 
 // Bildschirm dieses Fensters (?screen=N, 0 = Hauptbildschirm) und was der Server dazu meldet.
 const homeIdx = Math.max(0, parseInt(new URLSearchParams(location.search).get("screen") || "0", 10) || 0);
@@ -88,10 +91,10 @@ function setStatus(state, text) {
   $("status-text").textContent = text;
 }
 
-function showMessage(text) {
-  const m = $("message");
-  m.textContent = text;
-  m.hidden = !text;
+function showMessage(text, reconnect = false) {
+  $("message-text").textContent = text;
+  $("btn-reconnect").hidden = !reconnect;
+  $("message").hidden = !text;
 }
 
 function send(obj) {
@@ -291,7 +294,7 @@ const cursor = setupCursor({ canvas, overlay: $("cursor"), fullSize, send });
 cursor.setDirect(prefs.cursor === "direct");
 // Bei gefangener Maus und nach einer Berührung gibt es keinen eigenen Zeiger.
 let lastPointer = matchMedia("(pointer: coarse)").matches ? "touch" : "mouse";
-const updateFollow = () => cursor.setFollow(lastPointer === "touch" || document.pointerLockElement === canvas);
+const updateFollow = () => cursor.setFollow(guest || lastPointer === "touch" || document.pointerLockElement === canvas);
 for (const t of ["pointerdown", "pointermove"]) {
   canvas.addEventListener(t, (e) => {
     const kind = e.pointerType === "touch" ? "touch" : "mouse";
@@ -408,6 +411,11 @@ function onText(text) {
     // Neue Serverversion seit dem Laden der Seite: neu laden, damit Client und Server zusammenpassen.
     if (serverVersion !== null && serverVersion !== m.version) location.reload();
     serverVersion = m.version;
+    guest = !!m.guest;
+    document.body.classList.toggle("guest", guest);
+    updateFollow();
+  } else if (m.type === "rec") {
+    $("rec").hidden = !m.on || m.screen !== screenIdx;
   } else if (m.type === "config") {
     if (!streamCfg || streamCfg.codec !== m.codec || streamCfg.description !== m.description) {
       configure(m, false);
@@ -459,8 +467,13 @@ function checkAlive() {
   }
 }
 
-function onLost(code) {
+function onLost(code, reason = "") {
   ws = null;
+  if (code === CLOSE_ENDED) {
+    setStatus("error", "Disconnected");
+    showMessage(reason || "Disconnected", true);
+    return;
+  }
   // Monitore aus- oder eingeschaltet: Jedes Fenster beginnt wieder mit seinem eigenen Bildschirm.
   if (code === CLOSE_MODE) screenIdx = homeIdx;
   // Anmeldung abgelaufen oder Passwort geändert: neu laden, der Server leitet zur Anmeldung.
@@ -526,7 +539,7 @@ function connect() {
     else if (new Uint8Array(ev.data, 0, 1)[0] === MSG_AUDIO) audio.onPacket(ev.data);
     else onVideo(ev.data);
   };
-  ws.onclose = (ev) => onLost(ev.code);
+  ws.onclose = (ev) => onLost(ev.code, ev.reason);
 }
 
 // Alter des gerade hörbaren Tons, zum Vergleich mit der Latenz des Bildes.
@@ -641,8 +654,11 @@ window.addEventListener("dragover", (e) => {
 window.addEventListener("drop", (e) => {
   e.preventDefault();
   const files = [...e.dataTransfer.files];
-  if (files.length) clipboard.dropFiles(files);
+  if (files.length && !guest) clipboard.dropFiles(files);
 });
+const manage = setupManage({ panel: $("manage"), button: $("btn-manage"), toast, screen: () => screenIdx });
+$("btn-manage").addEventListener("click", () => toggleSettings(false));
+$("btn-reconnect").addEventListener("click", () => { showMessage(""); retryMs = 500; connect(); });
 const input = setupInput({
   fullSize,
   onPaste: clipboard.toServer,
@@ -650,7 +666,7 @@ const input = setupInput({
   kbd: $("kbd"),
   send,
   buffered: () => (ws ? ws.bufferedAmount : Infinity),
-  isLive: () => connectMs !== null && ws !== null && ws.readyState === WebSocket.OPEN,
+  isLive: () => !guest && connectMs !== null && ws !== null && ws.readyState === WebSocket.OPEN,
 });
 
 // Buttons nehmen keinen Fokus, damit Leertaste/Enter beim Remote-Desktop landen.
@@ -711,12 +727,13 @@ function updateSettingsNow() {
     + (Math.abs(zoomed - 100) > 1 ? `\nim Fenster auf ${zoomed} % skaliert, dadurch etwas weicher` : "\n1:1, ohne Skalierung");
 }
 function toggleSettings(open) {
+  if (open) manage.close();
   $("settings").hidden = !open;
   $("btn-settings").setAttribute("aria-pressed", String(open));
   updateSettingsUi();
 }
 $("btn-settings").addEventListener("click", () => toggleSettings($("settings").hidden));
-canvas.addEventListener("mousedown", () => toggleSettings(false));
+canvas.addEventListener("mousedown", () => { toggleSettings(false); manage.close(); });
 for (const id of ["set-color", "set-mbit", "set-fps", "set-cursor"]) {
   $(id).addEventListener("change", () => {
     prefs.color = $("set-color").value;
