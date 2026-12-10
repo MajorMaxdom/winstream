@@ -2,6 +2,11 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- The browser tests and `measure.ps1` could lock the Windows account, RDP included: with every fresh profile Edge tries an empty password, and ten of these within ten minutes are too many. The tests now use prepared profiles
+
 ## [0.23.0] - 2026-12-10
 
 ### Added

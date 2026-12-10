@@ -1,4 +1,4 @@
-package web
+package testbrowser
 
 import (
 	"bytes"
@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"winstream/web"
 )
 
 // One wrong quote in a script makes the whole page dead, and everybody connected loses the desktop. So the page is
@@ -61,7 +63,7 @@ func openPage(t *testing.T, starts bool, rdp *http.HandlerFunc, change func(name
 		if name == "" {
 			name = "index.html"
 		}
-		b, err := Files.ReadFile(name)
+		b, err := web.Files.ReadFile(name)
 		if err != nil { // also /ws and /healthz: the server counts as unreachable
 			http.NotFound(w, r)
 			return
@@ -74,7 +76,7 @@ func openPage(t *testing.T, starts bool, rdp *http.HandlerFunc, change func(name
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
-	dir, err := os.MkdirTemp("", "pagetest")
+	dir, err := Profile("pagetest")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,6 +23,7 @@ import (
 
 	"winstream/server/internal/audio"
 	"winstream/server/internal/auth"
+	"winstream/server/internal/testbrowser"
 )
 
 //go:embed test.js
@@ -160,7 +161,7 @@ func run(target, authFile, browser, shot string) error {
 	mux.HandleFunc("POST /guest", func(w http.ResponseWriter, r *http.Request) {
 		link, _ := io.ReadAll(r.Body)
 		viewTok.Store(string(link))
-		dir, err := os.MkdirTemp("", "uitest-guest")
+		dir, err := testbrowser.Profile("uitest-guest")
 		if err != nil {
 			return
 		}
@@ -210,7 +211,7 @@ func run(target, authFile, browser, shot string) error {
 	go func() { _ = srv.Serve(fz) }()
 	defer srv.Close()
 
-	dir, err := os.MkdirTemp("", "uitest")
+	dir, err := testbrowser.Profile("uitest")
 	if err != nil {
 		return err
 	}

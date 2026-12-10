@@ -20,6 +20,9 @@ $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$en
 if (-not $edge) { throw "Microsoft Edge not found" }
 $w, $h = $Size -split "x"
 $profileDir = Join-Path ([IO.Path]::GetTempPath()) "winstream-measure-$PID"
+# A fresh profile would try an empty Windows password and count as a failed sign-in (see internal/testbrowser).
+New-Item -ItemType Directory $profileDir | Out-Null
+[IO.File]::WriteAllText("$profileDir\Local State", '{"password_manager":{"os_password_blank":false,"os_password_last_changed":"99999999999999999"}}')
 $start = Get-Date
 $page = "$Url/?screen=$Screen&measure=1&size=$Size"
 
