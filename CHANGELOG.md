@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.12.2] - 2026-12-10
+
+### Geändert
+- Die Statistik im Bild ist beim Start ausgeblendet (Button in der Leiste blendet sie ein)
+
 ## [0.12.1] - 2026-12-10
 
 ### Behoben
