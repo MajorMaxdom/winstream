@@ -18,7 +18,12 @@ export function setupAudio({ send, isOpen, onChange }) {
   const active = () => !!release;
   const state = () => (!wanted ? "off" : active() ? "on" : waiting ? "other" : "gesture");
 
+  // Der Decoder zählt Zeitstempel selbst weiter (erster Wert + Dauer). Nach dem Anfangsstau wären sie falsch, deshalb
+  // laufen die des Servers hier mit: Opus liefert zu jedem Paket genau eine Ausgabe.
+  let times = [];
+
   function makeDecoder() {
+    times = [];
     decoder = new AudioDecoder({
       output: (d) => {
         const n = d.numberOfFrames;
@@ -27,7 +32,7 @@ export function setupAudio({ send, isOpen, onChange }) {
           d.copyTo(a, { planeIndex: Math.min(c, d.numberOfChannels - 1), format: "f32-planar" });
           return a;
         });
-        const ts = d.timestamp;
+        const ts = times.shift() ?? d.timestamp;
         d.close();
         if (node) node.port.postMessage({ ch, ts }, ch.map((a) => a.buffer));
       },
@@ -106,6 +111,7 @@ export function setupAudio({ send, isOpen, onChange }) {
       if (!active() || !node) return;
       if (!decoder) makeDecoder();
       const ts = Number(new DataView(buf).getBigUint64(2));
+      times.push(ts);
       decoder.decode(new EncodedAudioChunk({ type: "key", timestamp: ts, data: new Uint8Array(buf, HEADER) }));
     },
   };

@@ -135,3 +135,4 @@ Testbild 1920×1200 mit farbigem Text, kodiert mit den Einstellungen des Streams
 
 - FFmpeg hält Ton aus dem `s16le`-Leser 141 ms zurück (40-ms-Blöcke und Zwischenpuffer). Als WAV-Strom mit `-max_size` für 10 ms: 20 ms. Deshalb geht die Aufnahme als endloser WAV-Strom an FFmpeg.
 - Edge auf der VM, Testton: 0 Aussetzer in je 12 s, Puffer 42 bis 49 ms bei 40 ms Ziel. Auf dem Ubuntu-Client und mit echtem Film (Lippensynchronität) noch nicht geprüft.
+- Alter des hörbaren Tons 77 bis 87 ms, Bild 3 bis 4 ms (beides ab Ankunft vom Encoder auf dem Server): Der Ton liegt rund 80 ms hinter dem Bild. Später Ton fällt erfahrungsgemäß erst ab etwa 100 ms auf.
