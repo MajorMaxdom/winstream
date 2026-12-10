@@ -6,7 +6,8 @@
 #
 # Geändert wird: FFmpeg und Go (nur falls sie fehlen, per winget), config.yaml (nur falls sie fehlt), Passwort
 # (nur falls keines gesetzt ist), eine Firewall-Regel (ein TCP-Port, nur LAN), Aufgabe "winstream".
-# Treiber installiert das Skript nie, es sagt nur, was fehlt.
+# Nach Rückfrage außerdem: SudoVDA (Treiber für virtuelle Monitore) und die automatische Windows-Anmeldung.
+# Den NVIDIA-Treiber installiert das Skript nicht, es sagt nur, dass er fehlt.
 param(
     [switch]$Check,
     [switch]$Uninstall,
@@ -27,6 +28,12 @@ function Write-Bad($t) { Write-Host "  FEHLT   $t" -ForegroundColor Red; $script
 function Update-Path {
     $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
 }
+function Confirm-Step($title, $text) {
+    $c = [Management.Automation.Host.ChoiceDescription[]]@((New-Object Management.Automation.Host.ChoiceDescription "&Ja"), (New-Object Management.Automation.Host.ChoiceDescription "&Nein"))
+    try { $Host.UI.PromptForChoice($title, $text, $c, 0) -eq 0 } catch { Write-Hint "Keine Rückfrage möglich, übersprungen: $title"; $false }
+}
+function Test-SudoVDA { [bool](Get-PnpDevice -PresentOnly -Class Display -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains "root\sudomaker\sudovda" -and $_.Status -eq "OK" }) }
+function Test-Autologon { (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon").AutoAdminLogon -eq "1" }
 function Test-Tool($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 
 function Get-Setting($key, $default) {
@@ -78,12 +85,11 @@ function Test-Requirements {
     }
     if (Test-Tool go) { Write-Ok ((& go version) -replace "^go version ", "Go: ") } else { Write-Bad "Go (zum Bauen)" }
 
-    if (Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -like "SudoMaker Virtual Display*" -and $_.Status -eq "OK" }) { Write-Ok "SudoVDA (virtuelle Monitore)" }
-    else { Write-Hint "SudoVDA fehlt: Ohne eingeschalteten Monitor gibt es dann kein Bild. Der Treiber liegt im Apollo-Installer (github.com/ClassicOldSong/Apollo)." }
+    if (Test-SudoVDA) { Write-Ok "SudoVDA (virtuelle Monitore)" }
+    else { Write-Hint "SudoVDA fehlt: Ohne eingeschalteten Monitor gibt es dann kein Bild (scripts\install-sudovda.ps1)." }
 
-    $w = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon"
-    if ($w.AutoAdminLogon -eq "1") { Write-Ok "automatische Anmeldung ($($w.DefaultUserName))" }
-    else { Write-Hint "Keine automatische Anmeldung: Nach einem Neustart läuft winstream erst, wenn sich jemand anmeldet." }
+    if (Test-Autologon) { Write-Ok "automatische Anmeldung" }
+    else { Write-Hint "Keine automatische Anmeldung: Nach einem Neustart läuft winstream erst, wenn sich jemand anmeldet (scripts\set-autologon.ps1)." }
     if ($env:SESSIONNAME -like "RDP*") { Write-Hint "Du bist per RDP verbunden: kein Bild, bis die Sitzung wieder an der Konsole hängt (scripts\to-console.cmd)." }
 }
 
@@ -95,7 +101,7 @@ if ($Uninstall) {
     if (Get-ScheduledTask winstream -ErrorAction SilentlyContinue) { Stop-Winstream }
     & "$PSScriptRoot\install-autostart.ps1" -Remove
     & "$PSScriptRoot\firewall.ps1" -Port (Get-Port) -Remove
-    Write-Host "Entfernt. Programm, Einstellungen und Passwort liegen noch in $root."
+    Write-Host "Entfernt. Programm, Einstellungen und Passwort liegen noch in $root. Falls nicht mehr gebraucht: install-sudovda.ps1 -Remove, set-autologon.ps1 -Remove."
     return
 }
 
@@ -134,6 +140,13 @@ if ($Subnet -or -not (Get-NetFirewallRule -DisplayName "winstream TCP $(Get-Port
     $fw = @{ Port = Get-Port }
     if ($Subnet) { $fw.Subnet = $Subnet }
     & "$PSScriptRoot\firewall.ps1" @fw
+}
+
+if (-not (Test-SudoVDA) -and (Confirm-Step "Virtuelle Monitore" "Treiber SudoVDA installieren? Nötig, wenn die Monitore aus sind oder keiner angeschlossen ist. Windows vertraut danach dem Zertifikat des Entwicklers (CN=sudovda@su.mk).")) {
+    & "$PSScriptRoot\install-sudovda.ps1"
+}
+if (-not (Test-Autologon) -and (Confirm-Step "Automatische Anmeldung" "Soll sich Windows nach einem Neustart selbst anmelden? Sonst läuft winstream erst, wenn sich jemand anmeldet. Wer an die Konsole kommt, ist dann ohne Passwort im System.")) {
+    & "$PSScriptRoot\set-autologon.ps1"
 }
 
 Write-Host "Einspielen (das Bild ist kurz weg)"

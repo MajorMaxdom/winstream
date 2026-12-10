@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+- `install.ps1` richtet nach Rückfrage auch den Treiber für virtuelle Monitore (`install-sudovda.ps1`) und die automatische Windows-Anmeldung (`set-autologon.ps1`) ein
+
 ## [0.17.0] - 2026-12-10
 
 ### Neu

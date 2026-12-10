@@ -16,8 +16,8 @@ Selbst gehostetes, latenzarmes Remote-Desktop für Windows Server 2025: Der Desk
 
 - NVIDIA-GPU mit NVENC, Treiber installiert
 - **FFmpeg 8.0.x** (`winget install Gyan.FFmpeg -v 8.0.1`, danach `winget pin add Gyan.FFmpeg`). 8.1 und neuer funktionieren mit Pascal-Treibern (R580) nicht mehr.
-- **SudoVDA** für virtuelle Monitore (im Installer von [Apollo](https://github.com/ClassicOldSong/Apollo) enthalten), nötig, wenn die Monitore aus sind
-- Automatische Windows-Anmeldung, damit winstream nach einem Neustart von selbst läuft
+- **SudoVDA** für virtuelle Monitore, nötig, wenn die Monitore aus sind (`install.ps1` bietet es an, einzeln: `scripts\install-sudovda.ps1`)
+- Automatische Windows-Anmeldung, damit winstream nach einem Neustart von selbst läuft (`install.ps1` bietet es an, einzeln: `scripts\set-autologon.ps1`)
 - Go 1.27 zum Bauen (`winget install GoLang.Go`)
 - Die Sitzung muss an der **Konsole** hängen, nicht an RDP (siehe unten)
 
