@@ -2,6 +2,7 @@ package screens
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"winstream/server/internal/display"
@@ -76,4 +77,51 @@ func (m *Manager) reset(changed chan struct{}) {
 		m.teardownLocked(s)
 	}
 	m.endIfIdleLocked()
+}
+
+// SetMonitors schaltet alle physischen Monitore ein oder aus und wechselt danach den Modus.
+// Läuft im Hintergrund: Ein Monitor braucht nach dem Einschalten etwa 4 s, bis er antwortet.
+func (m *Manager) SetMonitors(on bool) {
+	m.mu.Lock()
+	names, changed, mode := append([]string(nil), m.physical...), m.changed, m.mode
+	m.mu.Unlock()
+	if m.cfg.Screens.Mode != "auto" || mode == "" || len(names) == 0 || !m.powering.CompareAndSwap(false, true) {
+		return
+	}
+	m.log.Info("physische Monitore schalten", "an", on, "namen", names)
+	go func() {
+		defer m.powering.Store(false)
+		for range 3 {
+			display.SetPower(names, on)
+			for range 4 {
+				time.Sleep(1500 * time.Millisecond)
+				n := len(display.PoweredOn(names))
+				if on && n == len(names) || !on && n == 0 {
+					if on != (mode == ModePhysical) {
+						m.reset(changed)
+					} else {
+						m.broadcastInfo()
+					}
+					return
+				}
+			}
+		}
+		m.log.Warn("Monitore reagieren nicht auf den Schaltbefehl", "an", on)
+		m.broadcastInfo()
+	}()
+}
+
+// broadcastInfo meldet allen Clients den unveränderten Zustand (der Button im Browser wartet darauf).
+func (m *Manager) broadcastInfo() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.mode == "" {
+		return
+	}
+	for _, s := range m.slots {
+		if s.refs > 0 {
+			b, _ := json.Marshal(m.infoLocked(s))
+			s.hub.SendText(b)
+		}
+	}
 }

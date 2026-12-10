@@ -211,6 +211,10 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 						log.Warn("Zwischenablage setzen", "err", err)
 					}
 				}
+			case "monitors":
+				if hub != nil {
+					s.Screens.SetMonitors(m.Down)
+				}
 			case "gather":
 				n, err := s.Screens.Gather(idx)
 				log.Info("Fenster hergeholt", "anzahl", n, "err", err)

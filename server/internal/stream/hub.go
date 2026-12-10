@@ -310,3 +310,12 @@ func (h *Hub) Drop() {
 	h.mu.Unlock()
 	h.Stop()
 }
+
+// SendText schickt allen Clients eine Steuernachricht.
+func (h *Hub) SendText(b []byte) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		c.SendText(b)
+	}
+}

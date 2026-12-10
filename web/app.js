@@ -99,6 +99,11 @@ function updateScreenUi() {
   const count = screenInfo ? screenInfo.count : 1;
   document.title = count > 1 || screenIdx > 0 ? `winstream – ${screenLabel()}` : "winstream";
   $("zoom").disabled = !screenInfo || screenInfo.mode !== "virtual"; // echte Monitore bleiben unverändert
+  const on = !!screenInfo && screenInfo.mode === "physical";
+  const mon = $("btn-monitors");
+  mon.disabled = !screenInfo || !screenInfo.power;
+  mon.setAttribute("aria-pressed", String(on));
+  mon.title = on ? "Monitore am Server ausschalten" : "Monitore am Server einschalten";
   const b = $("btn-screen");
   b.disabled = count < 2;
   b.title = count < 2
@@ -311,6 +316,7 @@ function onText(text) {
   } else if (m.type === "screen") {
     screenInfo = m;
     updateScreenUi();
+    if (connectMs !== null) setStatus("live", m.count > 1 ? `Live · ${screenLabel()}` : "Live");
   } else if (m.type === "clip") {
     clipboard.onServer(m);
   } else if (m.type === "error") {
@@ -428,6 +434,12 @@ $("btn-fullscreen").addEventListener("click", toggleFullscreen);
 $("btn-lock").addEventListener("click", () => input.togglePointerLock());
 $("btn-cad").addEventListener("click", () => input.sendTaskManager());
 $("btn-win").addEventListener("click", () => input.sendWinKey());
+$("btn-monitors").addEventListener("click", () => {
+  const on = screenInfo.mode !== "physical";
+  $("btn-monitors").disabled = true; // bis der Server den neuen Zustand meldet
+  setStatus("connecting", on ? "Schalte Monitore ein…" : "Schalte Monitore aus…");
+  send({ type: "monitors", down: on });
+});
 $("btn-gather").addEventListener("click", () => send({ type: "gather" }));
 $("btn-clip").addEventListener("click", async () => {
   const b = $("btn-clip");

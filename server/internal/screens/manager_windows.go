@@ -40,6 +40,7 @@ type Info struct {
 	W     int32  `json:"w"`
 	H     int32  `json:"h"`
 	Scale int    `json:"scale"` // Windows-Skalierung in Prozent (virtuell)
+	Power bool   `json:"power"` // physische Monitore lassen sich schalten (SetMonitors)
 }
 
 // capTarget ist der Monitor, den der Encoder eines Bildschirms aufnimmt. Er wird ohne Manager-Sperre gelesen:
@@ -77,6 +78,7 @@ type Manager struct {
 	pingStop    context.CancelFunc
 	watchStop   context.CancelFunc
 	changed     chan struct{} // gehört zur laufenden Sitzung, wird beim Wechsel des Modus geschlossen
+	powering    atomic.Bool   // SetMonitors läuft
 }
 
 func New(log *slog.Logger, cfg config.Config) *Manager {
@@ -523,7 +525,8 @@ func (m *Manager) infoLocked(s *slot) Info {
 	if m.mode == ModePhysical {
 		count = min(count, len(m.physical))
 	}
-	in := Info{Type: "screen", Index: s.idx, Count: count, Mode: m.mode, Name: s.name}
+	in := Info{Type: "screen", Index: s.idx, Count: count, Mode: m.mode, Name: s.name,
+		Power: m.cfg.Screens.Mode == "auto" && len(m.physical) > 0}
 	if s.virt != nil {
 		in.Scale = s.scale
 	}

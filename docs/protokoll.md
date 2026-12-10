@@ -125,3 +125,5 @@ Der Client schreibt Windows-Text nur im Fenster mit Fokus in die lokale Zwischen
 ## Moduswechsel (seit 0.8.0)
 
 Mit `screens.mode: auto` fragt der Server alle 5 s per DDC/CI, ob ein physischer Monitor eingeschaltet ist. Ändert sich das (zweite Abfrage nach 1 s), trennt er alle Clients. Sie verbinden sich von selbst neu und bekommen den passenden Modus. Im physischen Modus bestimmt der Monitor die Auflösung, `size` ändert nichts.
+
+Seit 0.9.0 schaltet `{"type":"monitors","down":true}` alle physischen Monitore ein, `false` ganz aus (DDC/CI, VCP 0xD6, Wert 1 bzw. 5). `screen.power` sagt, ob das möglich ist. Standby (Wert 4) wird nicht benutzt: Der Lenovo T24d-10 meldet dabei weiter „an“. Nach dem Einschalten dauert es etwa 4 s, bis er wieder antwortet. Reagieren die Monitore nicht, schickt der Server den unveränderten Zustand als `screen`.

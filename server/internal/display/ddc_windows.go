@@ -17,6 +17,7 @@ var (
 	procGetNumberOfPhysicalMonitor = modDXVA2.NewProc("GetNumberOfPhysicalMonitorsFromHMONITOR")
 	procGetPhysicalMonitors        = modDXVA2.NewProc("GetPhysicalMonitorsFromHMONITOR")
 	procGetVCPFeature              = modDXVA2.NewProc("GetVCPFeatureAndVCPFeatureReply")
+	procSetVCPFeature              = modDXVA2.NewProc("SetVCPFeature")
 	procDestroyPhysicalMonitors    = modDXVA2.NewProc("DestroyPhysicalMonitors")
 )
 
@@ -47,16 +48,43 @@ var (
 	})
 )
 
+const vcpPower = 0xD6 // 1 = an, 4 = Standby, 5 = aus
+
+var ddcMu sync.Mutex // DDC/CI ist langsam (~60 ms) und verträgt keine gleichzeitigen Zugriffe
+
 // PoweredOn fragt für jeden genannten Monitor (\\.\DISPLAYn) per DDC/CI ab, ob er eingeschaltet ist.
 // false heißt: aus, im Standby oder DDC/CI nicht verfügbar.
 func PoweredOn(names []string) map[string]bool {
+	res := map[string]bool{}
+	eachPhysical(names, func(name string, h uintptr) {
+		var typ, cur, max uint32
+		r, _, _ := procGetVCPFeature.Call(h, vcpPower,
+			uintptr(unsafe.Pointer(&typ)), uintptr(unsafe.Pointer(&cur)), uintptr(unsafe.Pointer(&max)))
+		if r != 0 && cur == 1 {
+			res[name] = true
+		}
+	})
+	return res
+}
+
+// SetPower schaltet Monitore ein oder ganz aus. Nicht Standby: Dort meldet der Lenovo T24d-10 weiter "an".
+func SetPower(names []string, on bool) {
+	v := uintptr(5)
+	if on {
+		v = 1
+	}
+	eachPhysical(names, func(_ string, h uintptr) { procSetVCPFeature.Call(h, vcpPower, v) })
+}
+
+func eachPhysical(names []string, fn func(name string, h uintptr)) {
+	ddcMu.Lock()
+	defer ddcMu.Unlock()
 	monMu.Lock()
 	monList = map[string]uintptr{}
 	procEnumDisplayMonitors.Call(0, 0, monCB, 0)
 	hmons := monList
 	monMu.Unlock()
 
-	res := map[string]bool{}
 	for _, name := range names {
 		hm, ok := hmons[name]
 		if !ok {
@@ -71,14 +99,8 @@ func PoweredOn(names []string) map[string]bool {
 			continue
 		}
 		for _, pm := range pms {
-			var typ, cur, max uint32
-			r, _, _ := procGetVCPFeature.Call(uintptr(pm.Handle), 0xD6,
-				uintptr(unsafe.Pointer(&typ)), uintptr(unsafe.Pointer(&cur)), uintptr(unsafe.Pointer(&max)))
-			if r != 0 && cur == 1 {
-				res[name] = true
-			}
+			fn(name, uintptr(pm.Handle))
 		}
 		procDestroyPhysicalMonitors.Call(uintptr(n), uintptr(unsafe.Pointer(&pms[0])))
 	}
-	return res
 }

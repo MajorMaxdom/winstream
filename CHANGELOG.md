@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.9.0] - 2026-12-10
+
+### Neu
+- Button in der Leiste schaltet die physischen Monitore per DDC/CI ein und ganz aus, der Modus wechselt danach sofort
+
 ## [0.8.0] - 2026-12-10
 
 ### Neu
