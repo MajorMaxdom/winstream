@@ -2,7 +2,11 @@
 package health
 
 import (
+	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -19,6 +23,8 @@ const (
 type Report struct {
 	Status string `json:"status"`
 	Text   string `json:"text,omitempty"`
+	// Detached: the session belongs to RDP (connected or closed); TakeConsole brings it back.
+	Detached bool `json:"detached,omitempty"`
 }
 
 var (
@@ -33,21 +39,40 @@ var (
 
 // Check looks at session, GPU and stream; the first problem counts.
 func Check(gpu func() error, stalled func() bool) Report {
-	var own uint32
-	procProcessIdToSession.Call(uintptr(os.Getpid()), uintptr(unsafe.Pointer(&own)))
-	if console, _, _ := procConsoleSession.Call(); uint32(console) != own {
-		return Report{Session, "The Windows session is not attached to the console (RDP connected?)"}
+	if _, at := session(); !at {
+		return Report{Session, "The Windows session is not attached to the console (RDP connected?)", true}
 	}
 	if inputDesktop() != "Default" {
-		return Report{Session, "Windows is locked or shows a UAC dialog"}
+		return Report{Status: Session, Text: "Windows is locked or shows a UAC dialog"}
 	}
 	if err := gpu(); err != nil {
-		return Report{GPU, "No usable graphics card found"}
+		return Report{Status: GPU, Text: "No usable graphics card found"}
 	}
 	if stalled() {
-		return Report{Stream, "The encoder delivers no pictures"}
+		return Report{Status: Stream, Text: "The encoder delivers no pictures"}
 	}
 	return Report{Status: OK}
+}
+
+// session returns the own session and whether it is attached to the console.
+func session() (id uint32, console bool) {
+	procProcessIdToSession.Call(uintptr(os.Getpid()), uintptr(unsafe.Pointer(&id)))
+	c, _, _ := procConsoleSession.Call()
+	return id, uint32(c) == id
+}
+
+// TakeConsole attaches the own session to the console again, like scripts/to-console.cmd. It ends an RDP connection.
+func TakeConsole() error {
+	id, at := session()
+	if at {
+		return nil
+	}
+	c := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "tscon.exe"), fmt.Sprint(id), "/dest:console")
+	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000} // CREATE_NO_WINDOW
+	if out, err := c.CombinedOutput(); err != nil {
+		return fmt.Errorf("tscon: %w %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 // inputDesktop returns the name of the desktop that receives input right now ("Default", "Winlogon"; empty = no access).

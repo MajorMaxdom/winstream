@@ -215,7 +215,8 @@ button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { d
 #manage input[type="checkbox"] { height: auto; margin: 0; accent-color: var(--accent); }
 #m-link { width: 100%; margin-top: 6px; font-family: var(--mono) !important; }
 #message button { margin-left: 12px; }
-#message button[hidden] { display: none; }
+#message #btn-console { display: block; margin: 10px 0 0; }
+#message button[hidden], #message #btn-console[hidden] { display: none; }
 
 #rec { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--err); }
 #rec[hidden] { display: none; }

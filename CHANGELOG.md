@@ -2,6 +2,18 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [0.23.0] - 2026-12-10
+
+### Added
+- winstream can be installed as an app (own window, icon, shortcut for the second screen). Needs a certificate the browser trusts, see README
+- If no pictures arrive, the page shows the reason (RDP, lock screen, UAC prompt, graphics card) and continues by itself once it is gone
+- "Bring the desktop back" on the page ends an RDP connection and attaches the session to the console again
+- A page that cannot start says so and reloads every 10 s. Before, a browser that had loaded a broken version stayed dead
+- The build opens the page in a real browser; a broken page is no longer deployed
+
+### Fixed
+- `to-console.cmd` failed with error 5023 in windows that were opened before RDP connected, because `%SESSIONNAME%` was outdated there
+
 ## [0.22.0] - 2026-12-10
 
 ### Added

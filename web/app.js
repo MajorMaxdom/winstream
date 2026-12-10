@@ -95,6 +95,7 @@ function setStatus(state, text) {
 function showMessage(text, reconnect = false) {
   $("message-text").textContent = text;
   $("btn-reconnect").hidden = !reconnect;
+  $("btn-console").hidden = true;
   $("message").hidden = !text;
 }
 
@@ -474,6 +475,8 @@ function checkAlive() {
 function onLost(code, reason = "") {
   ws = null;
   if (code === CLOSE_ENDED) {
+    ended = true;
+    trouble = false;
     setStatus("error", "Disconnected");
     showMessage(reason || "Disconnected", true);
     return;
@@ -518,8 +521,44 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+// No pictures although the page is visible: ask the server for the reason (RDP, lock screen, graphics card) and show it.
+// Once the reason is gone, connect again, because screens may have changed meanwhile.
+let ended = false; // disconnected on purpose
+let trouble = false, noPicture = 0;
+async function checkPicture() {
+  noPicture = st.frames || paused || document.hidden || ended ? 0 : noPicture + 1;
+  if (st.frames && trouble) { trouble = false; showMessage(""); }
+  if (noPicture < 3 || noPicture % 3) return;
+  let h;
+  try { h = await (await fetch("healthz", { cache: "no-store" })).json(); } catch { return; } // unreachable: onLost takes care
+  if (!noPicture) return;
+  if (h.status !== "ok") {
+    trouble = true;
+    setStatus("error", "No picture");
+    showMessage(!h.detached ? `${h.text}.` : "Windows is being used over Remote Desktop (RDP), or was left that way. There is no picture here until the desktop is back."
+      + (guest ? "" : " Bringing it back ends the RDP connection, all programs keep running."));
+    $("btn-console").hidden = !h.detached || guest;
+  } else if (trouble || (connectMs === null && ws && noPicture >= 15)) {
+    trouble = false;
+    noPicture = 0;
+    showMessage("");
+    dropSocket();
+    clearTimeout(retryTimer);
+    connect();
+  }
+}
+$("btn-console").addEventListener("click", async () => {
+  $("btn-console").disabled = true;
+  try {
+    const r = await fetch("api/console", { method: "POST" });
+    if (!r.ok) toast(`Did not work: ${(await r.text()).trim()}`, 8000);
+  } catch { toast("The server does not answer", 8000); }
+  $("btn-console").disabled = false;
+});
+
 function connect() {
   retryTimer = 0;
+  ended = false;
   waitSince = performance.now();
   setStatus("connecting", "Connecting…");
   connectStart = performance.now();
@@ -556,6 +595,7 @@ function audioLine() {
 
 function updateStats() {
   checkAlive();
+  checkPicture();
   st.fps = st.frames;
   st.mbit = (st.bytes * 8) / 1e6;
   st.lat = st.latN ? st.latSum / st.latN : null;
@@ -795,3 +835,4 @@ if (!window.isSecureContext) {
   detectFullColor().then(connect);
   setInterval(updateStats, 1000);
 }
+window.winstreamStarted();

@@ -146,7 +146,7 @@ The monitors are switched with VCP code 0xD6 (1 = on, 5 = off). Standby (4) is n
 
 ## Sign-in
 
-If a password is set (`data/auth.json`), all paths except `/login`, `/login.js`, `/style.css`, `/healthz` and `/view` need the cookie `winstream`. `/` redirects to `/login`, everything else (also `/ws`) answers 401. `POST /login` expects the form field `password`. The cookie is always `Secure`, so HTTPS is mandatory (direct or through a proxy). Behind a proxy, `trusted_proxies` and the unchanged `Host` header matter too, see [caddy.md](caddy.md).
+If a password is set (`data/auth.json`), all paths except `/login`, `/login.js`, `/style.css`, `/healthz`, `/view`, the app manifest and the icons need the cookie `winstream`. `/` redirects to `/login`, everything else (also `/ws`) answers 401. `POST /login` expects the form field `password`. The cookie is always `Secure`, so HTTPS is mandatory (direct or through a proxy). Behind a proxy, `trusted_proxies` and the unchanged `Host` header matter too, see [caddy.md](caddy.md).
 
 Guests open `/view?t=<token>`, which sets the cookie `winstream_view` and redirects to the page. This cookie only opens the page and a WebSocket for the screen of the link; the server ignores all input from it.
 
@@ -162,4 +162,5 @@ Needs the normal sign-in. Requests from foreign origins are rejected.
 | `DELETE /api/shares/{id}` | | revoke a link |
 | `POST /api/recording` | `{"on":true,"screen":0,"sound":true}` | start or stop a recording; without `sound` the file has no audio track |
 | `GET`, `DELETE /api/recordings/{name}` | | download or delete a recording |
+| `POST /api/console` | | bring the session back from RDP to the console |
 | `POST /api/restart` | `{"target":"winstream"}` or `"windows"` | restart |

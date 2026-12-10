@@ -48,6 +48,22 @@ During an update the old version keeps running until the new one is built and te
 
 The installer asks for a winstream password. Change it with `.\scripts\set-password.ps1`. **Without a password, everybody in the LAN can control the desktop.** The firewall rule only lets the LAN in; winstream is not meant to be reachable from the internet.
 
+## Install as an app
+
+winstream can run in its own window without tabs and address bar.
+
+- **Chrome, Edge:** icon in the address bar, or menu → "Install"
+- **Android (Chrome):** menu → "Add to home screen"
+- **Firefox** on macOS and Linux cannot install web apps. Use Chrome or Edge there
+
+This only works if the browser trusts the certificate; confirming the warning is not enough. With the self-signed certificate, copy `data\cert.pem` to the client (never `key.pem`) and trust it there:
+
+- **macOS:** open it in Keychain Access, then Trust → "Always Trust"
+- **Windows:** double-click, "Install Certificate", store "Trusted Root Certification Authorities"
+- **Linux (Chrome):** `certutil -d sql:$HOME/.pki/nssdb -A -t "P,," -n winstream -i cert.pem`
+
+Open winstream with the address in the certificate: the IP at the time it was created, or the computer name.
+
 ## Recording
 
 Open "Manage" in the toolbar (icon with two people). "Start recording" records **the screen shown in this window**.
@@ -107,9 +123,21 @@ A renewed certificate is picked up within 30 s, without a restart. For a reverse
 
 ### RDP and the console
 
-winstream can only capture the **console** session. Connecting with RDP pulls the session away from it, and closing RDP normally leaves it locked. Both mean: no picture. End RDP with `scripts\to-console.cmd` (as administrator) instead, which hands the session back to the console unlocked.
+winstream can only capture the **console** session. Connecting with RDP pulls the session away from it, and closing RDP normally leaves it locked. Both mean: no picture. The page then says so and offers **"Bring the desktop back"**: this ends the RDP connection and attaches the session to the console again. From within RDP, `scripts\to-console.cmd` (as administrator) does the same.
 
-RDP remains the emergency access if winstream does not work.
+### If something goes wrong
+
+| What happens | What winstream does |
+|---|---|
+| Server crashes or hangs | the supervisor restarts it, the browser reconnects |
+| Connection goes silent (Wi-Fi, standby) | the browser notices after about 10 s and reconnects |
+| No picture because of RDP, lock screen, UAC prompt or graphics card | the page shows the reason and continues by itself afterwards |
+| The page itself does not start | it says so and reloads every 10 s until it works |
+| A new version has a broken page | a test opens the page in a browser before deploying, the old version stays |
+| A new version does not start | `install.ps1` goes back to the old one |
+
+RDP remains the emergency access if none of this helps.
+
 
 ## Known limits
 

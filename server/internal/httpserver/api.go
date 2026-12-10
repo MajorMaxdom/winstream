@@ -28,6 +28,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/shares", s.apiShare)
 	mux.HandleFunc("DELETE /api/shares/{id}", s.apiUnshare)
 	mux.HandleFunc("POST /api/restart", s.apiRestart)
+	mux.HandleFunc("POST /api/console", s.apiConsole)
 	mux.HandleFunc("POST /api/recording", s.apiRecord)
 	mux.HandleFunc("GET /api/recordings/{name}", s.apiRecording)
 	mux.HandleFunc("DELETE /api/recordings/{name}", s.apiDeleteRecording)
@@ -138,6 +139,17 @@ func (s *Server) apiRestart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+// apiConsole takes the desktop back from RDP.
+func (s *Server) apiConsole(w http.ResponseWriter, r *http.Request) {
+	s.Log.Warn("desktop brought back to the console", "by", r.RemoteAddr)
+	if err := s.TakeConsole(); err != nil {
+		s.Log.Error("bring the desktop back", "err", err)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) apiRecord(w http.ResponseWriter, r *http.Request) {

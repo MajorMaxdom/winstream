@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"net/netip"
 	"path/filepath"
@@ -40,9 +41,11 @@ type Server struct {
 	Cursor   *cursor.Watcher
 	Auth     *auth.Auth
 	Health   func() health.Report
-	Started  time.Time
-	Recorder *record.Recorder
-	Restart  func(target string) error // nil = not possible
+	// TakeConsole brings the Windows session back from RDP.
+	TakeConsole func() error
+	Started     time.Time
+	Recorder    *record.Recorder
+	Restart     func(target string) error // nil = not possible
 	// TrustedProxies: X-Forwarded-For is only trusted from these addresses.
 	TrustedProxies []netip.Prefix
 
@@ -51,6 +54,7 @@ type Server struct {
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
 	static := http.FileServerFS(s.Static)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		// Embedded files have no modification date: without no-cache old code would run after updates.
@@ -74,7 +78,7 @@ func (s *Server) Handler() http.Handler {
 	// Foreign web pages must neither sign in (CrossOriginProtection) nor open the WebSocket
 	// (websocket.Accept checks the origin) nor embed winstream in a frame.
 	h := http.NewCrossOriginProtection().Handler(mux)
-	h = s.Auth.Middleware(h, "/login", "/login.js", "/style.css", "/healthz", "/view")
+	h = s.Auth.Middleware(h, "/login", "/login.js", "/style.css", "/healthz", "/view", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png")
 	h = realIP(h, s.TrustedProxies)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'")

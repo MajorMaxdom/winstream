@@ -4,7 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=overlays-content">
   <title>winstream</title>
+  <meta name="theme-color" content="#17171c">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="style.css">
+  <script src="boot.js"></script>
 </head>
 <body>
   <header id="bar">
@@ -164,7 +169,7 @@
       <h2>Restart</h2>
       <div class="row"><button id="m-restart">winstream</button><button id="m-reboot">Windows</button></div>
     </section>
-    <div id="message" hidden><span id="message-text"></span><button id="btn-reconnect" hidden>Reconnect</button></div>
+    <div id="message" hidden><span id="message-text"></span><button id="btn-reconnect" hidden>Reconnect</button><button id="btn-console" hidden>Bring the desktop back</button></div>
     <div id="toast" role="status" hidden></div>
   </main>
   <script type="module" src="app.js"></script>
