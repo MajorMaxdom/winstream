@@ -2,6 +2,24 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.5.0] - 2026-12-10
+
+### Neu
+- **Anmeldung mit Passwort** (`scripts/set-password.ps1`): PBKDF2-Hash in `data/auth.json`, signiertes Sitzungs-Cookie (7 Tage), Wartezeit nach 5 Fehlversuchen. Ohne gesetztes Passwort bleibt der Zugang offen, der Server warnt dann im Log.
+- Schutz gegen fremde Webseiten: Origin-Prüfung beim WebSocket und bei der Anmeldung, Content-Security-Policy, kein Einbetten in Frames
+- **Skalierung wählbar** (75–200 %, pro Bildschirm im Browser gemerkt). Über 100 % ändert sich nur die Windows-Skalierung, das Bild bleibt in voller Auflösung.
+- `smoketest` bricht ab, wenn der Bildschirm gerade benutzt wird
+
+## [0.4.1] - 2026-12-10
+
+### Neu
+- Latenzmessung mit Zeitstempel im Bild (Button „Latenz messen“), noch nicht validiert
+
+### Behoben
+- Virtuelle Monitore bekamen manchmal eine frühere Auflösung (gemessen: 2560×1288 gewünscht, 1704×924 erhalten). Die Auflösung wird jetzt geprüft und korrigiert, und Anordnungen mit virtuellen Monitoren werden nicht mehr in Windows gespeichert.
+- Ein zu langsamer Browser löste alle 1–2 s einen Encoder-Neustart aus. Der Abstand wächst jetzt bis 12 s.
+- Encoder werden vor jeder Änderung der Bildschirmanordnung angehalten und laufen beim Neustart nicht mehr doppelt. Anlass war ein Bluescreen (0x119, GPU-Engine ließ sich nicht zurücksetzen) während einer solchen Neustart-Serie; ein Zusammenhang ist wahrscheinlich, aber nicht bewiesen.
+
 ## [0.4.0] – 2026-12-09
 
 ### Neu
@@ -31,7 +49,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
 
 ### Geändert
 - `capture.output` wird nicht mehr verwendet; der aufgenommene Monitor wird über seinen Namen bestimmt
-- Breite virtueller Monitore wird auf Vielfache von 8 abgerundet (sonst stellt Windows einen Standardmodus ein, gemessen 1710×924 → 1366×768)
+- Breite virtueller Monitore wird auf Vielfache von 8 abgerundet (Begründung war falsch, in 0.4.1 entfernt)
 
 ## [0.2.9] – 2026-12-09
 

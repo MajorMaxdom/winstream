@@ -57,6 +57,18 @@ button.icon {
   color: var(--muted);
   cursor: pointer;
 }
+#zoom {
+  height: 24px;
+  padding: 0 2px;
+  font: 12px var(--font);
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+#zoom:focus-visible { outline: 1px solid var(--accent); }
+#zoom:disabled { opacity: 0.35; }
+body.fullscreen #zoom { width: 40px; font-size: 10px; appearance: none; text-align: center; }
 button.icon:hover { color: var(--text); border-color: var(--border); }
 button.icon[aria-pressed="true"] { color: var(--accent); }
 button.icon:focus-visible { outline: 1px solid var(--accent); }
@@ -201,3 +213,29 @@ body.kbd-open #btn-kbd { color: var(--accent); }
   resize: none;
   pointer-events: none;
 }
+
+/* ---- Anmeldung ---- */
+body.login { align-items: center; justify-content: center; }
+body.login form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(300px, calc(100vw - 32px));
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+body.login .brand { font-size: 16px; margin-bottom: 8px; }
+body.login label { color: var(--muted); }
+body.login input, body.login button {
+  padding: 8px 10px;
+  font: 16px/1.4 var(--font);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+body.login input:focus-visible, body.login button:focus-visible { outline: 1px solid var(--accent); }
+body.login button { margin-top: 8px; background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; cursor: pointer; }
+#login-error { margin: 0; color: var(--err); }

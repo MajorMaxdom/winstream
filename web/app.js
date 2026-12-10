@@ -59,20 +59,22 @@ function send(obj) {
 // Größe der Bildfläche in CSS-Pixeln plus Pixeldichte. Der Server rendert in Display-Pixeln und stellt die
 // Windows-Skalierung passend ein: Text bleibt auf Retina-Displays und Handys scharf und gleich groß.
 const fixedSize = (new URLSearchParams(location.search).get("size") || "").match(/^(\d+)x(\d+)$/);
+const zoomKey = `winstream.zoom.${screenIdx}`; // pro Bildschirm gemerkt
+let zoom = parseInt(localStorage.getItem(zoomKey) || "100", 10) || 100;
 function viewSize() {
   // ?size=1920x1080 erzwingt eine Größe (Messungen mit genau 1080p).
-  if (fixedSize) return { w: +fixedSize[1], h: +fixedSize[2], dpr: 1 };
+  if (fixedSize) return { w: +fixedSize[1], h: +fixedSize[2], dpr: 1, zoom: 100 };
   const s = $("stage");
-  return { w: Math.round(s.clientWidth), h: Math.round(s.clientHeight), dpr: window.devicePixelRatio || 1 };
+  return { w: Math.round(s.clientWidth), h: Math.round(s.clientHeight), dpr: window.devicePixelRatio || 1, zoom };
 }
 
 function sendSize(force) {
   // Solange die Bildschirmtastatur des Handys offen ist, schrumpft das Fenster nur scheinbar.
   if (!force && input && input.keyboardOpen()) return;
   const v = viewSize();
-  if (!force && sentSize && sentSize.w === v.w && sentSize.h === v.h && sentSize.dpr === v.dpr) return;
+  if (!force && sentSize && sentSize.w === v.w && sentSize.h === v.h && sentSize.dpr === v.dpr && sentSize.zoom === v.zoom) return;
   sentSize = v;
-  send({ type: "size", w: v.w, h: v.h, dpr: v.dpr });
+  send({ type: "size", w: v.w, h: v.h, dpr: v.dpr, zoom: v.zoom });
 }
 
 function scheduleSize() {
@@ -95,6 +97,7 @@ function screenLabel() {
 function updateScreenUi() {
   const count = screenInfo ? screenInfo.count : 1;
   document.title = count > 1 || screenIdx > 0 ? `winstream – ${screenLabel()}` : "winstream";
+  $("zoom").disabled = !screenInfo || screenInfo.mode !== "virtual"; // echte Monitore bleiben unverändert
   const b = $("btn-screen");
   b.disabled = count < 2;
   b.title = count < 2
@@ -320,6 +323,9 @@ function connect() {
   };
   ws.onclose = () => {
     ws = null;
+    // Anmeldung abgelaufen oder Passwort geändert: neu laden, der Server leitet zur Anmeldung.
+    fetch("app.js", { method: "HEAD", cache: "no-store" })
+      .then((r) => { if (r.status === 401) location.reload(); }).catch(() => {});
     setStatus("error", "Getrennt, neuer Versuch…");
     setTimeout(connect, retryMs);
     retryMs = Math.min(retryMs * 2, 5000);
@@ -396,6 +402,14 @@ $("btn-cad").addEventListener("click", () => input.sendTaskManager());
 $("btn-win").addEventListener("click", () => input.sendWinKey());
 $("btn-gather").addEventListener("click", () => send({ type: "gather" }));
 $("btn-screen").addEventListener("click", openNextScreen);
+$("zoom").value = String(zoom);
+if (!$("zoom").value) $("zoom").value = String(zoom = 100);
+$("zoom").addEventListener("change", (e) => {
+  zoom = parseInt(e.target.value, 10);
+  localStorage.setItem(zoomKey, String(zoom));
+  sendSize(false);
+  canvas.focus(); // Tastatur gehört wieder dem Remote-Desktop
+});
 $("btn-kbd").addEventListener("click", () => input.toggleKeyboard());
 $("btn-measure").addEventListener("click", () => setMeasure(!meas.on));
 // ?measure=1 startet die Messung automatisch (für scripts/measure.ps1 mit Headless-Browser).

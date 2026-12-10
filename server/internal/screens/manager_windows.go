@@ -100,7 +100,7 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 }
 
 // Attach meldet einen Client für Bildschirm idx an. w/h ist die Fenstergröße des Clients (für virtuelle Monitore).
-func (m *Manager) Attach(idx, w, h int, dpr float64) (*stream.Hub, Info, error) {
+func (m *Manager) Attach(idx, w, h int, dpr float64, zoom int) (*stream.Hub, Info, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if idx < 0 || idx >= len(m.slots) {
@@ -117,7 +117,7 @@ func (m *Manager) Attach(idx, w, h int, dpr float64) (*stream.Hub, Info, error) 
 			return nil, Info{}, fmt.Errorf("Bildschirm %d: nur %d physische(r) Monitor(e)", idx+1, len(m.physical))
 		}
 		s.setName(m.physical[idx])
-	} else if err := m.ensureVirtualLocked(s, w, h, dpr); err != nil {
+	} else if err := m.ensureVirtualLocked(s, w, h, dpr, zoom); err != nil {
 		m.endIfIdleLocked()
 		return nil, Info{}, err
 	}
@@ -130,7 +130,7 @@ func (m *Manager) Attach(idx, w, h int, dpr float64) (*stream.Hub, Info, error) 
 }
 
 // Resize passt einen virtuellen Bildschirm an eine neue Fenstergröße an (physisch: ohne Wirkung).
-func (m *Manager) Resize(idx, w, h int, dpr float64) (Info, bool, error) {
+func (m *Manager) Resize(idx, w, h int, dpr float64, zoom int) (Info, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if idx < 0 || idx >= len(m.slots) {
@@ -140,11 +140,11 @@ func (m *Manager) Resize(idx, w, h int, dpr float64) (Info, bool, error) {
 	if m.mode != ModeVirtual || s.refs == 0 {
 		return m.infoLocked(s), false, nil
 	}
-	pw, ph, pct := m.target(w, h, dpr)
+	pw, ph, pct := m.target(w, h, dpr, zoom)
 	if s.virt != nil && pw == s.w && ph == s.h && pct == s.want {
 		return m.infoLocked(s), false, nil
 	}
-	err := m.ensureVirtualLocked(s, w, h, dpr)
+	err := m.ensureVirtualLocked(s, w, h, dpr, zoom)
 	return m.infoLocked(s), err == nil, err
 }
 
@@ -400,8 +400,8 @@ func (m *Manager) restorePrimaryLocked() {
 }
 
 // ensureVirtualLocked legt den virtuellen Monitor für s in w×h an (ein vorhandener anderer Größe wird ersetzt).
-func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64) error {
-	w, h, pct := m.target(cssW, cssH, dpr)
+func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64, zoom int) error {
+	w, h, pct := m.target(cssW, cssH, dpr, zoom)
 	if s.virt != nil && s.w == w && s.h == h {
 		if pct != s.want {
 			s.want = pct
@@ -470,6 +470,16 @@ func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64) erro
 	return nil
 }
 
+// Users meldet, wie viele Clients den Bildschirm gerade benutzen.
+func (m *Manager) Users(idx int) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if idx < 0 || idx >= len(m.slots) {
+		return 0
+	}
+	return m.slots[idx].refs
+}
+
 // fixSizeLocked korrigiert die Auflösung, wenn Windows für den neuen Monitor eine früher gespeicherte
 // Anordnung samt alter Auflösung wiederhergestellt hat.
 func (m *Manager) fixSizeLocked(s *slot, w, h int, got display.Rect) {
@@ -529,11 +539,18 @@ func clampSize(w, h int) (int, int) {
 // target rechnet die Fenstergröße (CSS-Pixel) mit der Pixeldichte des Clients in die Auflösung des virtuellen
 // Monitors um und liefert die passende Windows-Skalierung. So bleibt Text auf Retina-Displays und Handys
 // scharf und gleich groß. Die Pixelzahl ist begrenzt (screens.max_pixels), damit die P620 mitkommt.
-func (m *Manager) target(cssW, cssH int, dpr float64) (w, h, pct int) {
+func (m *Manager) target(cssW, cssH int, dpr float64, zoom int) (w, h, pct int) {
 	if !m.cfg.Screens.HiDPI || dpr < 1 || dpr > 4 {
 		dpr = 1
 	}
-	fw, fh := float64(cssW)*dpr, float64(cssH)*dpr
+	// zoom (Prozent, Wahl des Benutzers) ändert die Größe der Inhalte, nicht die Schärfe: Über 100 steigt nur
+	// die Windows-Skalierung. Unter 100 rendert Windows bei Bedarf mehr Pixel, als das Fenster hat.
+	z := 1.0
+	if zoom > 0 {
+		z = float64(max(50, min(zoom, 300))) / 100
+	}
+	ratio := max(dpr, 1/z)
+	fw, fh := float64(cssW)*ratio, float64(cssH)*ratio
 	if px, lim := fw*fh, float64(m.cfg.Screens.MaxPixels); lim > 0 && px > lim {
 		f := math.Sqrt(lim / px)
 		fw, fh = fw*f, fh*f
@@ -541,7 +558,7 @@ func (m *Manager) target(cssW, cssH int, dpr float64) (w, h, pct int) {
 	w, h = clampSize(int(fw+0.5), int(fh+0.5))
 	pct = 100
 	if cssW > 0 {
-		pct = int(math.Round(float64(w) / float64(cssW) * 100))
+		pct = int(math.Round(float64(w) / float64(cssW) * z * 100))
 	}
 	return w, h, max(100, pct)
 }

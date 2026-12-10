@@ -13,6 +13,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"winstream/server/internal/auth"
 	"winstream/server/internal/display"
 	"winstream/server/internal/input"
 	"winstream/server/internal/screens"
@@ -25,6 +26,7 @@ type Server struct {
 	Static   fs.FS
 	NewInput func(rect func() (display.Rect, error)) *input.Session // nil = Eingabe aus
 	Version  string
+	Auth     *auth.Auth
 }
 
 func (s *Server) Handler() http.Handler {
@@ -35,19 +37,34 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		static.ServeHTTP(w, r)
 	})
+	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFileFS(w, r, s.Static, "login.html")
+	})
+	mux.HandleFunc("POST /login", s.Auth.Login)
 	mux.HandleFunc("GET /ws", s.handleWS)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
-	return mux
+	// Fremde Webseiten dürfen weder anmelden (CrossOriginProtection) noch den WebSocket öffnen
+	// (websocket.Accept prüft den Origin) noch winstream in einen Frame einbetten.
+	h := http.NewCrossOriginProtection().Handler(mux)
+	h = s.Auth.Middleware(h, "/login", "/login.js", "/style.css", "/healthz")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		h.ServeHTTP(w, r)
+	})
 }
 
 const writeTimeout = 3 * time.Second
 
 type clientMsg struct {
 	input.Msg
-	T   int64   `json:"t"`
-	W   int     `json:"w"` // "size": Fenstergröße des Clients
-	H   int     `json:"h"`
-	DPR float64 `json:"dpr"` // "size": devicePixelRatio des Clients
+	T    int64   `json:"t"`
+	W    int     `json:"w"` // "size": Fenstergröße des Clients
+	H    int     `json:"h"`
+	DPR  float64 `json:"dpr"`  // "size": devicePixelRatio des Clients
+	Zoom int     `json:"zoom"` // "size": gewählte Skalierung in Prozent (0 = 100)
 }
 
 func jsonMsg(v any) []byte {
@@ -84,7 +101,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	// Die Seite lädt sich neu, wenn sie zu einer älteren Serverversion gehört.
-	c.SendText(jsonMsg(map[string]string{"type": "hello", "version": s.Version}))
+	c.SendText(jsonMsg(map[string]any{"type": "hello", "version": s.Version, "users": s.Screens.Users(idx)}))
 
 	// Der Bildschirm wird erst mit der ersten "size"-Nachricht angemeldet (virtuelle Monitore brauchen die Größe).
 	var hub *stream.Hub
@@ -128,7 +145,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			switch m.Type {
 			case "size":
 				if hub == nil {
-					h, info, err := s.Screens.Attach(idx, m.W, m.H, m.DPR)
+					h, info, err := s.Screens.Attach(idx, m.W, m.H, m.DPR, m.Zoom)
 					if err != nil {
 						log.Warn("Bildschirm nicht verfügbar", "err", err)
 						c.SendText(jsonMsg(map[string]string{"type": "error", "text": err.Error()}))
@@ -137,14 +154,14 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 					hub = h
 					c.SendText(jsonMsg(info))
 					hub.Add(c)
-					log.Info("Bildschirm angemeldet", "modus", info.Mode, "name", info.Name, "size", fmt.Sprintf("%dx%d", info.W, info.H))
+					log.Info("Bildschirm angemeldet", "modus", info.Mode, "name", info.Name, "size", fmt.Sprintf("%dx%d", info.W, info.H), "skalierung", info.Scale)
 				} else {
-					info, changed, err := s.Screens.Resize(idx, m.W, m.H, m.DPR)
+					info, changed, err := s.Screens.Resize(idx, m.W, m.H, m.DPR, m.Zoom)
 					if err != nil {
 						log.Warn("Größe ändern", "err", err)
 					}
 					if changed {
-						log.Info("Bildschirmgröße geändert", "size", fmt.Sprintf("%dx%d", info.W, info.H))
+						log.Info("Bildschirmgröße geändert", "size", fmt.Sprintf("%dx%d", info.W, info.H), "skalierung", info.Scale)
 					}
 					c.SendText(jsonMsg(info))
 				}

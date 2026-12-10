@@ -54,7 +54,7 @@ Daraus berechnet der Client RTT und Uhrenversatz und schätzt die Latenz vom Ser
 
 ### Bildschirm wählen und Größe melden (seit 0.3.0)
 
-Die WebSocket-URL wählt den Bildschirm: `/ws?screen=N` (0 = Hauptbildschirm). Direkt nach dem Öffnen schickt der Client `{"type":"size","w":1710,"h":924,"dpr":2}` (Bildfläche in CSS-Pixeln und `devicePixelRatio`); erst damit meldet der Server den Bildschirm an und beginnt zu streamen. Ändert sich die Fenstergröße und bleibt sie 1 s stabil, schickt der Client erneut `size`. Im virtuellen Modus ersetzt der Server dann den Monitor durch einen in der neuen Größe (Breite auf Vielfache von 8 abgerundet, 640×480 bis 3840×2160, Seitenverhältnis bleibt erhalten; etwa 0,2 s plus Encoder-Neustart). Melden mehrere Clients denselben Bildschirm, gilt die zuletzt gemeldete Größe.
+Die WebSocket-URL wählt den Bildschirm: `/ws?screen=N` (0 = Hauptbildschirm). Direkt nach dem Öffnen schickt der Client `{"type":"size","w":1710,"h":924,"dpr":2,"zoom":100}` (Bildfläche in CSS-Pixeln, `devicePixelRatio` und gewählte Skalierung in Prozent); erst damit meldet der Server den Bildschirm an und beginnt zu streamen. Ändert sich die Fenstergröße und bleibt sie 1 s stabil, schickt der Client erneut `size`. Im virtuellen Modus ersetzt der Server dann den Monitor durch einen in der neuen Größe (gerade Kantenlängen, 640×480 bis 3840×2160, Seitenverhältnis bleibt erhalten; etwa 0,2 s plus Encoder-Neustart). Melden mehrere Clients denselben Bildschirm, gilt die zuletzt gemeldete Größe.
 
 Mit `screens.hidpi` rendert der virtuelle Monitor in Display-Pixeln (CSS × dpr, begrenzt auf `screens.max_pixels`), und Windows bekommt die passende Skalierung (Stufen 100–500 %). Windows begrenzt die Skalierung so, dass die kürzere Seite logisch mindestens etwa 600 Pixel hat; `screen.scale` meldet die eingestellte Stufe.
 
@@ -101,3 +101,14 @@ ffmpeg -init_hw_device d3d11va=d3d:<NVIDIA-Adapter> -filter_hw_device d3d
 FLV dient nur als Rahmung: Jedes Paket hat ein Längenfeld, ein Frame ist also sofort vollständig. Mit rohem Annex B würde man auf den nächsten Startcode warten, das kostet einen Frame Latenz.
 
 `-filter_hw_device` ist nötig, weil `ddagrab` sonst auf Adapter 0 landet. In dieser VM ist das der „Microsoft Basic Render Driver“, und damit scheitert die Aufnahme.
+
+## Anmeldung
+
+Ist ein Passwort gesetzt (`data/auth.json`), brauchen alle Pfade außer `/login`, `/login.js`, `/style.css` und `/healthz` das Cookie `winstream`. `/` leitet sonst zu `/login`, alles andere (auch `/ws`) antwortet mit 401. `POST /login` erwartet das Formularfeld `password`. Das Cookie ist immer `Secure`, HTTPS ist also Pflicht (direkt oder über Caddy). Hinter einem Reverse-Proxy kommen alle Anfragen von dessen Adresse: Die Wartezeit nach Fehlversuchen gilt dann für alle gemeinsam. Der Proxy muss den `Host`-Header unverändert weitergeben, sonst schlägt die Origin-Prüfung fehl.
+
+## Weitere Nachrichten
+
+- `hello` (Server): `version` und `users` = Clients, die diesen Bildschirm bereits benutzen
+- `measure` (Client): `{"type":"measure","down":true}` blendet den Zeitstempel ein, `false` entfernt ihn
+- `report` (Client): `text` mit dem Messergebnis, landet als `msg=Messung` im Log
+- URL-Parameter der Seite: `measure=1` startet die Messung, `size=1920x1080` erzwingt eine Größe

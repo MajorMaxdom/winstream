@@ -31,6 +31,8 @@ func main() {
 	flag.IntVar(&sizeH, "h", 900, "gemeldete Fensterhöhe (virtuelle Monitore)")
 	flag.Float64Var(&sizeDPR, "dpr", 1, "gemeldete Pixeldichte (devicePixelRatio)")
 	flag.StringVar(&resizeTo, "resize", "", "nach der halben Messdauer diese Größe melden, z. B. 1080x1920")
+	flag.IntVar(&sizeZoom, "zoom", 100, "gewählte Skalierung in Prozent")
+	flag.StringVar(&authFile, "auth", `C:\src\winstream\data\auth.json`, "Passwortdatei des Servers (für die lokale Anmeldung)")
 	flag.Parse()
 	*url = fmt.Sprintf("%s?screen=%d", *url, *screen)
 	if *inputTest {
@@ -52,12 +54,15 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 
 	start := time.Now()
-	conn, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: client})
+	conn, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: client, HTTPHeader: authHeader()})
 	if err != nil {
 		return err
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(16 << 20)
+	if err := checkFree(ctx, conn); err != nil {
+		return err
+	}
 	if err := sendSize(ctx, conn); err != nil {
 		return err
 	}
@@ -71,7 +76,7 @@ func run(url string, dur time.Duration, minFPS float64, maxConnect time.Duration
 		}
 		go func() {
 			time.Sleep(dur / 2)
-			b, _ := json.Marshal(map[string]any{"type": "size", "w": w, "h": h, "dpr": sizeDPR})
+			b, _ := json.Marshal(map[string]any{"type": "size", "w": w, "h": h, "dpr": sizeDPR, "zoom": sizeZoom})
 			_ = conn.Write(ctx, websocket.MessageText, b)
 			fmt.Printf("Größe gemeldet   %dx%d\n", w, h)
 		}()
@@ -213,6 +218,6 @@ var (
 
 // sendSize meldet den Bildschirm an (wie der Browser direkt nach dem Verbinden).
 func sendSize(ctx context.Context, conn *websocket.Conn) error {
-	b, _ := json.Marshal(map[string]any{"type": "size", "w": sizeW, "h": sizeH, "dpr": sizeDPR})
+	b, _ := json.Marshal(map[string]any{"type": "size", "w": sizeW, "h": sizeH, "dpr": sizeDPR, "zoom": sizeZoom})
 	return conn.Write(ctx, websocket.MessageText, b)
 }

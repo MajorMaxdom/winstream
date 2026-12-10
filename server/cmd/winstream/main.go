@@ -14,10 +14,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"syscall"
 	"time"
 
+	"winstream/server/internal/auth"
 	"winstream/server/internal/capture"
 	"winstream/server/internal/config"
 	"winstream/server/internal/display"
@@ -27,7 +29,7 @@ import (
 	"winstream/web"
 )
 
-var version = "0.4.1"
+var version = "0.5.0"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
@@ -89,13 +91,21 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 	scr := screens.New(log, cfg)
 	defer scr.Stop()
 
+	// Hinter Caddy (tls.mode off) sieht der Browser trotzdem HTTPS: Das Cookie ist immer "Secure".
+	au := auth.New(filepath.Join(cfg.DataDir, "auth.json"), true, log)
+	if on, err := au.Enabled(); err != nil {
+		log.Error("Passwortdatei defekt, Zugang gesperrt", "err", err)
+	} else if !on {
+		log.Warn("kein Passwort gesetzt: Jeder im LAN kann den Desktop bedienen (scripts/set-password.ps1)")
+	}
+
 	var static fs.FS = web.Files
 	if webDir != "" {
 		static = os.DirFS(webDir)
 	}
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: (&httpserver.Server{Log: log, Screens: scr, Static: static, Version: version,
+		Handler: (&httpserver.Server{Log: log, Screens: scr, Static: static, Version: version, Auth: au,
 			NewInput: func(rect func() (display.Rect, error)) *input.Session {
 				return input.NewSession(input.Windows{}, rect)
 			}}).Handler(),
