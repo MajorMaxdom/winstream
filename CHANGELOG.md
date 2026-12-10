@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.12.1] - 2026-12-10
+
+### Behoben
+- Ins Fenster gezogene Dateien wurden beim Strg+V vom alten Inhalt der lokalen Zwischenablage überschrieben
+
 ## [0.12.0] - 2026-12-10
 
 ### Neu

@@ -11,6 +11,7 @@
 const MAX_TEXT = 1000000; // wie clipboard.MaxText im Server
 const MAX_PNG = 32 * 1024 * 1024; // wie clipboard.MaxPNG
 const norm = (s) => s.replace(/\r\n/g, "\n");
+const PATHS = /^(?:(?:file:\/\/)?\/[^\n]*(?:\r?\n|$))+$/;
 
 // Liefert das Bild als PNG und einen Schlüssel über die Pixel. Die Datei selbst taugt nicht zum Vergleichen:
 // Browser kodieren Bilder beim Kopieren neu.
@@ -33,6 +34,9 @@ export function setupClipboard({ send, toast, onFiles }) {
   let gen = 0; // zählt die Meldungen des Servers: Überholte Bilder werden verworfen
   let upload = null; // laufende Übertragung eines Bildes nach Windows
   let filesText = null; // Text, den Dateimanager zu kopierten Dateien mitliefern (die Pfade)
+  // Gezogene Dateien liegen nur in Windows, lokal bleibt der alte Inhalt. Das nächste Strg+V soll sie einfügen und
+  // den alten Inhalt nicht nach Windows schicken, sondern sich nur merken.
+  let dropped = false;
 
   // Alle winstream-Fenster dieses Browsers teilen sich eine lokale Zwischenablage.
   const others = "BroadcastChannel" in window ? new BroadcastChannel("winstream-clipboard") : null;
@@ -59,24 +63,24 @@ export function setupClipboard({ send, toast, onFiles }) {
   window.addEventListener("keydown", retry);
   window.addEventListener("mouseup", retry);
   // Nach einem Fensterwechsel kann lokal etwas Neueres kopiert sein: nicht mehr überschreiben.
-  window.addEventListener("blur", () => { pending = null; });
+  window.addEventListener("blur", () => { pending = null; dropped = false; });
 
-  function textToServer(raw) {
+  function textToServer(raw, adopt) {
     const text = norm(raw);
-    if (text.length > MAX_TEXT || text === local || text === filesText) return;
+    if (text.length > MAX_TEXT || text === local) return;
     setLocal(text);
     pending = null;
-    if (text === remote) return;
+    if (adopt || text === remote) return;
     remote = text;
     send({ type: "clip", text });
   }
 
-  async function imageToServer(blob) {
+  async function imageToServer(blob, adopt) {
     if (blob.size > MAX_PNG) return;
     const { png, key } = await readImage(blob);
     if (key === local || png.size > MAX_PNG) return;
     pending = null;
-    if (key !== remote) {
+    if (!adopt && key !== remote) {
       const r = await fetch("clip", { method: "POST", headers: { "Content-Type": "image/png" }, body: png });
       if (!r.ok) throw new Error(`Bild nicht übernommen (${r.status})`);
       remote = key;
@@ -85,9 +89,12 @@ export function setupClipboard({ send, toast, onFiles }) {
   }
 
   // Ergebnis: true, wenn die Dateien in der Windows-Zwischenablage liegen.
-  function filesToServer(files, again) {
+  function filesToServer(files, { drop = false, adopt = false }) {
     const key = `\u0000files:${files.map((f) => `${f.name}|${f.size}|${f.lastModified}`).join("/")}`;
-    if (key === local && !again) return null; // schon dort
+    if (!drop && (adopt || key === local || key === remote)) { // nichts zu übertragen
+      setLocal(key);
+      return null;
+    }
     const what = files.length === 1 ? files[0].name : `${files.length} Dateien`;
     const form = new FormData();
     for (const f of files) form.append("f", f, f.name);
@@ -98,7 +105,8 @@ export function setupClipboard({ send, toast, onFiles }) {
       x.onload = () => {
         const ok = x.status === 204;
         if (ok) {
-          setLocal(key);
+          if (drop) dropped = true;
+          else setLocal(key);
           remote = key;
           pending = null;
         }
@@ -119,18 +127,21 @@ export function setupClipboard({ send, toast, onFiles }) {
   // Lokalen Inhalt nach Windows geben, falls er neu ist. Text hat Vorrang (z. B. Zellen aus Tabellen).
   // Bei Bildern kommt ein Promise zurück, das nach der Übertragung endet.
   function toServer({ text, image, files }) {
+    if (text && !(files && files.length) && norm(text) === filesText) return null; // nur die Pfade schon bekannter Dateien
+    const adopt = dropped;
+    if (text || image || (files && files.length)) dropped = false;
     if (files && files.length) {
       filesText = text ? norm(text) : null;
-      const p = filesToServer(files, false);
+      const p = filesToServer(files, { adopt });
       return p ? { files: true, done: p } : null;
     }
     filesText = null;
     if (text) {
-      textToServer(text);
+      textToServer(text, adopt);
       return upload && { done: upload };
     }
     if (image) {
-      const p = (upload || Promise.resolve()).then(() => imageToServer(image))
+      const p = (upload || Promise.resolve()).then(() => imageToServer(image, adopt))
         .catch((e) => console.warn("Zwischenablage:", e))
         .finally(() => { if (upload === p) upload = null; });
       upload = p;
@@ -138,11 +149,13 @@ export function setupClipboard({ send, toast, onFiles }) {
     return upload && { done: upload };
   }
 
-  async function pull() {
+  async function pull(auto) {
     if (!navigator.clipboard.read) return toServer({ text: await navigator.clipboard.readText() });
     for (const item of await navigator.clipboard.read()) {
       if (item.types.includes("text/plain")) {
         const text = await (await item.getType("text/plain")).text();
+        // Kopierte Dateien sind hier nur als Pfade sichtbar. Die eigentlichen Dateien liefert erst Strg+V.
+        if (auto && PATHS.test(text.trim())) return null;
         if (text) return toServer({ text });
       }
       const type = item.types.find((t) => t.startsWith("image/"));
@@ -154,7 +167,7 @@ export function setupClipboard({ send, toast, onFiles }) {
   window.addEventListener("focus", async () => {
     try {
       const p = await navigator.permissions.query({ name: "clipboard-read" });
-      if (p.state === "granted") await pull();
+      if (p.state === "granted") await pull(true);
     } catch { /* Firefox kennt die Erlaubnis nicht */ }
   });
 
@@ -170,14 +183,15 @@ export function setupClipboard({ send, toast, onFiles }) {
 
   return {
     toServer,
-    dropFiles: (files) => filesToServer(files, true),
+    dropFiles: (files) => filesToServer(files, { drop: true }),
     pull, // Button: funktioniert auch ohne Strg+V. Der Browser fragt dabei eventuell nach.
     onServer(m) {
       gen++;
       pending = null;
+      if (!m.own) dropped = false;
       onFiles(m.files && !m.own ? { count: m.files, name: m.name, seq: m.seq } : null);
       if (m.files) {
-        remote = null;
+        if (!m.own) remote = null;
         return;
       }
       remote = m.image ? null : m.text; // den Schlüssel eines Bildes kennt erst, wer es geladen hat
