@@ -48,6 +48,9 @@ type Hub struct {
 	seq      uint32
 	cancel   context.CancelFunc // laufender Encoder
 	running  bool
+	paused   bool          // Bildschirmanordnung wird gerade geändert
+	done     chan struct{} // geschlossen, wenn der letzte Encoder-Lauf wirklich beendet ist
+	idrGap   time.Duration // aktueller Mindestabstand für IDR-Neustarts
 	lastIDR  time.Time
 	idrTimer *time.Timer
 	stopTmr  *time.Timer
@@ -59,6 +62,11 @@ func NewHub(log *slog.Logger, r Runner) *Hub {
 
 const (
 	minIDRInterval = 750 * time.Millisecond
+	// Kommt ein Client dauerhaft nicht mit, fordert er ständig neue IDRs an. Jeder kostet einen
+	// Encoder-Neustart; der Abstand wächst deshalb bis maxIDRInterval und fällt nach idrCalm zurück.
+	maxIDRInterval = 12 * time.Second
+	idrCalm        = 20 * time.Second
+	idrNewClient   = "neuer Client"
 	idleStop       = 10 * time.Second
 )
 
@@ -75,9 +83,11 @@ func (h *Hub) Add(c *Client) {
 		c.SendText(h.cfgMsg)
 	}
 	if !h.running {
-		h.startLocked()
+		if !h.paused {
+			h.startLocked()
+		}
 	} else {
-		h.requestIDRLocked("neuer Client")
+		h.requestIDRLocked(idrNewClient)
 	}
 }
 
@@ -112,7 +122,13 @@ func (h *Hub) requestIDRLocked(reason string) {
 		return
 	}
 	h.log.Info("IDR angefordert", "grund", reason)
-	wait := minIDRInterval - time.Since(h.lastIDR)
+	since := time.Since(h.lastIDR)
+	h.idrGap = nextIDRGap(h.idrGap, since)
+	gap := h.idrGap
+	if reason == idrNewClient {
+		gap = minIDRInterval // wer neu verbindet, soll nicht auf einen langsamen Client warten
+	}
+	wait := gap - since
 	if wait < 0 {
 		wait = 0
 	}
@@ -128,12 +144,32 @@ func (h *Hub) requestIDRLocked(reason string) {
 	})
 }
 
+// nextIDRGap verdoppelt den Abstand, wenn die letzte Anforderung noch nicht lange her ist.
+func nextIDRGap(cur, since time.Duration) time.Duration {
+	if cur == 0 || since > idrCalm {
+		return minIDRInterval
+	}
+	return min(cur*2, maxIDRInterval)
+}
+
 func (h *Hub) startLocked() {
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
 	h.running = true
 	h.lastIDR = time.Now()
-	go h.run(ctx)
+	// Erst starten, wenn der vorige FFmpeg beendet ist: Zwei gleichzeitige Aufnahmen desselben Bildschirms
+	// belasten den Grafiktreiber unnötig.
+	prev, done := h.done, make(chan struct{})
+	h.done = done
+	go func() {
+		defer close(done)
+		if prev != nil {
+			<-prev
+		}
+		if ctx.Err() == nil {
+			h.run(ctx)
+		}
+	}()
 }
 
 // run hält den Encoder am Leben, bis ctx beendet wird. Nach einem Fehler wird schnell neu gestartet
@@ -198,12 +234,28 @@ func (h *Hub) onPacket(p capture.Packet) {
 	h.mu.Unlock()
 }
 
-// Restart startet einen laufenden Encoder sofort neu, z. B. nachdem der aufgenommene Monitor ersetzt wurde.
-func (h *Hub) Restart() {
+// Pause beendet den Encoder und wartet, bis FFmpeg weg ist. Vor jeder Änderung der Bildschirmanordnung
+// nötig, damit kein Monitor verschwindet, während er aufgenommen wird. Danach Resume aufrufen.
+func (h *Hub) Pause() {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	h.paused = true
 	if h.running {
 		h.cancel()
+		h.running = false
+	}
+	done := h.done
+	h.mu.Unlock()
+	if done != nil {
+		<-done
+	}
+}
+
+// Resume startet den Encoder wieder, wenn noch Clients da sind.
+func (h *Hub) Resume() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.paused = false
+	if len(h.clients) > 0 && !h.running {
 		h.startLocked()
 	}
 }

@@ -36,6 +36,7 @@ const st = {
   maxGap: 0, gaps40: 0, decSum: 0, decN: 0, decMax: 0,
 };
 let lastArrival = 0;
+const pings = []; // {rtt, offset} in µs
 const arrivals = new Map(); // Frame-Zeitstempel -> Empfangszeit
 
 const nowUs = () => (performance.timeOrigin + performance.now()) * 1000;
@@ -57,7 +58,10 @@ function send(obj) {
 
 // Größe der Bildfläche in CSS-Pixeln plus Pixeldichte. Der Server rendert in Display-Pixeln und stellt die
 // Windows-Skalierung passend ein: Text bleibt auf Retina-Displays und Handys scharf und gleich groß.
+const fixedSize = (new URLSearchParams(location.search).get("size") || "").match(/^(\d+)x(\d+)$/);
 function viewSize() {
+  // ?size=1920x1080 erzwingt eine Größe (Messungen mit genau 1080p).
+  if (fixedSize) return { w: +fixedSize[1], h: +fixedSize[2], dpr: 1 };
   const s = $("stage");
   return { w: Math.round(s.clientWidth), h: Math.round(s.clientHeight), dpr: window.devicePixelRatio || 1 };
 }
@@ -117,12 +121,75 @@ function b64ToBytes(s) {
   return out;
 }
 
+// ---- Latenzmessung (Etappe 3) ----
+// Der Server blendet oben links einen Strichcode mit seiner Uhrzeit ein (winmgmt/clock_windows.go).
+// Gelesen wird er aus dem dekodierten Bild, direkt nachdem es aufs Canvas gezeichnet wurde. Die Differenz
+// zur synchronisierten Serverzeit ist die Latenz vom Bildschirm des Servers bis zum Canvas
+// (ohne die Ausgabe auf den Bildschirm des Clients, die noch etwa eine Bildwiederholung dazulegt).
+const CLOCK_CELL = 8, CLOCK_H = 16, CLOCK_CELLS = 34;
+const meas = { on: false, samples: [], misses: 0, secs: 0, canvas: null, ctx: null };
+
+function readStamp(frame) {
+  if (!meas.ctx) {
+    meas.canvas = new OffscreenCanvas(CLOCK_CELLS * CLOCK_CELL, CLOCK_H);
+    meas.ctx = meas.canvas.getContext("2d", { willReadFrequently: true });
+  }
+  const w = CLOCK_CELLS * CLOCK_CELL;
+  meas.ctx.drawImage(frame, 0, 0, w, CLOCK_H, 0, 0, w, CLOCK_H);
+  const d = meas.ctx.getImageData(0, CLOCK_H / 2, w, 1).data;
+  const lum = (i) => { const o = (i * CLOCK_CELL + CLOCK_CELL / 2) * 4; return (d[o] + d[o + 1] + d[o + 2]) / 3; };
+  if (lum(0) < 160 || lum(1) > 96) return null; // Erkennungsmuster fehlt
+  let v = 0;
+  for (let i = 2; i < CLOCK_CELLS; i++) v = (v * 2) + (lum(i) > 128 ? 1 : 0);
+  return v; // Server-UnixMilli mod 2^32
+}
+
+function measureFrame(frame) {
+  if (clockOffsetUs === null || frame.displayWidth < CLOCK_CELLS * CLOCK_CELL) return;
+  const stamp = readStamp(frame);
+  if (stamp === null) { meas.misses++; return; }
+  const serverMs = Math.floor((nowUs() + clockOffsetUs) / 1000) % 4294967296;
+  let lat = serverMs - stamp;
+  if (lat < -2147483648) lat += 4294967296;
+  if (lat < -50 || lat > 5000) { meas.misses++; return; }
+  meas.samples.push(lat);
+}
+
+function pct(sorted, p) {
+  return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : null;
+}
+
+let lastMeasReport = null;
+function measureSummary() {
+  const s = meas.samples.slice().sort((a, b) => a - b);
+  const r = {
+    n: s.length, misses: meas.misses, p50: pct(s, 0.5), p95: pct(s, 0.95), min: s[0] ?? null, max: s[s.length - 1] ?? null,
+    w: canvas.width, h: canvas.height, rtt: rttMs === null ? null : +rttMs.toFixed(1),
+    screen: screenIdx, mode: screenInfo ? screenInfo.mode : null, ua: navigator.userAgent.slice(0, 120),
+  };
+  meas.samples = [];
+  meas.misses = 0;
+  return r;
+}
+
+function setMeasure(on) {
+  meas.on = on;
+  meas.samples = [];
+  meas.misses = 0;
+  meas.secs = 0;
+  lastMeasReport = null;
+  send({ type: "measure", down: on });
+  $("btn-measure").setAttribute("aria-pressed", String(on));
+  if (on && statsEl.hidden) toggleStats();
+}
+
 function onFrame(frame) {
   if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
     canvas.width = frame.displayWidth;
     canvas.height = frame.displayHeight;
   }
   ctx2d.drawImage(frame, 0, 0);
+  if (meas.on) measureFrame(frame);
   const arrived = arrivals.get(frame.timestamp);
   if (arrived !== undefined) {
     arrivals.delete(frame.timestamp);
@@ -141,6 +208,7 @@ function onFrame(frame) {
   st.frames++;
   if (connectMs === null) {
     connectMs = performance.now() - connectStart;
+    if (autoMeasure && !meas.on) setMeasure(true);
     setStatus("live", screenInfo && screenInfo.count > 1 ? `Live · ${screenLabel()}` : "Live");
     showMessage("");
   }
@@ -223,8 +291,11 @@ function onText(text) {
     const now = nowUs();
     const rtt = now - m.t;
     const offset = m.server - (m.t + rtt / 2);
-    // Glätten, Ausreißer durch Paketstau abfedern.
-    clockOffsetUs = clockOffsetUs === null ? offset : clockOffsetUs * 0.8 + offset * 0.2;
+    // Die Messung mit der kürzesten Laufzeit ist am genauesten (am wenigsten Warteschlange, am
+    // symmetrischsten). Deshalb gilt der Versatz des schnellsten Pings der letzten 20.
+    pings.push({ rtt, offset });
+    if (pings.length > 20) pings.shift();
+    clockOffsetUs = pings.reduce((a, b) => (b.rtt < a.rtt ? b : a)).offset;
     rttMs = rtt / 1000;
   }
 }
@@ -271,7 +342,17 @@ function updateStats() {
     `Queue    ${decoder ? decoder.decodeQueueSize : 0}`,
     `Aufbau   ${connectMs === null ? "–" : Math.round(connectMs) + " ms"}`,
     `IDR/Err  ${st.idr}/${st.decErr}`,
+    ...(meas.on ? [
+      lastMeasReport
+        ? `G2G      p50 ${lastMeasReport.p50} ms, p95 ${lastMeasReport.p95} ms, max ${lastMeasReport.max} ms (${lastMeasReport.n} Bilder)`
+        : `G2G      messe… (${meas.samples.length} Bilder, ${meas.misses} ohne Zeitstempel)`,
+      `         + Bildausgabe des Clients (~1 Bildwiederholung)`,
+    ] : []),
   ].join("\n");
+  if (meas.on && ++meas.secs % 5 === 0 && meas.samples.length) {
+    lastMeasReport = measureSummary();
+    send({ type: "report", text: JSON.stringify(lastMeasReport) });
+  }
   st.frames = st.bytes = st.latSum = st.latN = 0;
   st.maxGap = st.gaps40 = st.decSum = st.decN = st.decMax = 0;
   send({ type: "ping", t: nowUs() });
@@ -316,6 +397,9 @@ $("btn-win").addEventListener("click", () => input.sendWinKey());
 $("btn-gather").addEventListener("click", () => send({ type: "gather" }));
 $("btn-screen").addEventListener("click", openNextScreen);
 $("btn-kbd").addEventListener("click", () => input.toggleKeyboard());
+$("btn-measure").addEventListener("click", () => setMeasure(!meas.on));
+// ?measure=1 startet die Messung automatisch (für scripts/measure.ps1 mit Headless-Browser).
+const autoMeasure = new URLSearchParams(location.search).get("measure") === "1";
 // Touch-Geräte: Tastatur-Button zeigen, Pointer Lock ist dort sinnlos.
 if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("touch");
 updateScreenUi();

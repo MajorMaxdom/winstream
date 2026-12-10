@@ -76,6 +76,12 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		defer in.Release()
 	}
 	inputErrLogged := false
+	measuring := false
+	defer func() {
+		if measuring {
+			s.Screens.Measure(idx, false)
+		}
+	}()
 
 	// Die Seite lädt sich neu, wenn sie zu einer älteren Serverversion gehört.
 	c.SendText(jsonMsg(map[string]string{"type": "hello", "version": s.Version}))
@@ -146,6 +152,15 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				if hub != nil {
 					c.WantKey()
 					hub.RequestIDR("Browser: " + m.Code)
+				}
+			case "measure":
+				if m.Down != measuring {
+					measuring = m.Down
+					s.Screens.Measure(idx, m.Down)
+				}
+			case "report":
+				if len(m.Text) < 2000 {
+					log.Info("Messung", "werte", m.Text)
 				}
 			case "gather":
 				n, err := s.Screens.Gather(idx)

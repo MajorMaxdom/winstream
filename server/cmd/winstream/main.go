@@ -1,4 +1,4 @@
-﻿// winstream: Windows-Desktop per NVENC und WebSocket in den Browser streamen.
+// winstream: Windows-Desktop per NVENC und WebSocket in den Browser streamen.
 package main
 
 import (
@@ -27,7 +27,7 @@ import (
 	"winstream/web"
 )
 
-var version = "0.4.0"
+var version = "0.4.1"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")

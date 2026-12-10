@@ -9,7 +9,7 @@ import (
 
 func TestClampSize(t *testing.T) {
 	for _, c := range []struct{ w, h, ww, wh int }{
-		{1710, 924, 1704, 924},   // Breite auf Vielfache von 8
+		{1711, 925, 1710, 924},   // gerade Kantenlängen
 		{1080, 1920, 1080, 1920}, // Hochformat unverändert
 		{500, 1000, 640, 1280},   // schmal und hoch: proportional hoch
 		{800, 300, 1280, 480},    // flach: proportional hoch

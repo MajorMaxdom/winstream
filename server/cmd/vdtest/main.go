@@ -21,15 +21,17 @@ func main() {
 	h := flag.Uint("h", 900, "Höhe")
 	hz := flag.Uint("hz", 60, "Bildwiederholrate")
 	ffmpeg := flag.String("ffmpeg", "ffmpeg", "FFmpeg")
+	serial := flag.String("serial", "WS0001", "Seriennummer des virtuellen Monitors (Windows merkt sich Einstellungen pro Monitor)")
+	noCapture := flag.Bool("nocapture", false, "nur Monitor und Auflösung prüfen, keine Aufnahme")
 	keep := flag.Duration("keep", 0, "Monitor so lange stehen lassen (zum Anschauen)")
 	flag.Parse()
-	if err := run(uint32(*w), uint32(*h), uint32(*hz), *ffmpeg, *keep); err != nil {
+	if err := run(uint32(*w), uint32(*h), uint32(*hz), *ffmpeg, *keep, *serial, *noCapture); err != nil {
 		fmt.Fprintln(os.Stderr, "FEHLER:", err)
 		os.Exit(1)
 	}
 }
 
-func run(w, h, hz uint32, ffmpeg string, keep time.Duration) error {
+func run(w, h, hz uint32, ffmpeg string, keep time.Duration, serial string, noCapture bool) error {
 	display.SetDPIAware()
 	dev, err := vdisplay.Open()
 	if err != nil {
@@ -73,7 +75,7 @@ func run(w, h, hz uint32, ffmpeg string, keep time.Duration) error {
 	}()
 
 	start := time.Now()
-	mon, err := dev.Add(w, h, hz, "winstream", "WS0001")
+	mon, err := dev.Add(w, h, hz, "winstream", serial)
 	if err != nil {
 		return err
 	}
@@ -111,6 +113,11 @@ func run(w, h, hz uint32, ffmpeg string, keep time.Duration) error {
 		found.Rect.Left, found.Rect.Top, found.Rect.W(), found.Rect.H())
 	if foundAdapter != nv {
 		fmt.Println("WARNUNG: Monitor hängt nicht an der NVIDIA-GPU")
+	}
+
+	if noCapture {
+		time.Sleep(keep)
+		return nil
 	}
 
 	// Aufnahme-Test: 240 Frames mit 120 Hz.

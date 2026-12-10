@@ -86,8 +86,9 @@ func TargetSourceName(luidLow uint32, luidHigh int32, targetID uint32) (string, 
 }
 
 // SetPrimary macht den Monitor name zum Hauptbildschirm (Position 0,0) und verschiebt alle anderen um
-// denselben Betrag, die Anordnung bleibt also erhalten.
-func SetPrimary(name string) error {
+// denselben Betrag, die Anordnung bleibt also erhalten. Mit save merkt sich Windows die Anordnung. Für
+// virtuelle Monitore nicht verwenden: Windows stellt sie samt alter Auflösung wieder her.
+func SetPrimary(name string, save bool) error {
 	paths, modes, err := queryActive()
 	if err != nil {
 		return err
@@ -112,12 +113,39 @@ func SetPrimary(name string) error {
 			modes[i][8] = uint32(int32(modes[i][8]) - dy)
 		}
 	}
+	flags := uintptr(sdcApply | sdcUseSuppliedConfig | sdcAllowChanges)
+	if save {
+		flags |= sdcSaveToDatabase
+	}
 	r, _, _ := procSetDisplayConfig.Call(uintptr(len(paths)), uintptr(unsafe.Pointer(&paths[0])),
-		uintptr(len(modes)), uintptr(unsafe.Pointer(&modes[0])), sdcApply|sdcUseSuppliedConfig|sdcSaveToDatabase|sdcAllowChanges)
+		uintptr(len(modes)), uintptr(unsafe.Pointer(&modes[0])), flags)
 	if r != 0 {
 		return fmt.Errorf("SetDisplayConfig: %d", r)
 	}
 	return nil
+}
+
+// SetSize stellt die Auflösung des Monitors name ein (ohne sie in Windows zu speichern).
+func SetSize(name string, w, h int) error {
+	paths, modes, err := queryActive()
+	if err != nil {
+		return err
+	}
+	for i, p := range paths {
+		n, err := sourceName(p[0], p[1], p[2])
+		if err != nil || n != name || int(p[3]) >= len(modes) {
+			continue
+		}
+		modes[p[3]][4], modes[p[3]][5] = uint32(w), uint32(h)
+		paths[i][8] = 0xffffffff // Target-Modus offen: Windows wählt den passenden
+		r, _, _ := procSetDisplayConfig.Call(uintptr(len(paths)), uintptr(unsafe.Pointer(&paths[0])),
+			uintptr(len(modes)), uintptr(unsafe.Pointer(&modes[0])), sdcApply|sdcUseSuppliedConfig|sdcAllowChanges)
+		if r != 0 {
+			return fmt.Errorf("SetDisplayConfig: %d", r)
+		}
+		return nil
+	}
+	return fmt.Errorf("Monitor %s nicht aktiv", name)
 }
 
 // FindOutput sucht einen Monitor des Adapters über seinen GDI-Namen.

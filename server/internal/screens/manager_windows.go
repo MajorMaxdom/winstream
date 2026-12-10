@@ -14,6 +14,7 @@ import (
 	"math"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"winstream/server/internal/capture"
@@ -41,7 +42,15 @@ type Info struct {
 	Scale int    `json:"scale"` // Windows-Skalierung in Prozent (virtuell)
 }
 
+// capTarget ist der Monitor, den der Encoder eines Bildschirms aufnimmt. Er wird ohne Manager-Sperre gelesen:
+// Während einer Anordnungsänderung wartet der Manager mit gehaltener Sperre auf das Ende der Encoder.
+type capTarget struct {
+	name    string
+	virtual bool
+}
+
 type slot struct {
+	target   atomic.Pointer[capTarget]
 	idx      int
 	hub      *stream.Hub
 	refs     int
@@ -51,6 +60,8 @@ type slot struct {
 	want     int // gewünschte Windows-Skalierung in Prozent
 	scale    int // eingestellte Skalierung
 	teardown *time.Timer
+	measure  int // Clients mit laufender Latenzmessung
+	clock    *winmgmt.Clock
 }
 
 type Manager struct {
@@ -105,7 +116,7 @@ func (m *Manager) Attach(idx, w, h int, dpr float64) (*stream.Hub, Info, error) 
 		if idx >= len(m.physical) {
 			return nil, Info{}, fmt.Errorf("Bildschirm %d: nur %d physische(r) Monitor(e)", idx+1, len(m.physical))
 		}
-		s.name = m.physical[idx]
+		s.setName(m.physical[idx])
 	} else if err := m.ensureVirtualLocked(s, w, h, dpr); err != nil {
 		m.endIfIdleLocked()
 		return nil, Info{}, err
@@ -192,12 +203,14 @@ func (m *Manager) Stop() {
 
 // output bestimmt Adapter und DXGI-Ausgabe für den Encoder (Indizes ändern sich mit der Anordnung).
 func (m *Manager) output(idx int) (adapter, out int, virtual bool, err error) {
-	m.mu.Lock()
-	name, virtual := m.slots[idx].name, m.slots[idx].virt != nil
-	m.mu.Unlock()
-	if name == "" {
+	if idx < 0 || idx >= len(m.slots) {
+		return 0, 0, false, errors.New("ungültiger Bildschirm")
+	}
+	t := m.slots[idx].target.Load()
+	if t == nil {
 		return 0, 0, false, fmt.Errorf("Bildschirm %d ist nicht aktiv", idx+1)
 	}
+	name, virtual := t.name, t.virtual
 	a, err := display.ResolveAdapter(m.cfg.Capture.Adapter)
 	if err != nil {
 		return 0, 0, false, err
@@ -323,12 +336,37 @@ func (m *Manager) endIfIdleLocked() {
 func (m *Manager) teardownLocked(s *slot) {
 	s.hub.Stop()
 	if s.virt != nil {
+		m.pauseAll()
+		defer m.resumeAll()
 		m.removeVirtualLocked(s)
 		if s.idx == 0 {
 			m.restorePrimaryLocked()
 		}
 	}
-	s.name = ""
+	s.setName("")
+}
+
+func (s *slot) setName(name string) {
+	s.name = name
+	if name == "" {
+		s.target.Store(nil)
+		return
+	}
+	s.target.Store(&capTarget{name: name, virtual: s.virt != nil})
+}
+
+// pauseAll beendet alle Encoder und wartet auf ihr Ende. Jede Änderung der Anordnung entzieht ohnehin allen
+// Aufnahmen den Zugriff; so verschwindet kein Monitor, während FFmpeg ihn noch aufnimmt.
+func (m *Manager) pauseAll() {
+	for _, s := range m.slots {
+		s.hub.Pause()
+	}
+}
+
+func (m *Manager) resumeAll() {
+	for _, s := range m.slots {
+		s.hub.Resume()
+	}
 }
 
 func (m *Manager) removeVirtualLocked(s *slot) {
@@ -338,16 +376,22 @@ func (m *Manager) removeVirtualLocked(s *slot) {
 		m.log.Info("virtueller Monitor entfernt", "screen", s.idx, "name", s.name)
 	}
 	s.virt = nil
+	s.setName("")
 }
 
 func (m *Manager) restorePrimaryLocked() {
 	if m.prevPrimary == "" {
 		return
 	}
+	// Nur eine rein physische Anordnung dauerhaft in Windows speichern.
+	save := true
+	for _, s := range m.slots {
+		save = save && s.virt == nil
+	}
 	var err error
 	for range 10 { // nach dem Entfernen braucht Windows einen Moment für die neue Anordnung
 		time.Sleep(200 * time.Millisecond)
-		if err = display.SetPrimary(m.prevPrimary); err == nil {
+		if err = display.SetPrimary(m.prevPrimary, save); err == nil {
 			m.log.Info("Hauptbildschirm zurückgesetzt", "name", m.prevPrimary)
 			return
 		}
@@ -365,6 +409,8 @@ func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64) erro
 		}
 		return nil
 	}
+	m.pauseAll()
+	defer m.resumeAll()
 	if s.virt != nil {
 		m.removeVirtualLocked(s)
 	}
@@ -396,8 +442,11 @@ func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64) erro
 		m.removeVirtualLocked(s)
 		return fmt.Errorf("virtueller Monitor %dx%d erscheint nicht", w, h)
 	}
-	s.name = name
+	s.setName(name)
 	m.log.Info("virtueller Monitor", "screen", s.idx, "name", name, "size", fmt.Sprintf("%dx%d", w, h), "ms", time.Since(t0).Milliseconds())
+	if int(got.W()) != w || int(got.H()) != h {
+		m.fixSizeLocked(s, w, h, got)
+	}
 	s.want = pct
 	if sc, err := display.SetScale(name, pct); err != nil {
 		m.log.Warn("Skalierung setzen", "screen", s.idx, "err", err)
@@ -405,13 +454,9 @@ func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64) erro
 		s.scale = sc
 		m.log.Info("Skalierung", "screen", s.idx, "gewünscht", pct, "ist", sc)
 	}
-	if int(got.W()) != w || int(got.H()) != h {
-		m.log.Warn("Windows hat eine andere Auflösung eingestellt", "screen", s.idx, "gewünscht", fmt.Sprintf("%dx%d", w, h),
-			"ist", fmt.Sprintf("%dx%d", got.W(), got.H()))
-	}
 
 	if s.idx == 0 {
-		if err := display.SetPrimary(name); err != nil {
+		if err := display.SetPrimary(name, false); err != nil {
 			m.log.Warn("Hauptbildschirm setzen", "name", name, "err", err)
 		}
 		// Die physischen Monitore sind aus: alle Fenster auf den neuen Hauptbildschirm holen.
@@ -422,8 +467,27 @@ func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64) erro
 			}
 		}()
 	}
-	s.hub.Restart()
 	return nil
+}
+
+// fixSizeLocked korrigiert die Auflösung, wenn Windows für den neuen Monitor eine früher gespeicherte
+// Anordnung samt alter Auflösung wiederhergestellt hat.
+func (m *Manager) fixSizeLocked(s *slot, w, h int, got display.Rect) {
+	want := fmt.Sprintf("%dx%d", w, h)
+	err := display.SetSize(s.name, w, h)
+	ist := got
+	for t := time.Now(); err == nil && time.Since(t) < 2*time.Second; time.Sleep(50 * time.Millisecond) {
+		r, e := m.Rect(s.idx)
+		if e != nil {
+			continue
+		}
+		if ist = r; int(r.W()) == w && int(r.H()) == h {
+			m.log.Info("Auflösung korrigiert", "screen", s.idx, "war", fmt.Sprintf("%dx%d", got.W(), got.H()), "ist", want)
+			return
+		}
+	}
+	m.log.Warn("Windows hat eine andere Auflösung eingestellt", "screen", s.idx, "gewünscht", want,
+		"ist", fmt.Sprintf("%dx%d", ist.W(), ist.H()), "err", err)
 }
 
 func (m *Manager) infoLocked(s *slot) Info {
@@ -445,9 +509,7 @@ func (m *Manager) infoLocked(s *slot) Info {
 	return in
 }
 
-// clampSize begrenzt auf sinnvolle Werte. Die Breite muss ein Vielfaches von 8 sein: Sonst verwirft Windows
-// den Modus des virtuellen Monitors und stellt einen Standardmodus ein (gemessen: 1710×924 → 1366×768).
-// Die Höhe muss gerade sein (H.264 mit 4:2:0).
+// clampSize begrenzt auf sinnvolle Werte und gerade Kantenlängen (H.264 mit 4:2:0).
 // Zu kleine oder zu große Fenster werden proportional skaliert, damit das Seitenverhältnis erhalten bleibt
 // (sonst entstünde bei einem schmalen, hohen Fenster ein fast quadratischer Monitor mit Rändern).
 func clampSize(w, h int) (int, int) {
@@ -459,7 +521,7 @@ func clampSize(w, h int) (int, int) {
 	if f := min(maxW/fw, maxH/fh); f < 1 {
 		fw, fh = fw*f, fh*f
 	}
-	w = max(minW, min(int(fw+0.5), maxW)) &^ 7
+	w = max(minW, min(int(fw+0.5), maxW)) &^ 1
 	h = max(minH, min(int(fh+0.5), maxH)) &^ 1
 	return w, h
 }
@@ -482,4 +544,32 @@ func (m *Manager) target(cssW, cssH int, dpr float64) (w, h, pct int) {
 		pct = int(math.Round(float64(w) / float64(cssW) * 100))
 	}
 	return w, h, max(100, pct)
+}
+
+// Measure schaltet die Messuhr (Zeitstempel im Bild) auf Bildschirm idx ein oder aus (gezählt pro Client).
+func (m *Manager) Measure(idx int, on bool) {
+	if idx < 0 || idx >= len(m.slots) {
+		return
+	}
+	m.mu.Lock()
+	s := m.slots[idx]
+	var stop *winmgmt.Clock
+	switch {
+	case on:
+		s.measure++
+		if s.clock == nil {
+			s.clock = winmgmt.StartClock(func() (display.Rect, error) { return m.Rect(idx) })
+			m.log.Info("Messuhr an", "screen", idx)
+		}
+	case s.measure > 0:
+		s.measure--
+		if s.measure == 0 {
+			stop, s.clock = s.clock, nil
+		}
+	}
+	m.mu.Unlock()
+	if stop != nil { // außerhalb der Sperre: Die Uhr fragt beim Beenden evtl. noch Rect ab
+		stop.Stop()
+		m.log.Info("Messuhr aus", "screen", idx)
+	}
 }
