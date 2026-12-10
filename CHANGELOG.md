@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.19.0] - 2026-12-10
+
+### Neu
+- Der Browser zeigt den Mauszeiger selbst an, er folgt der Hand damit ohne Verzögerung. Form und Größe kommen von Windows. Bei gefangener Maus und Touch wird er an der gemeldeten Position gezeichnet. Einstellung „Mauszeiger“ holt ihn zurück ins Videobild
+
 ## [0.18.0] - 2026-12-10
 
 ### Behoben

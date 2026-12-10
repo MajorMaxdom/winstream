@@ -2,6 +2,7 @@
 // Protokoll: siehe docs/protokoll.md
 import { setupInput } from "./input.js";
 import { setupClipboard } from "./clipboard.js";
+import { setupCursor } from "./cursor.js";
 import { setupAudio, audioSupported } from "./audio.js";
 
 const MSG_VIDEO = 1, MSG_AUDIO = 2;
@@ -38,7 +39,7 @@ const RESIZE_DELAY = 1000; // erst nachführen, wenn die Fenstergröße 1 s stab
 
 // Einstellungen, gemerkt pro Browser (nicht pro Fenster). Bitrate und Bildrate: 0 = Standard des Servers.
 const PREFS_KEY = "winstream.settings";
-const prefs = { color: "auto", mbit: 0, fps: 0, fit: "fit" };
+const prefs = { color: "auto", mbit: 0, fps: 0, fit: "fit", cursor: "direct" };
 function loadPrefs() {
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY) || "{}")); } catch { /* Standard */ }
 }
@@ -58,7 +59,7 @@ const fullPaused = () => Date.now() - (+localStorage.getItem(NO_FULL_KEY) || 0) 
 const isFull = () => !!streamCfg && streamCfg.codec.startsWith("avc1.f4");
 function serverPrefs() {
   const full = fullSupported && (prefs.color === "full" || (prefs.color === "auto" && !fullPaused()));
-  return { full, mbit: prefs.mbit, fps: prefs.fps };
+  return { full, mbit: prefs.mbit, fps: prefs.fps, cursor: prefs.cursor === "direct" };
 }
 // Der Server startet den Encoder neu, wenn sich etwas ändert; ein Keyframe kommt damit von selbst.
 function sendPrefs(reason) {
@@ -284,7 +285,20 @@ function layoutCanvas() {
   c.inset = exact ? `${mid(s.clientHeight - h)} auto auto ${mid(s.clientWidth - w)}` : "";
   c.width = exact ? `${w}px` : "";
   c.height = exact ? `${h}px` : "";
+  cursor.layout();
 }
+const cursor = setupCursor({ canvas, overlay: $("cursor"), fullSize, send });
+cursor.setDirect(prefs.cursor === "direct");
+// Bei gefangener Maus und nach einer Berührung gibt es keinen eigenen Zeiger.
+let lastPointer = matchMedia("(pointer: coarse)").matches ? "touch" : "mouse";
+const updateFollow = () => cursor.setFollow(lastPointer === "touch" || document.pointerLockElement === canvas);
+for (const t of ["pointerdown", "pointermove"]) {
+  canvas.addEventListener(t, (e) => {
+    const kind = e.pointerType === "touch" ? "touch" : "mouse";
+    if (kind !== lastPointer) { lastPointer = kind; updateFollow(); }
+  });
+}
+document.addEventListener("pointerlockchange", updateFollow);
 new ResizeObserver(layoutCanvas).observe($("stage"));
 
 function onFrame(frame) {
@@ -402,6 +416,10 @@ function onText(text) {
     screenInfo = m;
     updateScreenUi();
     if (connectMs !== null) setStatus("live", m.count > 1 ? `Live · ${screenLabel()}` : "Live");
+  } else if (m.type === "cursor") {
+    cursor.onShape(m);
+  } else if (m.type === "cpos") {
+    cursor.onPos(m);
   } else if (m.type === "net") {
     netPercent = m.percent;
   } else if (m.type === "clip") {
@@ -500,6 +518,7 @@ function connect() {
     sendSize(true); // meldet den Bildschirm an; virtuelle Monitore entstehen in dieser Größe
     if (paused) send({ type: "visible", down: false });
     audio.onOpen();
+    cursor.onOpen();
   };
   ws.onmessage = (ev) => {
     waitSince = 0;
@@ -679,6 +698,7 @@ function updateSettingsUi() {
   $("set-mbit").value = String(prefs.mbit);
   $("set-fps").value = String(prefs.fps);
   $("set-fit").value = prefs.fit;
+  $("set-cursor").value = prefs.cursor;
   $("set-color").disabled = !fullSupported;
   $("set-note").textContent = !fullSupported ? "Dieser Browser kann keine volle Farbauflösung."
     : prefs.color === "auto" && fullPaused() ? "Volle Farbauflösung pausiert: Der Browser kam nicht mit. „Voll“ erzwingt sie." : "";
@@ -697,11 +717,13 @@ function toggleSettings(open) {
 }
 $("btn-settings").addEventListener("click", () => toggleSettings($("settings").hidden));
 canvas.addEventListener("mousedown", () => toggleSettings(false));
-for (const id of ["set-color", "set-mbit", "set-fps"]) {
+for (const id of ["set-color", "set-mbit", "set-fps", "set-cursor"]) {
   $(id).addEventListener("change", () => {
     prefs.color = $("set-color").value;
     prefs.mbit = +$("set-mbit").value;
     prefs.fps = +$("set-fps").value;
+    prefs.cursor = $("set-cursor").value;
+    cursor.setDirect(prefs.cursor === "direct");
     if (id === "set-color") localStorage.removeItem(NO_FULL_KEY); // neu gewählt: neuer Versuch
     localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
     sendPrefs("geändert");
@@ -721,6 +743,7 @@ window.addEventListener("storage", (e) => {
   if (e.key !== PREFS_KEY) return;
   const before = JSON.stringify(serverPrefs());
   loadPrefs();
+  cursor.setDirect(prefs.cursor === "direct");
   if (JSON.stringify(serverPrefs()) !== before) sendPrefs("anderes Fenster");
   layoutCanvas();
   updateSettingsUi();
@@ -737,6 +760,7 @@ if (!window.isSecureContext) {
   setStatus("error", "WebCodecs fehlt");
   showMessage("Dieser Browser unterstützt WebCodecs (VideoDecoder) nicht. Bitte aktuelles Chrome, Edge oder Firefox verwenden.");
 } else {
+  updateFollow();
   detectFullColor().then(connect);
   setInterval(updateStats, 1000);
 }

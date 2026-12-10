@@ -150,7 +150,6 @@ func run(target, authFile, browser, shot string) error {
 			r.Body = io.NopCloser(bytes.NewReader(b))
 			r.ContentLength = int64(len(b))
 			r.Header.Set("Content-Length", fmt.Sprint(len(b)))
-			r.Header.Del("Content-Security-Policy")
 			return nil
 		},
 	})

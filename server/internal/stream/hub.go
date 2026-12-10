@@ -48,9 +48,10 @@ type StreamConfig struct {
 
 // Prefs sind die Einstellungen eines Browsers.
 type Prefs struct {
-	Full bool // kann und will volle Farbauflösung (4:4:4)
-	Mbit int  // höchste Bitrate in Mbit/s, 0 = wie konfiguriert
-	FPS  int  // höchste Bildrate, 0 = wie konfiguriert
+	Full   bool // kann und will volle Farbauflösung (4:4:4)
+	Cursor bool // zeichnet den Mauszeiger selbst, im Video fällt er weg
+	Mbit   int  // höchste Bitrate in Mbit/s, 0 = wie konfiguriert
+	FPS    int  // höchste Bildrate, 0 = wie konfiguriert
 }
 
 // Limits passt einen Encoder-Lauf an die Clients an. Alle Clients eines Bildschirms teilen sich einen Encoder,
@@ -259,9 +260,10 @@ func (h *Hub) SetPrefs(c *Client, p Prefs) {
 }
 
 func (h *Hub) prefsLocked() Prefs {
-	p := Prefs{Full: len(h.clients) > 0}
+	p := Prefs{Full: len(h.clients) > 0, Cursor: len(h.clients) > 0}
 	for c := range h.clients {
 		p.Full = p.Full && c.prefs.Full
+		p.Cursor = p.Cursor && c.prefs.Cursor
 		p.Mbit = lower(p.Mbit, c.prefs.Mbit)
 		p.FPS = lower(p.FPS, c.prefs.FPS)
 	}

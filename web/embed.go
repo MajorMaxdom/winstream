@@ -3,5 +3,5 @@ package web
 
 import "embed"
 
-//go:embed index.html style.css app.js input.js clipboard.js audio.js audio-worklet.js login.html login.js
+//go:embed index.html style.css app.js input.js clipboard.js cursor.js audio.js audio-worklet.js login.html login.js
 var Files embed.FS

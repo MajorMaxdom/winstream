@@ -102,6 +102,7 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 			c.LimitFPS(lim.SlowFPS)
 			c.Throttle(lim.Percent)
 			c.Capture.Small = lim.Small
+			c.Capture.DrawMouse = c.Capture.DrawMouse && !lim.Cursor
 			if lim.NetFPS > 0 {
 				c.Capture.Framerate = min(c.Capture.Framerate, lim.NetFPS)
 			}

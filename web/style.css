@@ -105,9 +105,11 @@ button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { d
   object-fit: contain;
   image-rendering: auto;
   outline: none;
-  /* Der Mauszeiger ist im Videobild enthalten; ein zweiter lokaler Zeiger würde nur verwirren. */
-  cursor: none;
+  cursor: none; /* cursor.js setzt den Zeiger von Windows */
 }
+
+#cursor { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
+#cursor[hidden] { display: none; }
 
 #stats {
   position: absolute;

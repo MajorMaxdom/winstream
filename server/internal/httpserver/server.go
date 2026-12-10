@@ -19,6 +19,7 @@ import (
 	"winstream/server/internal/audio"
 	"winstream/server/internal/auth"
 	"winstream/server/internal/clipboard"
+	"winstream/server/internal/cursor"
 	"winstream/server/internal/display"
 	"winstream/server/internal/health"
 	"winstream/server/internal/input"
@@ -34,6 +35,7 @@ type Server struct {
 	Version  string
 	Clip     *clipboard.Clipboard // nil = keine gemeinsame Zwischenablage
 	Audio    *audio.Streamer      // nil = kein Ton
+	Cursor   *cursor.Watcher
 	Auth     *auth.Auth
 	Health   func() health.Report
 	Started  time.Time
@@ -70,7 +72,7 @@ func (s *Server) Handler() http.Handler {
 	h = s.Auth.Middleware(h, "/login", "/login.js", "/style.css", "/healthz")
 	h = realIP(h, s.TrustedProxies)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		h.ServeHTTP(w, r)
@@ -94,9 +96,10 @@ type clientMsg struct {
 
 // Prefs sind die Einstellungen des Browsers in "size" und "settings".
 type Prefs struct {
-	Full bool `json:"full"` // volle Farbauflösung (4:4:4)
-	Mbit int  `json:"mbit"` // 0 = wie konfiguriert
-	FPS  int  `json:"fps"`  // 0 = wie konfiguriert
+	Full bool `json:"full"`   // volle Farbauflösung (4:4:4)
+	Mbit int  `json:"mbit"`   // 0 = wie konfiguriert
+	FPS  int  `json:"fps"`    // 0 = wie konfiguriert
+	Cur  bool `json:"cursor"` // zeichnet den Mauszeiger selbst
 }
 
 func (p Prefs) stream() stream.Prefs {
@@ -106,7 +109,7 @@ func (p Prefs) stream() stream.Prefs {
 		}
 		return min(max(v, lo), hi)
 	}
-	return stream.Prefs{Full: p.Full, Mbit: limit(p.Mbit, 1, 150), FPS: limit(p.FPS, 5, 240)}
+	return stream.Prefs{Full: p.Full, Cursor: p.Cur, Mbit: limit(p.Mbit, 1, 150), FPS: limit(p.FPS, 5, 240)}
 }
 
 func jsonMsg(v any) []byte {
@@ -161,6 +164,10 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			c.SendText(jsonMsg(m))
 		})()
 	}
+
+	follow := &cursorFollower{rect: func() (display.Rect, error) { return s.Screens.Rect(idx) }, c: c}
+	defer follow.set(false)
+	defer s.Cursor.Subscribe(follow.event)()
 
 	// Der Bildschirm wird erst mit der ersten "size"-Nachricht angemeldet (virtuelle Monitore brauchen die Größe).
 	var hub *stream.Hub
@@ -253,6 +260,8 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 						hub.RequestIDR("Browser: " + m.Code)
 					}
 				}
+			case "cursorpos":
+				follow.set(m.Down)
 			case "visible":
 				if hub == nil || paused == !m.Down {
 					continue

@@ -68,6 +68,25 @@
       if (!good) fail++;
       log.push(`${good ? "ok    " : "FEHLER"} ${a}  |  ${$("stats").textContent.match(/^Latenz.*$/m)[0]}`);
     }
+    { // Mauszeiger: eigener Zeiger bei der Maus, gezeichneter nach einer Berührung
+      const check = async (name, test) => {
+        for (let i = 0; i < 40 && !test(); i++) await sleep(50);
+        const ok = test();
+        if (!ok) fail++;
+        log.push(`${ok ? "ok    " : "FEHLER"} ${name}: ${getComputedStyle($("screen")).cursor.replace(/base64,[^"]+/, "…").slice(0, 120)}`);
+      };
+      const touch = (t, kind) => $("screen").dispatchEvent(new PointerEvent(t, { pointerType: kind, pointerId: 9, clientX: 300, clientY: 300 }));
+      const c = $("cursor");
+      await check("eigener Zeiger", () => getComputedStyle($("screen")).cursor.includes("image-set") && c.hidden && c.complete && c.naturalWidth > 0);
+      touch("pointermove", "touch");
+      await check("gezeichneter Zeiger", () => !c.hidden && getComputedStyle($("screen")).cursor === "none");
+      log.push(`       ${c.style.width} breit, ${c.style.transform}`);
+      touch("pointermove", "mouse");
+      await check("wieder eigener", () => c.hidden);
+      set("set-cursor", "video");
+      await check("im Videobild", () => getComputedStyle($("screen")).cursor === "none" && c.hidden);
+      set("set-cursor", "direct");
+    }
     { // Tab im Hintergrund: Bilder hören auf und kommen beim Zurückkehren wieder
       const hide = (v) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); };
       const waitFps = async (name, test) => {

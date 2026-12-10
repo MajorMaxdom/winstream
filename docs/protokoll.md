@@ -65,6 +65,7 @@ Mit `screens.hidpi` rendert der virtuelle Monitor in Display-Pixeln (CSS × dpr,
 `{"type":"text","text":"äb€"}` tippt Unicode-Text unabhängig vom Tastaturlayout (KEYEVENTF_UNICODE), für Bildschirmtastaturen von Handys, die keine Tastencodes liefern. `\n` wird zu Enter, `\t` zu Tab. Höchstens 4096 Bytes pro Nachricht.
 
 - `{"type":"idr","code":"<Grund>"}`: Keyframe anfordern, nach einem Decoderfehler oder bei dauerhaftem Rückstau
+- Mauszeiger (seit 0.19.0): `cursor:true` in `size` und `settings` heißt, der Client zeichnet ihn selbst; tun das alle, fehlt er im Video. Der Server schickt `{"type":"cursor","png":"<Base64>","w":48,"h":48,"x":0,"y":0}` bei jeder neuen Form (`x`/`y` = Spitze, `png:null` = unsichtbar) und nach `{"type":"cursorpos","down":true}` laufend `{"type":"cpos","x":0.5,"y":0.5}`
 - `{"type":"visible","down":false}`: Seite nicht sichtbar, keine Bilder mehr schicken (Ton läuft weiter); `true` nimmt den Strom mit einem Keyframe wieder auf (seit 0.18.0)
 - `{"type":"ping","t":<µs>}`: Zeitabgleich
 

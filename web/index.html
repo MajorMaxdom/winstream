@@ -93,6 +93,7 @@
   </header>
   <main id="stage">
     <canvas id="screen" tabindex="0"></canvas>
+    <img id="cursor" alt="" hidden>
     <textarea id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Texteingabe"></textarea>
     <pre id="stats" hidden></pre>
     <section id="settings" aria-label="Einstellungen" hidden>
@@ -122,6 +123,11 @@
       <select id="set-fit">
         <option value="fit">An Fenster anpassen</option>
         <option value="exact">1:1, scharf mit Rand</option>
+      </select>
+      <label for="set-cursor">Mauszeiger</label>
+      <select id="set-cursor">
+        <option value="direct">Direkt, ohne Verzögerung</option>
+        <option value="video">Im Videobild</option>
       </select>
       <p id="set-note"></p>
       <p id="set-now"></p>

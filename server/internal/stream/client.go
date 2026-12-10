@@ -16,6 +16,7 @@ type Client struct {
 	queue    []*Frame
 	texts    [][]byte
 	audio    []*Frame
+	pos      []byte // letzte Zeigerposition, ältere sind wertlos
 	needKey  bool
 	idrAsked bool
 	prefs    Prefs // geschützt durch Hub.mu
@@ -87,6 +88,14 @@ func (c *Client) SendText(b []byte) {
 	c.signal()
 }
 
+// SetPos schickt die Position des Mauszeigers; eine noch nicht verschickte wird ersetzt.
+func (c *Client) SetPos(b []byte) {
+	c.mu.Lock()
+	c.pos = b
+	c.mu.Unlock()
+	c.signal()
+}
+
 // MaxAudio begrenzt die ausstehenden Tonpakete (10 ms je Paket).
 const MaxAudio = 30
 
@@ -108,6 +117,11 @@ func (c *Client) Next(ctx context.Context) (text []byte, frame *Frame, err error
 		if len(c.texts) > 0 {
 			text = c.texts[0]
 			c.texts = c.texts[1:]
+			c.mu.Unlock()
+			return text, nil, nil
+		}
+		if c.pos != nil {
+			text, c.pos = c.pos, nil
 			c.mu.Unlock()
 			return text, nil, nil
 		}
