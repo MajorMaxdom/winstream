@@ -2,6 +2,12 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.6.1] - 2026-12-10
+
+### Neu
+- Latenzmessung meldet zusätzlich Bildrate und Decoder-Zeit
+- Erste Messergebnisse in `docs/messung.md`
+
 ## [0.6.0] - 2026-12-10
 
 ### Neu

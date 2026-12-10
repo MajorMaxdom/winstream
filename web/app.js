@@ -143,7 +143,7 @@ function b64ToBytes(s) {
 // zur synchronisierten Serverzeit ist die Latenz vom Bildschirm des Servers bis zum Canvas
 // (ohne die Ausgabe auf den Bildschirm des Clients, die noch etwa eine Bildwiederholung dazulegt).
 const CLOCK_CELL = 8, CLOCK_H = 16, CLOCK_CELLS = 34;
-const meas = { on: false, samples: [], misses: 0, secs: 0, canvas: null, ctx: null };
+const meas = { on: false, samples: [], dec: [], since: 0, misses: 0, secs: 0, canvas: null, ctx: null };
 
 function readStamp(frame) {
   if (!meas.ctx) {
@@ -176,22 +176,30 @@ function pct(sorted, p) {
 }
 
 let lastMeasReport = null;
+function resetMeasure() {
+  meas.samples = [];
+  meas.dec = [];
+  meas.misses = 0;
+  meas.since = performance.now();
+}
+
 function measureSummary() {
+  const dec = meas.dec.slice().sort((a, b) => a - b);
   const s = meas.samples.slice().sort((a, b) => a - b);
   const r = {
     n: s.length, misses: meas.misses, p50: pct(s, 0.5), p95: pct(s, 0.95), min: s[0] ?? null, max: s[s.length - 1] ?? null,
+    fps: +((s.length + meas.misses) * 1000 / (performance.now() - meas.since)).toFixed(1),
+    dec50: dec.length ? +pct(dec, 0.5).toFixed(1) : null, dec95: dec.length ? +pct(dec, 0.95).toFixed(1) : null, // Ankunft bis Bild fertig
     w: canvas.width, h: canvas.height, rtt: rttMs === null ? null : +rttMs.toFixed(1),
     screen: screenIdx, mode: screenInfo ? screenInfo.mode : null, ua: navigator.userAgent.slice(0, 120),
   };
-  meas.samples = [];
-  meas.misses = 0;
+  resetMeasure();
   return r;
 }
 
 function setMeasure(on) {
   meas.on = on;
-  meas.samples = [];
-  meas.misses = 0;
+  resetMeasure();
   meas.secs = 0;
   lastMeasReport = null;
   send({ type: "measure", down: on });
@@ -211,6 +219,7 @@ function onFrame(frame) {
     arrivals.delete(frame.timestamp);
     const d = performance.now() - arrived;
     st.decSum += d;
+    if (meas.on) meas.dec.push(d);
     st.decN++;
     st.decMax = Math.max(st.decMax, d);
   }
