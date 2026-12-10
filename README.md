@@ -2,7 +2,7 @@
 
 Selbst gehostetes, latenzarmes Remote-Desktop für Windows Server 2025: Der Desktop wird per NVENC kodiert und über einen WebSocket in den Browser gestreamt (WebCodecs). Eine Client-Installation ist nicht nötig.
 
-## Stand: 0.5.0, Etappe 3 und 4 in Arbeit
+## Stand: 0.5.1, Etappe 3 und 4 in Arbeit
 
 - Etappen 1 und 2 laufen: Bild, Eingabe, virtuelle Monitore in Fenstergröße, zweiter Bildschirm, Touch
 - Etappe 3 offen: Latenzmessung im echten Browser

@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.5.1] - 2026-12-10
+
+### Behoben
+- Absturz des Servers (Exit-Code 2) bei Monitorabfragen: Windows schrieb Ergebnisse an eine veraltete Stack-Adresse, wenn Go den Stack während des DXGI-Aufrufs verschob
+
 ## [0.5.0] - 2026-12-10
 
 ### Neu

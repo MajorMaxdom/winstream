@@ -112,6 +112,11 @@ func ResolveAdapter(configured int) (int, error) {
 	return i, err
 }
 
+// comCall ruft eine COM-Methode auf. Die Argumente enthalten oft Adressen von Go-Variablen als uintptr. Die
+// Direktive hält diese Variablen auf dem Heap: Lägen sie auf dem Stack, könnte er während des Aufrufs umziehen,
+// und Windows schriebe das Ergebnis in fremden Speicher (Absturz am 10.12.2026 in FindAdapter).
+//
+//go:uintptrescapes
 func comCall(obj unsafe.Pointer, idx int, args ...uintptr) uintptr {
 	vtbl := *(*unsafe.Pointer)(obj)
 	fn := *(*uintptr)(unsafe.Add(vtbl, idx*int(unsafe.Sizeof(uintptr(0)))))
