@@ -63,3 +63,16 @@ Nur der Server, ohne Browser (`bin\latbench.exe`, lief neben dem Nutzerstream):
 | **60 fps** | **14 ms** | **27 ms** |
 
 Seit 0.8.0 gilt `screens.framerate: 60` deshalb auch hier. Bei 60 fps kamen 56 statt 59 neue Bilder/s an: Aufnahme- und Monitortakt schweben leicht gegeneinander.
+
+**Korrektur (10.12.2026, später):** Die Werte oben entstanden, während ein virtueller 120-Hz-Monitor Hauptbildschirm war. Im echten Lenovo-Betrieb (nur physische Monitore, 60 Hz) ist es langsamer:
+
+| Messung | Ergebnis |
+|---|---|
+| `DwmFlush` ohne jede Aufnahme | 50 bis 53/s, Abstände etwa 16 oder 32 ms |
+| `DwmFlush` mit einer Aufnahme (60 fps) | 44 bis 47/s |
+| Lenovo 1, Aufnahme 60 fps | 40 neue Bilder/s, p50 37 ms, p95 70 ms |
+| Lenovo 1, Aufnahme 1000, nur Änderungen | 46 neue Bilder/s, p50 23 ms, p95 39 ms |
+
+Windows lässt also schon ohne winstream Bilder aus. Ursache ungeklärt. Verdacht: die Proxmox-Anzeige (Microsoft Basic Display Adapter, meldet 1 Hz), die mit zum Desktop gehört. Ebenfalls noch offen: winstream und FFmpeg laufen über die Aufgabenplanung mit Priorität „niedriger als normal“.
+
+Steht das Bild still, kommen die verdoppelten Bilder stoßweise an (Lücken bis 170 ms). Das ist harmlos, bei bewegtem Bild liegt der Abstand bei p50 19 ms, p99 41 ms.

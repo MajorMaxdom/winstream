@@ -30,7 +30,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
 - `smoketest -clip` prüft die Zwischenablage
 
 ### Geändert
-- `screens.framerate` (60) gilt auch für physische Monitore: p50 auf dem Server 14 statt 36 ms
+- `screens.framerate` (60) gilt auch für physische Monitore (Messwerte und Korrektur in `docs/messung.md`)
 
 ## [0.7.0] - 2026-12-10
 
