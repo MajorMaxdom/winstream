@@ -438,7 +438,42 @@ document.addEventListener("fullscreenchange", () => {
   }
 });
 
-const clipboard = setupClipboard({ send });
+let toastTimer = 0;
+function toast(text, ms) { // ms = 0: bleibt bis zur nächsten Meldung
+  clearTimeout(toastTimer);
+  $("toast").textContent = text;
+  $("toast").hidden = false;
+  if (ms) toastTimer = setTimeout(() => { $("toast").hidden = true; }, ms);
+}
+
+let remoteFiles = null; // in Windows kopierte Dateien
+function onFiles(f) {
+  remoteFiles = f;
+  const b = $("btn-files");
+  b.disabled = !f;
+  b.title = !f ? "Dateien herunterladen: erst in Windows kopieren"
+    : f.count === 1 ? `${f.name} herunterladen` : `${f.count} Dateien als ZIP herunterladen`;
+}
+$("btn-files").addEventListener("click", () => {
+  if (!remoteFiles) return;
+  const a = document.createElement("a");
+  a.href = `files?seq=${remoteFiles.seq}`;
+  a.download = "";
+  a.click();
+});
+
+const clipboard = setupClipboard({ send, toast, onFiles });
+
+// Dateien ins Fenster ziehen. Ohne preventDefault würde der Browser die Datei öffnen und winstream verlassen.
+window.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = e.dataTransfer.types.includes("Files") ? "copy" : "none";
+});
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  const files = [...e.dataTransfer.files];
+  if (files.length) clipboard.dropFiles(files);
+});
 const input = setupInput({
   onPaste: clipboard.toServer,
   canvas,

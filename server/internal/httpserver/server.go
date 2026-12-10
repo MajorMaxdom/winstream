@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"path/filepath"
 	"strconv"
 	"time"
 	"unicode/utf8"
@@ -51,6 +52,8 @@ func (s *Server) Handler() http.Handler {
 	if s.Clip != nil {
 		mux.HandleFunc("GET /clip", s.getClipImage)
 		mux.HandleFunc("POST /clip", s.setClipImage)
+		mux.HandleFunc("GET /files", s.getFiles)
+		mux.HandleFunc("POST /files", s.setFiles)
 	}
 	mux.HandleFunc("GET /ws", s.handleWS)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
@@ -119,7 +122,11 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 
 	if s.Clip != nil {
 		defer s.Clip.Subscribe(func(u clipboard.Update) {
-			c.SendText(jsonMsg(map[string]any{"type": "clip", "text": u.Text, "image": u.Image, "own": u.Own}))
+			m := map[string]any{"type": "clip", "text": u.Text, "image": u.Image, "own": u.Own}
+			if len(u.Files) > 0 {
+				m["files"], m["name"], m["seq"] = len(u.Files), filepath.Base(u.Files[0]), u.Seq
+			}
+			c.SendText(jsonMsg(m))
 		})()
 	}
 

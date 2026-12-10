@@ -1,10 +1,12 @@
-// Zwischenablage (Text und Bilder) zwischen Browser und Windows, siehe docs/protokoll.md.
+// Zwischenablage (Text, Bilder, Dateien) zwischen Browser und Windows, siehe docs/protokoll.md.
 //
 // Windows -> Browser: Der Server meldet jede Änderung. Nur das Fenster mit Fokus schreibt sie in die lokale
 // Zwischenablage. Firefox erlaubt das nur kurz nach einer Nutzeraktion, sonst wird es bei der nächsten nachgeholt.
 // Browser -> Windows: beim Einfügen (Strg+V). Gesendet wird nur, was lokal neu kopiert wurde. Sonst würde die
 // Windows-Zwischenablage ohne Not überschrieben (Formatierungen, Dateien).
 // Bilder laufen als PNG per HTTP (/clip), damit sie den Videostrom im WebSocket nicht aufhalten.
+// Dateien ebenso (/files). In die lokale Zwischenablage darf ein Browser keine Dateien legen: Dafür gibt es den
+// Download-Button.
 
 const MAX_TEXT = 1000000; // wie clipboard.MaxText im Server
 const MAX_PNG = 32 * 1024 * 1024; // wie clipboard.MaxPNG
@@ -24,12 +26,13 @@ async function readImage(blob) {
   return { png, key: `\u0000img:${c.width}x${c.height}:${sum.join(",")}` };
 }
 
-export function setupClipboard({ send }) {
+export function setupClipboard({ send, toast, onFiles }) {
   let local = null; // Inhalt der lokalen Zwischenablage, soweit bekannt: Text oder Schlüssel eines Bildes
   let remote = null; // ebenso für Windows
   let pending = null; // Funktion, die das Schreiben bei der nächsten Nutzeraktion nachholt
   let gen = 0; // zählt die Meldungen des Servers: Überholte Bilder werden verworfen
   let upload = null; // laufende Übertragung eines Bildes nach Windows
+  let filesText = null; // Text, den Dateimanager zu kopierten Dateien mitliefern (die Pfade)
 
   // Alle winstream-Fenster dieses Browsers teilen sich eine lokale Zwischenablage.
   const others = "BroadcastChannel" in window ? new BroadcastChannel("winstream-clipboard") : null;
@@ -60,7 +63,7 @@ export function setupClipboard({ send }) {
 
   function textToServer(raw) {
     const text = norm(raw);
-    if (text.length > MAX_TEXT || text === local) return;
+    if (text.length > MAX_TEXT || text === local || text === filesText) return;
     setLocal(text);
     pending = null;
     if (text === remote) return;
@@ -81,12 +84,50 @@ export function setupClipboard({ send }) {
     setLocal(key);
   }
 
+  // Ergebnis: true, wenn die Dateien in der Windows-Zwischenablage liegen.
+  function filesToServer(files, again) {
+    const key = `\u0000files:${files.map((f) => `${f.name}|${f.size}|${f.lastModified}`).join("/")}`;
+    if (key === local && !again) return null; // schon dort
+    const what = files.length === 1 ? files[0].name : `${files.length} Dateien`;
+    const form = new FormData();
+    for (const f of files) form.append("f", f, f.name);
+    return new Promise((resolve) => {
+      const x = new XMLHttpRequest(); // fetch meldet keinen Fortschritt
+      const show = (p) => toast(`Übertrage ${what} … ${p} %`, 0);
+      x.upload.onprogress = (e) => { if (e.lengthComputable) show(Math.floor((e.loaded / e.total) * 100)); };
+      x.onload = () => {
+        const ok = x.status === 204;
+        if (ok) {
+          setLocal(key);
+          remote = key;
+          pending = null;
+        }
+        toast(ok ? `${what}: bereit, in Windows mit Strg+V einfügen` : `${what}: Übertragung abgelehnt (${x.status})`, ok ? 4000 : 8000);
+        resolve(ok);
+      };
+      // Auch Ordner landen hier: Browser können sie so nicht lesen.
+      x.onerror = () => {
+        toast(`${what}: Übertragung fehlgeschlagen. Ordner bitte vorher als ZIP packen.`, 8000);
+        resolve(false);
+      };
+      x.open("POST", "files");
+      x.send(form);
+      show(0);
+    });
+  }
+
   // Lokalen Inhalt nach Windows geben, falls er neu ist. Text hat Vorrang (z. B. Zellen aus Tabellen).
   // Bei Bildern kommt ein Promise zurück, das nach der Übertragung endet.
-  function toServer({ text, image }) {
+  function toServer({ text, image, files }) {
+    if (files && files.length) {
+      filesText = text ? norm(text) : null;
+      const p = filesToServer(files, false);
+      return p ? { files: true, done: p } : null;
+    }
+    filesText = null;
     if (text) {
       textToServer(text);
-      return upload;
+      return upload && { done: upload };
     }
     if (image) {
       const p = (upload || Promise.resolve()).then(() => imageToServer(image))
@@ -94,7 +135,7 @@ export function setupClipboard({ send }) {
         .finally(() => { if (upload === p) upload = null; });
       upload = p;
     }
-    return upload;
+    return upload && { done: upload };
   }
 
   async function pull() {
@@ -129,10 +170,16 @@ export function setupClipboard({ send }) {
 
   return {
     toServer,
+    dropFiles: (files) => filesToServer(files, true),
     pull, // Button: funktioniert auch ohne Strg+V. Der Browser fragt dabei eventuell nach.
     onServer(m) {
       gen++;
       pending = null;
+      onFiles(m.files && !m.own ? { count: m.files, name: m.name, seq: m.seq } : null);
+      if (m.files) {
+        remote = null;
+        return;
+      }
       remote = m.image ? null : m.text; // den Schlüssel eines Bildes kennt erst, wer es geladen hat
       if (m.own || !document.hasFocus()) return;
       if (m.text) writeLocal(m.text, () => navigator.clipboard.writeText(m.text));

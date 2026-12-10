@@ -48,6 +48,7 @@ var (
 
 const (
 	cfDIB             = 8
+	cfHDROP           = 15
 	cfUnicodeText     = 13
 	gmemMoveable      = 2
 	wmClipboardUpdate = 0x031D
@@ -57,9 +58,11 @@ const (
 
 // Update meldet einen neuen Inhalt.
 type Update struct {
-	Text  string // Zeilenenden als \n; leer, wenn der Inhalt kein (übertragbarer) Text ist
-	Image uint32 // Nummer für Image(), wenn der Inhalt ein Bild ohne Text ist, sonst 0
-	Own   bool   // von winstream selbst gesetzt, also von einem Browser gekommen
+	Text  string   // Zeilenenden als \n; leer, wenn der Inhalt kein (übertragbarer) Text ist
+	Image uint32   // Nummer für Image(), wenn der Inhalt ein Bild ohne Text ist, sonst 0
+	Files []string // Pfade, wenn Dateien kopiert wurden
+	Seq   uint32   // Nummer des Inhalts für Files()
+	Own   bool     // von winstream selbst gesetzt, also von einem Browser gekommen
 }
 
 type request struct {
@@ -151,6 +154,38 @@ func (c *Clipboard) Image(seq uint32) ([]byte, error) {
 	return dibToPNG(b) // außerhalb des Fenster-Threads: dauert bei großen Bildern
 }
 
+// SetFiles legt Dateien in die Zwischenablage, als hätte man sie im Explorer kopiert.
+func (c *Clipboard) SetFiles(paths []string) error {
+	b := encodeDrop(paths)
+	return c.do(func() error { return write(c.hwnd, entry{cfHDROP, b}) })
+}
+
+// Files liefert die Pfade zur Nummer aus Update; Fehler, wenn inzwischen etwas anderes kopiert wurde.
+func (c *Clipboard) Files(seq uint32) (paths []string, err error) {
+	err = c.do(func() error {
+		if s, _, _ := procSequence.Call(); uint32(s) != seq || !c.hasFiles() {
+			return errFiles
+		}
+		var err error
+		paths, err = readFiles(c.hwnd)
+		return err
+	})
+	return paths, err
+}
+
+func readFiles(hwnd uintptr) ([]string, error) {
+	b, err := read(hwnd, cfHDROP, 16<<20)
+	if err != nil {
+		return nil, err
+	}
+	return decodeDrop(b)
+}
+
+// Text und Bilder haben Vorrang: Manche Programme legen zu einem Bild zusätzlich eine temporäre Datei ab.
+func (c *Clipboard) hasFiles() bool {
+	return !available(c.secret) && !available(cfUnicodeText) && !c.hasImage() && available(cfHDROP)
+}
+
 func (c *Clipboard) hasImage() bool {
 	return !available(c.secret) && !available(cfUnicodeText) && (available(c.png) || available(cfDIB))
 }
@@ -222,6 +257,10 @@ func (c *Clipboard) run(ready chan<- error) {
 			if c.hasImage() {
 				s, _, _ := procSequence.Call()
 				u.Image = uint32(s)
+			} else if c.hasFiles() {
+				s, _, _ := procSequence.Call()
+				u.Seq = uint32(s)
+				u.Files, _ = readFiles(hwnd)
 			} else if !available(c.secret) {
 				u.Text = readText(hwnd)
 			}

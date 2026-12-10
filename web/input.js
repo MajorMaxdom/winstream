@@ -6,7 +6,7 @@ export function setupInput({ canvas, kbd, send: sendNow, buffered, isLive, onPas
   // Beim Einfügen muss der lokale Text vor Strg+V beim Server sein. Bis der Browser ihn per paste-Event liefert,
   // warten alle Eingaben (auch das Loslassen von Strg) in dieser Schlange.
   // Große Bilder liefert der Browser erst spät. Kommt gar kein Event, wartet das nächste Einfügen nur noch kurz.
-  const PASTE_WAIT = 1500, PASTE_WAIT_SHORT = 300, UPLOAD_WAIT = 15000; // ms
+  const PASTE_WAIT = 1500, PASTE_WAIT_SHORT = 300, UPLOAD_WAIT = 15000, FILES_WAIT = 2000; // ms
   let pasteWait = PASTE_WAIT;
   let held = null;
   let pasteTimer = 0;
@@ -141,22 +141,33 @@ export function setupInput({ canvas, kbd, send: sendNow, buffered, isLive, onPas
     const viaKey = performance.now() - lastPasteKey < 2000; // auch ein verspätetes Event gehört zu Strg+V
     pasteWait = PASTE_WAIT;
     const d = e.clipboardData;
-    const image = d ? [...d.files].find((f) => f.type.startsWith("image/")) : null;
-    const upload = onPaste({ text: d ? d.getData("text/plain") : "", image });
+    const all = d ? [...d.files] : [];
+    // Ein kopiertes Bild (kein kopiertes Dateisymbol) heißt in allen Browsern image.png.
+    const isBitmap = all.length === 1 && all[0].type.startsWith("image/") && /^image\.\w+$/.test(all[0].name);
+    const upload = onPaste({
+      text: d ? d.getData("text/plain") : "",
+      image: isBitmap ? all[0] : null,
+      files: isBitmap ? [] : all,
+    });
     if (viaKey) {
-      // Ein Bild muss erst in Windows angekommen sein.
+      // Bilder und Dateien müssen erst in Windows angekommen sein. Große Dateien blockieren die Eingabe nicht: Dann
+      // entfällt dieses Strg+V, und ein Hinweis meldet, sobald sie bereit sind.
       clearTimeout(pasteTimer);
       if (held && upload) {
         const mine = held;
-        const done = () => { if (held === mine) releaseHeld(); };
-        pasteTimer = setTimeout(done, UPLOAD_WAIT);
-        upload.then(done);
+        const done = (ok) => {
+          if (held !== mine) return;
+          if (upload.files && !ok) held = held.filter((m) => m.type !== "key" || (m.code !== "KeyV" && m.code !== "Insert"));
+          releaseHeld();
+        };
+        pasteTimer = setTimeout(() => done(false), upload.files ? FILES_WAIT : UPLOAD_WAIT);
+        upload.done.then(done);
       } else {
         releaseHeld();
       }
       return;
     }
-    if (upload) await upload;
+    if (upload && (await upload.done) === false) return;
     // Einfügen über das Browsermenü oder die Handytastatur: Strg+V selbst auslösen.
     for (const down of [true, false]) {
       for (const code of down ? ["ControlLeft", "KeyV"] : ["KeyV", "ControlLeft"]) send({ type: "key", code, down });

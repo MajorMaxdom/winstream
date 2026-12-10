@@ -127,6 +127,13 @@ Bilder laufen als PNG per HTTP, damit sie den Videostrom nicht aufhalten (höchs
 - Windows → Browser: `clip` enthält statt Text eine Nummer (`"image":123`). Das Fenster mit Fokus holt das Bild mit `GET /clip?seq=123`. Antwort 404, wenn inzwischen etwas anderes kopiert wurde.
 - Browser → Windows: `POST /clip` mit dem PNG. Nach der Antwort (204) schickt der Client das zurückgehaltene Strg+V. Windows bekommt das Bild als `PNG` und als `CF_DIB` (Transparenz auf Weiß gerechnet).
 
+### Dateien (seit 0.12.0)
+
+- Browser → Windows: `POST /files` als `multipart/form-data` (höchstens 8 GB). Der Server speichert nach `%TEMP%\winstream-files\<zufällig>`, bereinigt die Namen und legt die Dateien als `CF_HDROP` in die Zwischenablage. Ordner, die älter als 24 Stunden sind, räumt er beim nächsten Upload weg.
+- Dauert der Upload nach Strg+V länger als 2 s, gibt der Client die Eingabe wieder frei und lässt das Strg+V weg. Ein Hinweis meldet, wann die Dateien bereit sind.
+- Windows → Browser: `clip` enthält `files` (Anzahl), `name` (erster Name) und `seq`. `GET /files?seq=…` liefert eine einzelne Datei direkt, mehrere Dateien oder Ordner als ZIP ohne Komprimierung. Lässt sich etwas nicht lesen, bricht der Server den Download ab.
+- Die lokale Zwischenablage kann ein Browser nicht mit Dateien füllen, deshalb der Download.
+
 ## Moduswechsel (seit 0.8.0)
 
 Mit `screens.mode: auto` fragt der Server alle 5 s per DDC/CI, ob ein physischer Monitor eingeschaltet ist. Ändert sich das (zweite Abfrage nach 1 s), trennt er alle Clients. Sie verbinden sich von selbst neu und bekommen den passenden Modus. Im physischen Modus bestimmt der Monitor die Auflösung, `size` ändert nichts.

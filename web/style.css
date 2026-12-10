@@ -135,6 +135,20 @@ button.icon svg {
   border-radius: var(--radius);
 }
 
+#toast {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(480px, 90%);
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
 /* Vollbild: Leiste wird zum ausklappbaren Seitenmenü links (wie die noVNC-Konsole). */
 #handle { display: none; }
 .when-fullscreen { display: none; }

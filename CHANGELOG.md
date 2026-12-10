@@ -2,6 +2,12 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.12.0] - 2026-12-10
+
+### Neu
+- Dateien nach Windows: mit Strg+V einfügen oder ins Fenster ziehen (Fortschrittsanzeige, bis 8 GB)
+- Dateien aus Windows: kopieren und über den Button in der Leiste herunterladen, mehrere Dateien und Ordner als ZIP
+
 ## [0.11.0] - 2026-12-10
 
 ### Neu
