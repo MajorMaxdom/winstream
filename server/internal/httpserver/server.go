@@ -48,6 +48,10 @@ func (s *Server) Handler() http.Handler {
 		http.ServeFileFS(w, r, s.Static, "login.html")
 	})
 	mux.HandleFunc("POST /login", s.Auth.Login)
+	if s.Clip != nil {
+		mux.HandleFunc("GET /clip", s.getClipImage)
+		mux.HandleFunc("POST /clip", s.setClipImage)
+	}
 	mux.HandleFunc("GET /ws", s.handleWS)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	// Fremde Webseiten dürfen weder anmelden (CrossOriginProtection) noch den WebSocket öffnen
@@ -112,7 +116,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 
 	if s.Clip != nil {
 		defer s.Clip.Subscribe(func(u clipboard.Update) {
-			c.SendText(jsonMsg(map[string]any{"type": "clip", "text": u.Text, "own": u.Own}))
+			c.SendText(jsonMsg(map[string]any{"type": "clip", "text": u.Text, "image": u.Image, "own": u.Own}))
 		})()
 	}
 

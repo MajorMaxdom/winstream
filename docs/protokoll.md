@@ -115,12 +115,17 @@ Ist ein Passwort gesetzt (`data/auth.json`), brauchen alle Pfade außer `/login`
 
 ## Zwischenablage (seit 0.8.0)
 
-Nur Text, höchstens 1 Million Zeichen, Zeilenenden als `\n`. Inhalte stehen nie im Log.
+Text (höchstens 1 Million Zeichen) und seit 0.10.0 Bilder. Für Text gilt: UTF-8, Zeilenenden als `\n`. Inhalte stehen nie im Log.
 
 - Server → Client: `{"type":"clip","text":"…","own":false}` bei jeder Änderung in Windows. `text` ist leer, wenn der Inhalt kein Text ist, zu groß ist oder von einem Passwortmanager als vertraulich markiert wurde (`ExcludeClipboardContentFromMonitorProcessing`). `own` heißt: Der Inhalt kam von einem Browser.
 - Client → Server: `{"type":"clip","text":"…"}` setzt die Windows-Zwischenablage. Der Server verarbeitet Nachrichten der Reihe nach, ein folgendes Strg+V fügt also den neuen Text ein.
 
-Der Client schreibt Windows-Text nur im Fenster mit Fokus in die lokale Zwischenablage. Firefox erlaubt das nur kurz nach einem Klick oder Tastendruck, sonst wird es beim nächsten nachgeholt. Bei Strg+V hält der Client alle Eingaben zurück, bis der Browser den lokalen Text liefert (höchstens 300 ms). Gesendet wird er nur, wenn er lokal neu kopiert wurde, damit Formatierungen und Bilder in Windows erhalten bleiben.
+Der Client schreibt Windows-Text nur im Fenster mit Fokus in die lokale Zwischenablage. Firefox erlaubt das nur kurz nach einem Klick oder Tastendruck, sonst wird es beim nächsten nachgeholt. Bei Strg+V hält der Client alle Eingaben zurück, bis der Browser den lokalen Text liefert (höchstens 1,5 s, bei Bildern bis zum Ende der Übertragung). Gesendet wird er nur, wenn er lokal neu kopiert wurde, damit Formatierungen und Bilder in Windows erhalten bleiben.
+
+Bilder laufen als PNG per HTTP, damit sie den Videostrom nicht aufhalten (höchstens 32 MB und 32 Megapixel). Enthält die Zwischenablage auch Text, hat der Text Vorrang.
+
+- Windows → Browser: `clip` enthält statt Text eine Nummer (`"image":123`). Das Fenster mit Fokus holt das Bild mit `GET /clip?seq=123`. Antwort 404, wenn inzwischen etwas anderes kopiert wurde.
+- Browser → Windows: `POST /clip` mit dem PNG. Nach der Antwort (204) schickt der Client das zurückgehaltene Strg+V. Windows bekommt das Bild als `PNG` und als `CF_DIB` (Transparenz auf Weiß gerechnet).
 
 ## Moduswechsel (seit 0.8.0)
 

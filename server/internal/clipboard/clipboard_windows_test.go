@@ -25,7 +25,7 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old, _ := read(0)
+	old := readText(0)
 	defer func() {
 		if old != "" {
 			_ = c.Set(old)
@@ -55,5 +55,30 @@ func TestRoundTrip(t *testing.T) {
 	}
 	if u := <-got; u.Text != "" {
 		t.Errorf("zu großer Text gemeldet: %d", len(u.Text))
+	}
+
+	p, img := testPNG(t, 64, 33)
+	if err := c.SetImage(p); err != nil {
+		t.Fatal(err)
+	}
+	u := <-got
+	if u.Image == 0 || u.Text != "" || !u.Own {
+		t.Fatalf("%+v", u)
+	}
+	b, err := c.Image(u.Image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	samePixels(t, b, img)
+	dib, err := read(0, cfDIB, 4*maxPixels)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err = dibToPNG(dib); err != nil {
+		t.Fatal(err)
+	}
+	samePixels(t, b, img)
+	if _, err := c.Image(u.Image + 1); err != ErrImage {
+		t.Errorf("veraltete Nummer: %v", err)
 	}
 }

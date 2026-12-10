@@ -1,8 +1,9 @@
-// Package clipboard liest und setzt die Windows-Zwischenablage (nur Text) und meldet Änderungen.
+// Package clipboard liest und setzt die Windows-Zwischenablage (Text und Bilder) und meldet Änderungen.
 // Inhalte gehören nie ins Log.
 package clipboard
 
 import (
+	"bytes"
 	"errors"
 	"runtime"
 	"strings"
@@ -31,6 +32,7 @@ var (
 	procGetData         = user32.NewProc("GetClipboardData")
 	procSetData         = user32.NewProc("SetClipboardData")
 	procGetOwner        = user32.NewProc("GetClipboardOwner")
+	procSequence        = user32.NewProc("GetClipboardSequenceNumber")
 	procFormatAvailable = user32.NewProc("IsClipboardFormatAvailable")
 	procRegisterFormat  = user32.NewProc("RegisterClipboardFormatW")
 	procGlobalAlloc     = kernel32.NewProc("GlobalAlloc")
@@ -40,10 +42,12 @@ var (
 	procGlobalSize      = kernel32.NewProc("GlobalSize")
 	procMoveMemory      = kernel32.NewProc("RtlMoveMemory")
 	errBusy             = errors.New("Zwischenablage ist von einem anderen Programm belegt")
+	errSize             = errors.New("Inhalt der Zwischenablage ist leer oder zu groß")
 	errStopped          = errors.New("Zwischenablage nicht verfügbar")
 )
 
 const (
+	cfDIB             = 8
 	cfUnicodeText     = 13
 	gmemMoveable      = 2
 	wmClipboardUpdate = 0x031D
@@ -53,12 +57,13 @@ const (
 
 // Update meldet einen neuen Inhalt.
 type Update struct {
-	Text string // Zeilenenden als \n; leer, wenn der Inhalt kein (übertragbarer) Text ist
-	Own  bool   // von winstream selbst gesetzt, also von einem Browser gekommen
+	Text  string // Zeilenenden als \n; leer, wenn der Inhalt kein (übertragbarer) Text ist
+	Image uint32 // Nummer für Image(), wenn der Inhalt ein Bild ohne Text ist, sonst 0
+	Own   bool   // von winstream selbst gesetzt, also von einem Browser gekommen
 }
 
 type request struct {
-	text string
+	fn   func() error
 	done chan error
 }
 
@@ -74,8 +79,10 @@ type msg struct {
 
 // Clipboard beobachtet die Zwischenablage. Alle Zugriffe laufen über den Thread des Fensters.
 type Clipboard struct {
-	hwnd uintptr
-	reqs chan request
+	hwnd   uintptr
+	secret uintptr // Format, mit dem Passwortmanager vertrauliche Inhalte markieren
+	png    uintptr // Format "PNG" (Browser, Office)
+	reqs   chan request
 
 	mu   sync.Mutex
 	subs map[int]func(Update)
@@ -106,7 +113,56 @@ func (c *Clipboard) Subscribe(fn func(Update)) (cancel func()) {
 
 // Set legt Text in die Zwischenablage und kehrt erst danach zurück: Ein folgendes Strg+V fügt ihn ein.
 func (c *Clipboard) Set(text string) error {
-	r := request{text: text, done: make(chan error, 1)}
+	buf := encode(text)
+	b := unsafe.Slice((*byte)(unsafe.Pointer(&buf[0])), len(buf)*2)
+	return c.do(func() error { return write(c.hwnd, entry{cfUnicodeText, b}) })
+}
+
+// SetImage legt ein PNG-Bild in die Zwischenablage, zusätzlich als DIB für Programme ohne PNG.
+func (c *Clipboard) SetImage(p []byte) error {
+	dib, err := pngToDIB(p)
+	if err != nil {
+		return err
+	}
+	return c.do(func() error { return write(c.hwnd, entry{c.png, p}, entry{cfDIB, dib}) })
+}
+
+// Image liefert das Bild mit der Nummer aus Update als PNG; ErrImage, wenn inzwischen etwas anderes kopiert wurde.
+func (c *Clipboard) Image(seq uint32) ([]byte, error) {
+	var b []byte
+	isPNG := false
+	err := c.do(func() error {
+		if s, _, _ := procSequence.Call(); uint32(s) != seq || !c.hasImage() {
+			return ErrImage
+		}
+		var err error
+		if available(c.png) {
+			if b, err = read(c.hwnd, c.png, MaxPNG); err == nil && bytes.HasPrefix(b, pngMagic) {
+				isPNG = true
+				return nil
+			}
+		}
+		b, err = read(c.hwnd, cfDIB, 4*maxPixels+1024)
+		return err
+	})
+	if err != nil || isPNG {
+		return b, err
+	}
+	return dibToPNG(b) // außerhalb des Fenster-Threads: dauert bei großen Bildern
+}
+
+func (c *Clipboard) hasImage() bool {
+	return !available(c.secret) && !available(cfUnicodeText) && (available(c.png) || available(cfDIB))
+}
+
+func available(format uintptr) bool {
+	r, _, _ := procFormatAvailable.Call(format)
+	return r != 0
+}
+
+// do führt fn auf dem Thread des Fensters aus.
+func (c *Clipboard) do(fn func() error) error {
+	r := request{fn: fn, done: make(chan error, 1)}
 	select {
 	case c.reqs <- r:
 	default:
@@ -118,7 +174,7 @@ func (c *Clipboard) Set(text string) error {
 	select {
 	case err := <-r.done:
 		return err
-	case <-time.After(time.Second):
+	case <-time.After(3 * time.Second):
 		return errBusy
 	}
 }
@@ -138,9 +194,12 @@ func (c *Clipboard) run(ready chan<- error) {
 		return
 	}
 	// Passwortmanager markieren Inhalte, die Zwischenablage-Monitore nicht verarbeiten sollen.
-	name, _ := syscall.UTF16PtrFromString("ExcludeClipboardContentFromMonitorProcessing")
-	secret, _, _ := procRegisterFormat.Call(uintptr(unsafe.Pointer(name)))
-	c.hwnd = hwnd
+	register := func(name string) uintptr {
+		p, _ := syscall.UTF16PtrFromString(name)
+		r, _, _ := procRegisterFormat.Call(uintptr(unsafe.Pointer(p)))
+		return r
+	}
+	c.hwnd, c.secret, c.png = hwnd, register("ExcludeClipboardContentFromMonitorProcessing"), register("PNG")
 	ready <- nil
 
 	var m msg
@@ -160,8 +219,11 @@ func (c *Clipboard) run(ready chan<- error) {
 			u := Update{}
 			owner, _, _ := procGetOwner.Call()
 			u.Own = owner == hwnd
-			if s, _, _ := procFormatAvailable.Call(secret); s == 0 {
-				u.Text, _ = read(hwnd)
+			if c.hasImage() {
+				s, _, _ := procSequence.Call()
+				u.Image = uint32(s)
+			} else if !available(c.secret) {
+				u.Text = readText(hwnd)
 			}
 			c.mu.Lock()
 			for _, fn := range c.subs {
@@ -171,7 +233,7 @@ func (c *Clipboard) run(ready chan<- error) {
 		case wmApp:
 			select {
 			case r := <-c.reqs:
-				r.done <- write(hwnd, r.text)
+				r.done <- r.fn()
 			default:
 			}
 		default:
@@ -191,55 +253,70 @@ func open(hwnd uintptr) bool {
 	return false
 }
 
-func read(hwnd uintptr) (string, error) {
-	if r, _, _ := procFormatAvailable.Call(cfUnicodeText); r == 0 {
-		return "", nil
+func readText(hwnd uintptr) string {
+	if !available(cfUnicodeText) {
+		return ""
 	}
+	b, err := read(hwnd, cfUnicodeText, 2*(MaxText+1))
+	if err != nil || len(b) < 2 {
+		return ""
+	}
+	u := unsafe.Slice((*uint16)(unsafe.Pointer(&b[0])), len(b)/2)
+	return strings.ReplaceAll(syscall.UTF16ToString(u), "\r\n", "\n")
+}
+
+// read kopiert die Daten eines Formats; mehr als max Bytes gelten als zu groß.
+func read(hwnd, format, max uintptr) ([]byte, error) {
 	if !open(hwnd) {
-		return "", errBusy
+		return nil, errBusy
 	}
 	defer procClose.Call()
-	h, _, err := procGetData.Call(cfUnicodeText)
+	h, _, err := procGetData.Call(format)
 	if h == 0 {
-		return "", err
+		return nil, err
 	}
 	size, _, _ := procGlobalSize.Call(h)
-	n := size / 2
-	if n == 0 || n > MaxText+1 {
-		return "", nil
+	if size == 0 || size > max {
+		return nil, errSize
 	}
 	p, _, err := procGlobalLock.Call(h)
 	if p == 0 {
-		return "", err
+		return nil, err
 	}
 	defer procGlobalUnlock.Call(h)
-	buf := make([]uint16, n)
-	procMoveMemory.Call(uintptr(unsafe.Pointer(&buf[0])), p, n*2)
-	return strings.ReplaceAll(syscall.UTF16ToString(buf), "\r\n", "\n"), nil
+	buf := make([]byte, size)
+	procMoveMemory.Call(uintptr(unsafe.Pointer(&buf[0])), p, size)
+	return buf, nil
 }
 
-func write(hwnd uintptr, text string) error {
-	buf := encode(text)
+type entry struct {
+	format uintptr
+	data   []byte
+}
+
+// write ersetzt den Inhalt durch dieselben Daten in einem oder mehreren Formaten.
+func write(hwnd uintptr, entries ...entry) error {
 	if !open(hwnd) {
 		return errBusy
 	}
 	defer procClose.Call()
-	size := uintptr(len(buf) * 2)
-	h, _, err := procGlobalAlloc.Call(gmemMoveable, size)
-	if h == 0 {
-		return err
-	}
-	p, _, err := procGlobalLock.Call(h)
-	if p == 0 {
-		procGlobalFree.Call(h)
-		return err
-	}
-	procMoveMemory.Call(p, uintptr(unsafe.Pointer(&buf[0])), size)
-	procGlobalUnlock.Call(h)
 	procEmpty.Call()
-	if r, _, err := procSetData.Call(cfUnicodeText, h); r == 0 {
-		procGlobalFree.Call(h) // sonst gehört der Speicher jetzt Windows
-		return err
+	for _, e := range entries {
+		h, _, err := procGlobalAlloc.Call(gmemMoveable, uintptr(len(e.data)))
+		if h == 0 {
+			return err
+		}
+		p, _, err := procGlobalLock.Call(h)
+		if p == 0 {
+			procGlobalFree.Call(h)
+			return err
+		}
+		procMoveMemory.Call(p, uintptr(unsafe.Pointer(&e.data[0])), uintptr(len(e.data)))
+		procGlobalUnlock.Call(h)
+		if r, _, err := procSetData.Call(e.format, h); r == 0 {
+			procGlobalFree.Call(h) // sonst gehört der Speicher jetzt Windows
+			return err
+		}
 	}
 	return nil
 }

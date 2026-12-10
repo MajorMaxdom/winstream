@@ -5,7 +5,9 @@ const MAX_BUFFERED = 256 * 1024; // Mausbewegungen verwerfen, wenn der Socket si
 export function setupInput({ canvas, kbd, send: sendNow, buffered, isLive, onPaste }) {
   // Beim Einfügen muss der lokale Text vor Strg+V beim Server sein. Bis der Browser ihn per paste-Event liefert,
   // warten alle Eingaben (auch das Loslassen von Strg) in dieser Schlange.
-  const PASTE_WAIT = 300; // ms; kein paste-Event, wenn die lokale Zwischenablage leer ist
+  // Große Bilder liefert der Browser erst spät. Kommt gar kein Event, wartet das nächste Einfügen nur noch kurz.
+  const PASTE_WAIT = 1500, PASTE_WAIT_SHORT = 300, UPLOAD_WAIT = 15000; // ms
+  let pasteWait = PASTE_WAIT;
   let held = null;
   let pasteTimer = 0;
   let lastPasteKey = -Infinity;
@@ -14,7 +16,10 @@ export function setupInput({ canvas, kbd, send: sendNow, buffered, isLive, onPas
     if (held) return;
     held = [];
     lastPasteKey = performance.now();
-    pasteTimer = setTimeout(releaseHeld, PASTE_WAIT);
+    pasteTimer = setTimeout(() => {
+      pasteWait = PASTE_WAIT_SHORT;
+      releaseHeld();
+    }, pasteWait);
   }
   function releaseHeld() {
     clearTimeout(pasteTimer);
@@ -130,15 +135,28 @@ export function setupInput({ canvas, kbd, send: sendNow, buffered, isLive, onPas
   window.addEventListener("keydown", (e) => onKey(e, true));
   window.addEventListener("keyup", (e) => onKey(e, false));
 
-  window.addEventListener("paste", (e) => {
+  window.addEventListener("paste", async (e) => {
     if (!ok()) return;
     e.preventDefault();
     const viaKey = performance.now() - lastPasteKey < 2000; // auch ein verspätetes Event gehört zu Strg+V
-    onPaste(e.clipboardData ? e.clipboardData.getData("text/plain") : "");
+    pasteWait = PASTE_WAIT;
+    const d = e.clipboardData;
+    const image = d ? [...d.files].find((f) => f.type.startsWith("image/")) : null;
+    const upload = onPaste({ text: d ? d.getData("text/plain") : "", image });
     if (viaKey) {
-      releaseHeld();
+      // Ein Bild muss erst in Windows angekommen sein.
+      clearTimeout(pasteTimer);
+      if (held && upload) {
+        const mine = held;
+        const done = () => { if (held === mine) releaseHeld(); };
+        pasteTimer = setTimeout(done, UPLOAD_WAIT);
+        upload.then(done);
+      } else {
+        releaseHeld();
+      }
       return;
     }
+    if (upload) await upload;
     // Einfügen über das Browsermenü oder die Handytastatur: Strg+V selbst auslösen.
     for (const down of [true, false]) {
       for (const code of down ? ["ControlLeft", "KeyV"] : ["KeyV", "ControlLeft"]) send({ type: "key", code, down });
