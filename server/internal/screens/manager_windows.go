@@ -100,6 +100,11 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 			c.LimitFPS(lim.FPS)
 			c.SetBitrate(lim.Mbit)
 			c.LimitFPS(lim.SlowFPS)
+			c.Throttle(lim.Percent)
+			c.Capture.Small = lim.Small
+			if lim.NetFPS > 0 {
+				c.Capture.Framerate = min(c.Capture.Framerate, lim.NetFPS)
+			}
 			if c.Encoder.Chroma = "420"; lim.Full && cfg.Encoder.Chroma != "420" {
 				c.Encoder.Chroma = "444"
 			}

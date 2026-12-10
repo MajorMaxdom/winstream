@@ -22,11 +22,19 @@ func Args(c config.Config, adapter int) []string {
 	cap, enc := c.Capture, c.Encoder
 	graph := fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=%d:dup_frames=%d",
 		cap.Output, cap.Framerate, b2i(cap.DrawMouse), b2i(cap.DupFrames))
-	if cap.Width > 0 {
-		graph += fmt.Sprintf(",scale_d3d11=width=%d:height=%d:format=nv12", cap.Width, cap.Height)
+	if cap.Width > 0 || cap.Small {
+		w, h := "iw", "ih"
+		if cap.Width > 0 {
+			w, h = strconv.Itoa(cap.Width), strconv.Itoa(cap.Height)
+		}
+		if cap.Small {
+			w, h = "trunc("+w+"/3)*2", "trunc("+h+"/3)*2"
+		}
+		// Der Videoprozessor liefert BT.709 mit vollem Wertebereich, FFmpeg trägt das nicht ein: Die Farben wären falsch.
+		graph += fmt.Sprintf(",scale_d3d11=width=%s:height=%s:format=nv12,setparams=colorspace=bt709:range=pc", w, h)
 	}
 	profile := []string{"-profile:v", "high"}
-	if enc.Chroma == "444" && cap.Width == 0 {
+	if enc.Chroma == "444" && cap.Width == 0 && !cap.Small {
 		// Volle Farbauflösung: farbiger Text bleibt scharf (docs/messung.md).
 		profile = []string{"-profile:v", "high444p", "-rgb_mode", "yuv444"}
 	}

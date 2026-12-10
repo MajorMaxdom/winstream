@@ -46,7 +46,10 @@ type Prefs struct {
 // deshalb gilt jeweils der sparsamste Wunsch.
 type Limits struct {
 	Prefs
-	SlowFPS int // > 0: Bildrate wegen eines überlasteten Browsers gesenkt
+	SlowFPS int  // > 0: Bildrate wegen eines überlasteten Browsers gesenkt
+	Percent int  // Anteil der Bitrate, gesenkt bei langsamem Netz
+	Small   bool // Bild auf zwei Drittel verkleinern (sehr langsames Netz)
+	NetFPS  int  // > 0: Bildrate wegen des Netzes begrenzt, ohne die Bitrate weiter zu senken
 }
 
 // Runner startet einen Encoder-Lauf; er endet, wenn ctx beendet wird.
@@ -69,6 +72,7 @@ type Hub struct {
 	idrGap   time.Duration // aktueller Mindestabstand für IDR-Neustarts
 	lastIDR  time.Time
 	slow     int // Index in slowFPS: so weit ist die Bildrate wegen eines überlasteten Browsers gesenkt
+	net      netControl
 	idrTimer *time.Timer
 	stopTmr  *time.Timer
 }
@@ -86,6 +90,7 @@ const (
 	idrNewClient   = "neuer Client"
 	idrSlower      = "niedrigere Bildrate"
 	idrPrefs       = "andere Einstellungen"
+	idrNet         = "Netz: andere Qualitätsstufe"
 	idleStop       = 10 * time.Second
 )
 
@@ -98,9 +103,11 @@ func (h *Hub) Add(c *Client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if len(h.clients) == 0 {
+		h.net = netControl{}
 		h.slow = 0 // neuer Versuch mit voller Bildrate
 	}
 	h.clients[c] = struct{}{}
+	c.SendText(h.netMsgLocked())
 	if h.stopTmr != nil {
 		h.stopTmr.Stop()
 		h.stopTmr = nil
@@ -155,7 +162,7 @@ func (h *Hub) requestIDRLocked(reason string) {
 	since := time.Since(h.lastIDR)
 	h.idrGap = nextIDRGap(h.idrGap, since)
 	gap := h.idrGap
-	if reason == idrNewClient || reason == idrSlower || reason == idrPrefs {
+	if reason == idrNewClient || reason == idrSlower || reason == idrPrefs || reason == idrNet {
 		gap = minIDRInterval // wer neu verbindet, soll nicht auf einen langsamen Client warten
 	}
 	wait := gap - since
@@ -218,6 +225,20 @@ func lower(a, b int) int {
 	return a
 }
 
+func (h *Hub) netChangedLocked(text string) {
+	h.log.Info(text, "stufe", h.net.step, "prozent", netSteps[h.net.step].Percent)
+	for c := range h.clients {
+		c.SendText(h.netMsgLocked())
+	}
+	h.requestIDRLocked(idrNet)
+}
+
+// netMsgLocked sagt dem Browser, wie weit die Qualität wegen des Netzes gesenkt ist.
+func (h *Hub) netMsgLocked() []byte {
+	b, _ := json.Marshal(map[string]any{"type": "net", "percent": netSteps[h.net.step].Percent})
+	return b
+}
+
 // FullRate hebt die Begrenzung wieder auf; wirkt beim nächsten Encoder-Start.
 func (h *Hub) FullRate() {
 	h.mu.Lock()
@@ -261,9 +282,11 @@ func (h *Hub) run(ctx context.Context) {
 	for {
 		start := time.Now()
 		h.mu.Lock()
-		lim := Limits{Prefs: h.prefsLocked(), SlowFPS: slowFPS[h.slow]}
+		step := netSteps[h.net.step]
+		lim := Limits{Prefs: h.prefsLocked(), SlowFPS: slowFPS[h.slow], Percent: step.Percent, Small: step.Small, NetFPS: step.FPS}
+		lim.Full = lim.Full && !step.Sub
 		h.mu.Unlock()
-		h.log.Info("Encoder startet", "444", lim.Full, "mbit", lim.Mbit, "fps", lim.FPS, "gesenkt", lim.SlowFPS)
+		h.log.Info("Encoder startet", "444", lim.Full, "mbit", lim.Mbit, "fps", lim.FPS, "gesenkt", lim.SlowFPS, "prozent", lim.Percent)
 		err := h.runner(ctx, lim, h.onPacket)
 		if ctx.Err() != nil {
 			return
@@ -314,10 +337,19 @@ func (h *Hub) onPacket(p capture.Packet) {
 	binary.BigEndian.PutUint32(msg[10:14], h.seq)
 	copy(msg[HeaderSize:], p.Data)
 	f := &Frame{Key: p.Key, Msg: msg}
+	stalled := false
 	for c := range h.clients {
-		if c.Push(f) {
-			h.requestIDRLocked("Client-Puffer voll, Frames verworfen")
-		}
+		stalled = c.Push(f) || stalled
+	}
+	now := time.Now()
+	switch {
+	case stalled && h.net.congested(now):
+		h.idrGap = 0 // höchstens len(netSteps)-1 Mal: ohne lange Wartezeit umschalten
+		h.netChangedLocked("Netz zu langsam, Qualität gesenkt")
+	case stalled:
+		h.requestIDRLocked("Client-Puffer voll, Frames verworfen")
+	case h.idrTimer == nil && len(h.clients) > 0 && h.net.sent(now, len(msg)):
+		h.netChangedLocked("Netz ruhig, Qualität angehoben")
 	}
 	h.mu.Unlock()
 }

@@ -57,6 +57,8 @@ type Capture struct {
 	DrawMouse bool `yaml:"draw_mouse"`
 	// DupFrames: ddagrab verdoppelt Bilder, um die Framerate zu halten. false = nur echte Änderungen ausgeben.
 	DupFrames bool `yaml:"dup_frames"`
+	// Small verkleinert das Bild auf zwei Drittel (Regelung bei langsamem Netz, keine Einstellung).
+	Small bool `yaml:"-"`
 }
 
 type Encoder struct {

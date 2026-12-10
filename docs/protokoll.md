@@ -140,6 +140,19 @@ Bilder laufen als PNG per HTTP, damit sie den Videostrom nicht aufhalten (höchs
 - Alle Browser an einem Bildschirm teilen sich einen Encoder, deshalb gilt jeweils der sparsamste Wunsch. Ändert sich das Ergebnis, startet der Encoder neu (~350 ms Standbild).
 - Bei „Automatisch“ pausiert der Browser 4:4:4 einen Tag lang, wenn sein Decoder nicht nachkommt.
 
+### Qualität bei langsamem Netz (seit 0.14.0)
+
+| Stufe | Bitrate | Farbe | Auflösung | Bildrate |
+|---|---|---|---|---|
+| 0 | 100 % | 4:4:4, wenn möglich | voll | voll |
+| 1 | 50 % | 4:2:0 | voll | voll |
+| 2 | 25 % | 4:2:0 | voll | voll |
+| 3 | 12 % | 4:2:0 | zwei Drittel | höchstens 20 |
+
+- Auslöser ist der volle Sendepuffer eines Clients. Ein einzelner Stau ändert nichts, ein zweiter innerhalb von 20 s senkt um eine Stufe.
+- Angehoben wird nach 15 s ohne Stau bei stehendem Bild, sonst nach 30 s. Führt das gleich wieder zum Stau, verdoppelt sich die Wartezeit (bis 10 min).
+- Der Server meldet die Stufe mit `{"type":"net","percent":50}`. Alle Browser an einem Bildschirm teilen sich die Stufe.
+
 ## Moduswechsel (seit 0.8.0)
 
 Mit `screens.mode: auto` fragt der Server alle 5 s per DDC/CI, ob ein physischer Monitor eingeschaltet ist. Ändert sich das (zweite Abfrage nach 1 s), trennt er alle Clients. Sie verbinden sich von selbst neu und bekommen den passenden Modus. Im physischen Modus bestimmt der Monitor die Auflösung, `size` ändert nichts.

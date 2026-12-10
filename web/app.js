@@ -29,6 +29,7 @@ let serverVersion = null;
 const homeIdx = Math.max(0, parseInt(new URLSearchParams(location.search).get("screen") || "0", 10) || 0);
 let screenIdx = homeIdx; // der Button "anderer Monitor" wechselt nur dieses Fenster, siehe switchScreen
 let screenInfo = null;
+let netPercent = 100; // Anteil der Bitrate, vom Server bei langsamem Netz gesenkt
 let sentSize = null;
 let resizeTimer = null;
 const RESIZE_DELAY = 1000; // erst nachführen, wenn die Fenstergröße 1 s stabil ist (jede Änderung kostet ~0,7 s Standbild)
@@ -267,11 +268,16 @@ function setMeasure(on) {
   if (on && statsEl.hidden) toggleStats();
 }
 
+// Größe des Windows-Bildschirms. Bei sehr langsamem Netz kommt das Bild kleiner an und wird hier wieder vergrößert.
+function fullSize() {
+  return screenInfo && screenInfo.w > canvas.width ? screenInfo : { w: canvas.width, h: canvas.height };
+}
+
 // 1:1: Ein Bildpixel belegt genau einen Displaypixel, dadurch bleibt Text scharf. Passt das Bild so nicht ins Fenster,
 // wird es wie sonst eingepasst (style.css).
 function layoutCanvas() {
   const s = $("stage"), dpr = window.devicePixelRatio || 1, c = canvas.style;
-  const w = canvas.width / dpr, h = canvas.height / dpr;
+  const size = fullSize(), w = size.w / dpr, h = size.h / dpr;
   const exact = prefs.fit === "exact" && connectMs !== null && w <= s.clientWidth + 1 && h <= s.clientHeight + 1;
   const mid = (free) => `${Math.max(0, Math.floor((free * dpr) / 2) / dpr)}px`; // auf ganze Displaypixel
   c.inset = exact ? `${mid(s.clientHeight - h)} auto auto ${mid(s.clientWidth - w)}` : "";
@@ -391,6 +397,8 @@ function onText(text) {
     screenInfo = m;
     updateScreenUi();
     if (connectMs !== null) setStatus("live", m.count > 1 ? `Live · ${screenLabel()}` : "Live");
+  } else if (m.type === "net") {
+    netPercent = m.percent;
   } else if (m.type === "clip") {
     clipboard.onServer(m);
   } else if (m.type === "error") {
@@ -448,7 +456,7 @@ function updateStats() {
     `${canvas.width}×${canvas.height}  ${streamCfg ? `${streamCfg.codec} ${isFull() ? "4:4:4" : "4:2:0"}` : "–"}`,
     `Schirm   ${screenIdx + 1}/${screenInfo ? screenInfo.count : "–"}  ${screenInfo ? (screenInfo.mode === "virtual" ? `virtuell, ${screenInfo.scale || 100} %` : "physisch") : ""}`,
     `fps      ${st.fps}`,
-    `Bitrate  ${st.mbit.toFixed(1)} Mbit/s`,
+    `Bitrate  ${st.mbit.toFixed(1)} Mbit/s${netPercent < 100 ? `  (Netz: ${netPercent} %)` : ""}`,
     `Latenz   ${st.lat === null ? "–" : st.lat.toFixed(1) + " ms"}  (Server→Anzeige)`,
     `RTT      ${rttMs === null ? "–" : rttMs.toFixed(1) + " ms"}`,
     `Empfang  max Lücke ${st.maxGap.toFixed(0)} ms, >40 ms: ${st.gaps40}`,
@@ -531,6 +539,7 @@ window.addEventListener("drop", (e) => {
   if (files.length) clipboard.dropFiles(files);
 });
 const input = setupInput({
+  fullSize,
   onPaste: clipboard.toServer,
   canvas,
   kbd: $("kbd"),
@@ -592,7 +601,7 @@ function updateSettingsNow() {
   if ($("settings").hidden || !canvas.width) return;
   const r = canvas.getBoundingClientRect();
   const zoomed = Math.round(Math.min(r.width / canvas.width, r.height / canvas.height) * (window.devicePixelRatio || 1) * 100);
-  $("set-now").textContent = `${canvas.width}×${canvas.height}, ${isFull() ? "4:4:4" : "4:2:0"}, ${st.fps} fps, ${st.mbit.toFixed(1)} Mbit/s`
+  $("set-now").textContent = (netPercent < 100 ? `Netz zu langsam: Bitrate auf ${netPercent} % gesenkt\n` : "") + `${canvas.width}×${canvas.height}, ${isFull() ? "4:4:4" : "4:2:0"}, ${st.fps} fps, ${st.mbit.toFixed(1)} Mbit/s`
     + (Math.abs(zoomed - 100) > 1 ? `\nim Fenster auf ${zoomed} % skaliert, dadurch etwas weicher` : "\n1:1, ohne Skalierung");
 }
 function toggleSettings(open) {

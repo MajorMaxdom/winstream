@@ -2,7 +2,7 @@
 
 const MAX_BUFFERED = 256 * 1024; // Mausbewegungen verwerfen, wenn der Socket sich staut
 
-export function setupInput({ canvas, kbd, send: sendNow, buffered, isLive, onPaste }) {
+export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isLive, onPaste }) {
   // Beim Einfügen muss der lokale Text vor Strg+V beim Server sein. Bis der Browser ihn per paste-Event liefert,
   // warten alle Eingaben (auch das Loslassen von Strg) in dieser Schlange.
   // Große Bilder liefert der Browser erst spät. Kommt gar kein Event, wartet das nächste Einfügen nur noch kurz.
@@ -52,7 +52,8 @@ export function setupInput({ canvas, kbd, send: sendNow, buffered, isLive, onPas
   function videoScale() {
     const r = canvas.getBoundingClientRect();
     if (!canvas.width || !r.width) return 1;
-    return 1 / Math.min(r.width / canvas.width, r.height / canvas.height);
+    const s = fullSize();
+    return 1 / Math.min(r.width / s.w, r.height / s.h);
   }
 
   function sendMove(e) {

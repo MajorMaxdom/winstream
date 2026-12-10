@@ -116,3 +116,17 @@ Testbild 1920×1200 mit farbigem Text, kodiert mit den Einstellungen des Streams
 - Server allein (latbench, 60 fps): p50 26 bis 27 ms bei beiden, 11,7 statt 6,9 Mbit/s.
 - Edge auf der VM dekodiert 4:4:4 nur per Software: 5 bis 6 statt 2 bis 3 ms pro Bild. Der Ubuntu-Client ist noch nicht gemessen.
 - Zweite Ursache für weiche Schrift: 1920×1200 in einem größeren Fenster wird skaliert. Abhilfe: Bildgröße „1:1“ oder virtuelle Monitore (immer 1:1).
+
+## Langsames Netz (0.14.0, 10.12.2026)
+
+`nettest -plan "0:5,15:20,4:20,0:80"`, videoähnlicher Inhalt über den ganzen Bildschirm, 1920×1200:
+
+| Leitung | Stufe | fps | Daten | Alter der Bilder (p50) |
+|---|---|---|---|---|
+| frei | 100 % | ~60 | 18 bis 20 Mbit/s | 0 ms |
+| 15 Mbit/s | 50 % (nach 2 s) | 48 bis 64 | 8 bis 10 Mbit/s | 4 bis 59 ms |
+| 4 Mbit/s | 12 % (nach etwa 1 s) | 19 bis 22 | 2,5 Mbit/s | 6 bis 24 ms, nach dem Einschwingen meist 10 bis 15 ms |
+
+- NVENC hält die Bitrate bei 4:4:4 nicht immer ein: videoähnliches Testbild 46 statt 20 Mbit/s, mit 4:2:0 21 Mbit/s. Deshalb fällt bei einem Stau zuerst die volle Farbe weg.
+- Reines Rauschen lässt sich auch auf der kleinsten Stufe nicht unter ~23 Mbit/s (60 fps) bringen. Dann hilft auch die Regelung nicht, das Bild bleibt stehen.
+- Nicht geprüft: die kleinste Stufe im Browser (dort wird das Bild wieder auf volle Größe gezogen).

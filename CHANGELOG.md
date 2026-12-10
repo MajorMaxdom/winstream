@@ -2,6 +2,15 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.14.0] - 2026-12-10
+
+### Neu
+- Dynamische Bitrate und Auflösung: Kommt das Netz nicht mit, sinkt die Qualität in drei Stufen (50, 25, 12 %) und steigt danach von selbst wieder. Das Einstellungsfenster zeigt eine Absenkung an
+- `server/cmd/nettest`: Empfang über eine künstlich gedrosselte Verbindung
+
+### Behoben
+- Farben im verkleinerten Bild (`capture.width`) waren leicht falsch
+
 ## [0.13.0] - 2026-12-10
 
 ### Neu

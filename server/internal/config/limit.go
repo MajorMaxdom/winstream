@@ -25,6 +25,16 @@ func (c *Config) SetBitrate(mbit int) {
 	c.Encoder.Bufsize = fmt.Sprintf("%dk", mbit*250)
 }
 
+// Throttle senkt Bitrate und Puffer auf percent Prozent. Der kleinere Puffer hält auch die Keyframes klein.
+func (c *Config) Throttle(percent int) {
+	if percent <= 0 || percent >= 100 {
+		return
+	}
+	f := float64(percent) / 100
+	c.Encoder.Bitrate = scaleRate(c.Encoder.Bitrate, f)
+	c.Encoder.Bufsize = scaleRate(c.Encoder.Bufsize, f)
+}
+
 func scaleRate(s string, f float64) string {
 	unit := 1.0
 	num := s
