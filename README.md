@@ -8,7 +8,7 @@ Selbst gehostetes, latenzarmes Remote-Desktop für Windows Server 2025: Der Desk
 - Etappe 3 erfüllt: 1080p60 mit 31 ms (p50) und 38 ms (p95) bis zum Canvas, CPU unter 15 %, siehe [docs/messung.md](docs/messung.md)
 - Etappe 4 abgeschlossen: Passwort, Origin-Prüfung, Zugriff nur aus dem LAN (Firewall). Betrieb hinter Caddy ist möglich, wird aber nicht genutzt ([docs/caddy.md](docs/caddy.md))
 - Etappe 5: Zwischenablage (Text, Bilder, Dateien), mehrere Monitore, volle Farbauflösung, Einstellungsfenster, dynamische Bitrate und Auflösung
-- Etappe 6: Ton läuft, auch bei ausgeschalteten Monitoren. Offen: Lippensynchronität prüfen; Ton bei stromlosen oder abgesteckten Monitoren ungeprüft
+- Etappe 6: Ton läuft, auch bei ausgeschalteten Monitoren. Offen: Lippensynchronität prüfen; Ton nach VM-Neustart bei ausgeschalteten Monitoren und nach Stromausfall (siehe Testplan in [docs/messung.md](docs/messung.md))
 - **Passwort setzen:** `.\scripts\set-password.ps1` (ohne Passwort ist der Desktop für alle im LAN offen)
 
 ## Voraussetzungen

@@ -137,3 +137,11 @@ Testbild 1920×1200 mit farbigem Text, kodiert mit den Einstellungen des Streams
 - Edge auf der VM, Testton: 0 Aussetzer in je 12 s, Puffer 42 bis 49 ms bei 40 ms Ziel. Auf dem Ubuntu-Client und mit echtem Film (Lippensynchronität) noch nicht geprüft.
 - Alter des hörbaren Tons 77 bis 87 ms, Bild 3 bis 4 ms (beides ab Ankunft vom Encoder auf dem Server): Der Ton liegt rund 80 ms hinter dem Bild. Später Ton fällt erfahrungsgemäß erst ab etwa 100 ms auf.
 - Beide Lenovos über winstream ausgeschaltet (antworten nicht mehr auf DDC/CI): Windows behält ihre Audioausgänge aktiv, ein leiser Testton kommt in der Aufnahme an (3,98 s von 4 s). Ein virtuelles Audiogerät ist dafür nicht nötig. Nicht geprüft: Monitore stromlos oder abgesteckt, Neustart der VM bei ausgeschalteten Monitoren.
+
+### Testplan: Ton und Monitore nach Neustart
+
+Monitore und Proxmox-Host hängen an derselben Steckdose: Stromlos sind die Monitore nur zusammen mit dem Host.
+
+1. **VM-Neustart bei ausgeschalteten Monitoren** (begonnen am 10.12.2026 ab 18:45). Prüfen: winstream startet von selbst, Modus `virtual`, beide Audioausgänge `State=1`, Testton kommt an (`WINSTREAM_AUDIO=1 go test -run TestLiveCapture ./internal/audio`).
+2. **Monitore stromlos oder abgesteckt** (geplant für den 11.12.2026, Nutzer vor Ort). Prüfen: Verschwinden die Audioausgänge, und kommt der Ton nach dem Wiedereinstecken ohne Neustart von winstream zurück?
+3. **Host und Monitore gemeinsam stromlos** (Nutzer entscheidet, ob und wann). Prüfen: In welchem Zustand kommen die Monitore zurück, erkennt winstream ihn richtig, ist der Ton da?
