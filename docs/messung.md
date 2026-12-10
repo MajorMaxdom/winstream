@@ -89,3 +89,13 @@ Steht das Bild still, kommen die verdoppelten Bilder stoßweise an (Lücken bis 
 - Das Gerät im Geräte-Manager zu deaktivieren hilft nicht: Windows legt dann eine Ersatzanzeige an, die genauso bremst.
 - Windows speichert die Anordnung pro Kombination von Monitoren. Ob die Anzeige mit virtuellen Monitoren wieder auftaucht, ist noch zu prüfen. Endgültig: in Proxmox `vga: none`.
 - Wahrscheinlich war sie auch der Grund für die ~35 Bilder/s der virtuellen Monitore bei 60 Hz. Ohne sie könnten dort 60 Hz reichen (nicht geprüft).
+
+**Nach dem Entfernen der Proxmox-Anzeige (`vga: none`, 10.12.2026, 11:00):** Windows sieht nur noch die P620 und SudoVDA. Server allein, Aufnahme 60 fps:
+
+| Monitor | neue Bilder/s | p50 | p95 |
+|---|---|---|---|
+| Lenovo 1 / 2 (60 Hz) | 60 / 57 | 27 / 26 ms | 34 / 35 ms |
+| virtuell, 60 Hz | 57 | 27 ms | 35 ms |
+| virtuell, 120 Hz | 58 | 16 ms | 20 ms |
+
+Die Proxmox-Anzeige war also auch der Grund für die ~35 Bilder/s bei 60 Hz. `screens.refresh: 120` bleibt trotzdem, wegen der 11 ms. Der virtuelle Testmonitor stand neben den Lenovos, war also nicht Hauptbildschirm. Die Last wurde nicht verglichen.

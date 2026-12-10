@@ -83,7 +83,7 @@ func Default() Config {
 		// NVENC verteilt das Budget nach der Nenn-Framerate (120): 40M nominal entspricht ~42 KB pro Frame,
 		// real höchstens ~20-25 Mbit/s, bei ruhigem Bild viel weniger (VBR).
 		Encoder: Encoder{Preset: "p1", Tune: "ull", RC: "vbr", Bitrate: "40M", Bufsize: "5M", GOP: 600},
-		// Virtuelle Monitore: Bei 60 Hz setzt Windows nur ~35 neue Bilder/s zusammen, bei 120 Hz stabil 120. Der Stream
+		// Virtuelle Monitore: 120 Hz spart gegenüber 60 Hz rund 11 ms, weil Windows neue Bilder früher zusammensetzt. Der Stream
 		// nimmt davon 60, mehr schaffen die Decoder im Browser nicht ohne Stau. Messwerte: docs/messung.md.
 		Screens: Screens{Mode: "auto", Max: 2, Refresh: 120, Framerate: 60, Idle: 15, HiDPI: true, MaxPixels: 2560 * 1440},
 	}
