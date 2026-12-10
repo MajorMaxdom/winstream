@@ -178,6 +178,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	readerDone := make(chan struct{})
 	defer func() { <-readerDone }() // läuft vor in.Release: keine Eingabe mehr nach dem Loslassen
 	var stopAudio func()
+	paused := false // der Browser zeigt die Seite gerade nicht an
 	go func() {
 		defer close(readerDone)
 		defer cancel()
@@ -252,6 +253,19 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 						hub.RequestIDR("Browser: " + m.Code)
 					}
 				}
+			case "visible":
+				if hub == nil || paused == !m.Down {
+					continue
+				}
+				// Aus Sicht des Encoders geht und kommt der Client; der Bildschirm bleibt angemeldet (kein Detach).
+				if paused = !m.Down; paused {
+					hub.Remove(c)
+					c.WantKey()
+				} else {
+					hub.Add(c)
+				}
+				s.viewers.update(func() { vw.paused = paused })
+				log.Info("Fenster sichtbar", "ja", m.Down)
 			case "settings":
 				if hub != nil {
 					log.Info("Einstellungen", "werte", fmt.Sprintf("%+v", m.Prefs), "grund", m.Code)

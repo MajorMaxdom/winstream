@@ -65,6 +65,7 @@ Mit `screens.hidpi` rendert der virtuelle Monitor in Display-Pixeln (CSS × dpr,
 `{"type":"text","text":"äb€"}` tippt Unicode-Text unabhängig vom Tastaturlayout (KEYEVENTF_UNICODE), für Bildschirmtastaturen von Handys, die keine Tastencodes liefern. `\n` wird zu Enter, `\t` zu Tab. Höchstens 4096 Bytes pro Nachricht.
 
 - `{"type":"idr","code":"<Grund>"}`: Keyframe anfordern, nach einem Decoderfehler oder bei dauerhaftem Rückstau
+- `{"type":"visible","down":false}`: Seite nicht sichtbar, keine Bilder mehr schicken (Ton läuft weiter); `true` nimmt den Strom mit einem Keyframe wieder auf (seit 0.18.0)
 - `{"type":"ping","t":<µs>}`: Zeitabgleich
 
 ### Eingabe (seit 0.2.0)

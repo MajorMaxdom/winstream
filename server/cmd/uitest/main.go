@@ -177,7 +177,7 @@ func run(target, authFile, browser, shot string) error {
 		if !bytes.HasSuffix([]byte(s), []byte("ALLE OK")) {
 			return fmt.Errorf("Bedientest nicht bestanden")
 		}
-	case <-time.After(60 * time.Second):
+	case <-time.After(90 * time.Second):
 		return fmt.Errorf("keine Antwort vom Browser")
 	}
 	if shot != "" {

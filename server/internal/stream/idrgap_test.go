@@ -114,3 +114,34 @@ func TestPrefs(t *testing.T) {
 	h.Remove(b)
 	check("zweiter weg", Prefs{Mbit: 10}, 5)
 }
+
+// Ein pausierter Client (Tab im Hintergrund) darf nicht als "keine Bilder" gelten und beginnt danach mit einem Keyframe.
+func TestPausedClient(t *testing.T) {
+	h := NewHub(slog.New(slog.DiscardHandler), func(ctx context.Context, _ Limits, _ func(capture.Packet)) error {
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	c := NewClient()
+	h.Add(c)
+	c.Push(&Frame{Key: true})
+	c.Push(&Frame{})
+	time.Sleep(20 * time.Millisecond)
+	if !h.Stalled(10 * time.Millisecond) {
+		t.Error("wartender Client ohne Bilder nicht erkannt")
+	}
+	h.Remove(c)
+	c.WantKey()
+	if h.Stalled(0) {
+		t.Error("pausierter Client gilt als wartend")
+	}
+	h.Add(c)
+	if h.Stalled(time.Second) {
+		t.Error("gleich nach der Rückkehr schon als wartend gewertet")
+	}
+	c.Push(&Frame{})
+	if c.Push(&Frame{Key: true}); len(c.queue) != 1 || !c.queue[0].Key {
+		t.Errorf("Warteschlange %v, erwartet nur den Keyframe", len(c.queue))
+	}
+	h.Remove(c)
+	h.Stop()
+}

@@ -2,9 +2,13 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [0.18.0] - 2026-12-10
+
+### Behoben
+- Ein Tab im Hintergrund galt als überlastet und senkte die Bildrate dauerhaft auf 30
 
 ### Neu
+- Ist die Seite 10 s lang nicht sichtbar, pausiert das Bild (Ton läuft weiter). Schaut niemand sonst zu, hält auch der Encoder an. Beim Zurückkehren geht es mit voller Bildrate weiter
 - `install.ps1` richtet nach Rückfrage auch den Treiber für virtuelle Monitore (`install-sudovda.ps1`) und die automatische Windows-Anmeldung (`set-autologon.ps1`) ein
 
 ## [0.17.0] - 2026-12-10

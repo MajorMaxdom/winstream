@@ -367,6 +367,10 @@ function onVideo(buf) {
     // Decoder kommt dauerhaft nicht hinterher: verwerfen statt Latenz aufbauen.
     // Kurze Bündel (Netz-Jitter) bauen sich von selbst ab und dürfen keinen IDR auslösen,
     // denn der kostet ~350 ms Standbild.
+    if (document.hidden) { // Browser bremsen Tabs im Hintergrund: kein Grund, die Bildrate dauerhaft zu senken
+      setPaused(true);
+      return;
+    }
     reportOverload();
     if (isFull() && prefs.color === "auto") pauseFullColor("Decoder-Rückstau");
     else requestIdr("Decoder-Rückstau");
@@ -458,7 +462,26 @@ function retryNow() {
   connect();
 }
 window.addEventListener("online", retryNow);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) retryNow(); });
+
+// Sieht niemand hin (Tab im Hintergrund, Fenster minimiert), schickt der Server nach kurzer Zeit keine Bilder mehr, nur
+// noch Ton. Beim Zurückkehren startet der Encoder neu (rund eine halbe Sekunde), deshalb nicht bei jedem kurzen Tabwechsel.
+const PAUSE_AFTER_MS = 10000;
+let paused = false, pauseTimer = 0;
+function setPaused(on) {
+  if (paused === on) return;
+  paused = on;
+  waitKey = true;
+  send({ type: "visible", down: !on });
+}
+document.addEventListener("visibilitychange", () => {
+  clearTimeout(pauseTimer);
+  if (document.hidden) {
+    pauseTimer = setTimeout(() => setPaused(true), PAUSE_AFTER_MS);
+  } else {
+    setPaused(false);
+    retryNow();
+  }
+});
 
 function connect() {
   retryTimer = 0;
@@ -475,6 +498,7 @@ function connect() {
     setStatus("connecting", "Warte auf Bild…");
     send({ type: "ping", t: nowUs() });
     sendSize(true); // meldet den Bildschirm an; virtuelle Monitore entstehen in dieser Größe
+    if (paused) send({ type: "visible", down: false });
     audio.onOpen();
   };
   ws.onmessage = (ev) => {

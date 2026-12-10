@@ -68,6 +68,22 @@
       if (!good) fail++;
       log.push(`${good ? "ok    " : "FEHLER"} ${a}  |  ${$("stats").textContent.match(/^Latenz.*$/m)[0]}`);
     }
+    { // Tab im Hintergrund: Bilder hören auf und kommen beim Zurückkehren wieder
+      const hide = (v) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); };
+      const waitFps = async (name, test) => {
+        const t = performance.now();
+        const fps = () => +($("stats").textContent.match(/^fps +(\d+)/m) || [0, -1])[1];
+        while (!test(fps()) && performance.now() - t < 20000) await sleep(50);
+        const ok = test(fps());
+        if (!ok) fail++;
+        log.push(`${ok ? "ok    " : "FEHLER"} ${name}: ${fps()} fps nach ${((performance.now() - t) / 1000).toFixed(1)} s`);
+      };
+      hide(true);
+      await waitFps("im Hintergrund", (f) => f === 0);
+      await sleep(12000); // der Encoder hält 10 s nach dem letzten Zuschauer an
+      hide(false);
+      await waitFps("wieder sichtbar", (f) => f > 40);
+    }
     localStorage.clear();
   } catch (e) { fail++; log.push(`FEHLER ${e.stack}`); }
   log.push(fail ? `${fail} FEHLER` : "ALLE OK");
