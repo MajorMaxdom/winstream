@@ -36,8 +36,11 @@ type Server struct {
 	Audio    *audio.Streamer      // nil = kein Ton
 	Auth     *auth.Auth
 	Health   func() health.Report
+	Started  time.Time
 	// TrustedProxies: nur von diesen Adressen gilt X-Forwarded-For.
 	TrustedProxies []netip.Prefix
+
+	viewers viewers
 }
 
 func (s *Server) Handler() http.Handler {
@@ -72,17 +75,6 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		h.ServeHTTP(w, r)
 	})
-}
-
-// handleHealth ist ohne Anmeldung erreichbar und verrät deshalb nur den Zustand, keine Version und keine Namen.
-func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
-	r := s.Health()
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	if r.Status != health.OK {
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}
-	_, _ = w.Write(append(jsonMsg(r), '\n'))
 }
 
 const writeTimeout = 3 * time.Second
@@ -122,6 +114,11 @@ func jsonMsg(v any) []byte {
 	return b
 }
 
+func jsonIndent(v any) []byte {
+	b, _ := json.MarshalIndent(v, "", "  ")
+	return b
+}
+
 func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
@@ -137,6 +134,8 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	c := stream.NewClient()
 	log := s.Log.With("remote", r.RemoteAddr, "screen", idx)
 	log.Info("Client verbunden")
+	vw := newViewer(c, idx, r, start)
+	defer s.viewers.add(vw)()
 	var in *input.Session
 	if s.NewInput != nil {
 		in = s.NewInput(func() (display.Rect, error) { return s.Screens.Rect(idx) })
@@ -171,7 +170,8 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			hub.Remove(c)
 			s.Screens.Detach(idx, changed)
 		}
-		log.Info("Client getrennt", "dauer", time.Since(start).Round(time.Second), "gesendet", c.Sent, "verworfen", c.Dropped)
+		sent, dropped := c.Counts()
+		log.Info("Client getrennt", "dauer", time.Since(start).Round(time.Second), "gesendet", sent, "verworfen", dropped)
 	}()
 
 	// Lesen: Steuernachrichten und Eingaben vom Browser.
@@ -211,6 +211,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			}
 			switch m.Type {
 			case "size":
+				s.viewers.update(func() { vw.window = fmt.Sprintf("%dx%d@%g", m.W, m.H, m.DPR) })
 				if hub == nil {
 					h, info, ch, err := s.Screens.Attach(idx, m.W, m.H, m.DPR, m.Zoom)
 					if err != nil {
@@ -271,6 +272,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 						c.PushAudio(stream.AudioMessage(seq, opus))
 					})
 				}
+				s.viewers.update(func() { vw.audio = m.Down })
 				log.Info("Ton", "an", m.Down)
 			case "measure":
 				if m.Down != measuring {

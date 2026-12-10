@@ -513,6 +513,32 @@ func (m *Manager) Stalled() bool {
 	return false
 }
 
+// Status beschreibt einen Bildschirm für /healthz.
+type Status struct {
+	Screen int    `json:"screen"`
+	Name   string `json:"name"`
+	Size   string `json:"size"`
+	Scale  int    `json:"scale,omitempty"` // Windows-Skalierung in Prozent (virtuell)
+	stream.Status
+}
+
+// Status liefert den Modus ("idle" ohne Sitzung) und alle Bildschirme, die gerade jemand sieht.
+func (m *Manager) Status() (mode string, list []Status) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	list = []Status{}
+	if m.mode == "" {
+		return "idle", list
+	}
+	for _, s := range m.slots {
+		if s.refs > 0 {
+			in := m.infoLocked(s)
+			list = append(list, Status{s.idx + 1, in.Name, fmt.Sprintf("%dx%d", in.W, in.H), in.Scale, s.hub.Status()})
+		}
+	}
+	return m.mode, list
+}
+
 // Users meldet, wie viele Clients den Bildschirm gerade benutzen.
 func (m *Manager) Users(idx int) int {
 	m.mu.Lock()

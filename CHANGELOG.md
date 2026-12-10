@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.17.0] - 2026-12-10
+
+### Neu
+- `/healthz` zeigt Angemeldeten alle Einzelheiten: Version, Laufzeit, Modus, Bildschirme (Größe, Bilder/s, Mbit/s, Farbe, Qualität) und verbundene Browser (Adresse, Dauer, Ton, gesendete und verworfene Bilder). Ohne Anmeldung bleibt es beim Zustand
+
 ## [0.16.0] - 2026-12-10
 
 ### Neu

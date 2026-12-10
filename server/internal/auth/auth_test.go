@@ -134,3 +134,25 @@ func TestLockoutParallel(t *testing.T) {
 		t.Fatalf("%d Passwörter geprüft, erwartet höchstens %d", n, freeFails+1)
 	}
 }
+
+// /healthz zeigt Einzelheiten nur Angemeldeten.
+func TestAuthorized(t *testing.T) {
+	a, _, h := setup(t, "richtig-langes-passwort")
+	r := httptest.NewRequest("GET", "/healthz", nil)
+	if a.Authorized(r) {
+		t.Error("ohne Cookie angemeldet")
+	}
+	ck := login(h, "richtig-langes-passwort").Result().Cookies()[0]
+	r.AddCookie(ck)
+	if !a.Authorized(r) {
+		t.Error("mit Cookie nicht angemeldet")
+	}
+	bad := httptest.NewRequest("GET", "/healthz", nil)
+	bad.AddCookie(&http.Cookie{Name: CookieName, Value: ck.Value + "x"})
+	if a.Authorized(bad) {
+		t.Error("gefälschtes Cookie akzeptiert")
+	}
+	if off, _, _ := setup(t, ""); !off.Authorized(bad) {
+		t.Error("ohne Passwort ist alles offen")
+	}
+}

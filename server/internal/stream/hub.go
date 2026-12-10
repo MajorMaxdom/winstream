@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"log/slog"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -62,6 +63,43 @@ type Limits struct {
 	NetFPS  int  // > 0: Bildrate wegen des Netzes begrenzt, ohne die Bitrate weiter zu senken
 }
 
+// rate zählt Bilder und Daten in Fenstern von einer Sekunde.
+type rate struct {
+	start         time.Time
+	frames, bytes int
+	fps, mbit     float64
+}
+
+func (r *rate) add(now time.Time, size int) {
+	if d := now.Sub(r.start); d >= time.Second {
+		r.fps, r.mbit = float64(r.frames)/d.Seconds(), float64(r.bytes)*8/1e6/d.Seconds()
+		r.start, r.frames, r.bytes = now, 0, 0
+	}
+	r.frames++
+	r.bytes += size
+}
+
+// Status beschreibt den laufenden Strom eines Bildschirms.
+type Status struct {
+	FPS     float64 `json:"fps"`
+	Mbit    float64 `json:"mbit"`
+	Color   string  `json:"color"`   // 4:4:4 | 4:2:0
+	Quality int     `json:"quality"` // Prozent, gesenkt bei langsamem Netz
+}
+
+func (h *Hub) Status() Status {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s := Status{Color: "4:2:0", Quality: netSteps[h.net.step].Percent}
+	if h.cfgFull {
+		s.Color = "4:4:4"
+	}
+	if time.Since(h.rate.start) < 3*time.Second { // sonst kommt gerade nichts
+		s.FPS, s.Mbit = math.Round(h.rate.fps), math.Round(h.rate.mbit*10)/10
+	}
+	return s
+}
+
 // Runner startet einen Encoder-Lauf; er endet, wenn ctx beendet wird.
 type Runner func(ctx context.Context, lim Limits, onPacket func(capture.Packet)) error
 
@@ -75,6 +113,7 @@ type Hub struct {
 	cfgFull  bool // cfgMsg beschreibt einen 4:4:4-Strom
 	gen      int
 	seq      uint32
+	rate     rate
 	lastPkt  time.Time          // letztes Bild des Encoders (oder Beginn des Wartens darauf)
 	cancel   context.CancelFunc // laufender Encoder
 	running  bool
@@ -346,6 +385,7 @@ func (h *Hub) onPacket(p capture.Packet) {
 	binary.BigEndian.PutUint64(msg[2:10], uint64(time.Now().UnixMicro()))
 	h.mu.Lock()
 	h.lastPkt = time.Now()
+	h.rate.add(h.lastPkt, len(msg))
 	h.seq++
 	binary.BigEndian.PutUint32(msg[10:14], h.seq)
 	copy(msg[HeaderSize:], p.Data)

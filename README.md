@@ -2,7 +2,7 @@
 
 Selbst gehostetes, latenzarmes Remote-Desktop für Windows Server 2025: Der Desktop wird per NVENC kodiert und über einen WebSocket in den Browser gestreamt (WebCodecs). Eine Client-Installation ist nicht nötig.
 
-## Stand: 0.16.0, Etappe 7 gebaut, letzte Prüfungen in [TODO.md](TODO.md)
+## Stand: 0.17.0, Etappe 7 gebaut, letzte Prüfungen in [TODO.md](TODO.md)
 
 - Etappen 1 und 2 laufen: Bild, Eingabe, virtuelle Monitore in Fenstergröße, zweiter Bildschirm, Touch
 - Etappe 3 erfüllt: 1080p60 mit 31 ms (p50) und 38 ms (p95) bis zum Canvas, CPU unter 15 %, siehe [docs/messung.md](docs/messung.md)
@@ -38,7 +38,21 @@ Beim Aktualisieren läuft die alte Version weiter, bis die neue gebaut und getes
 - Aufgabe `winstream` in der Aufgabenplanung: `Stop-ScheduledTask winstream`, `Start-ScheduledTask winstream`
 - Log: `data\winstream.log`
 - `https://<IP>:8443/healthz` (ohne Anmeldung) antwortet mit 200 und `{"status":"ok"}`, sonst mit 503 und dem Grund: `session` (RDP verbunden, gesperrt oder UAC-Dialog), `gpu`, `stream` (keine Bilder)
+- Wer angemeldet ist, sieht dort auch Version, Laufzeit, Bildschirme, Bildrate, Bitrate und verbundene Browser
 - Der Aufpasser prüft alle 10 s und startet nach drei Fehlschlägen neu. Bei `session` und `gpu` nicht, dort hilft kein Neustart
+
+### Eigenes Zertifikat
+
+In `config.yaml` eintragen, dann `Stop-ScheduledTask winstream; Start-ScheduledTask winstream`:
+
+```yaml
+tls:
+  mode: "file"
+  cert: "data/server.crt"   # PEM, mit Zwischenzertifikaten
+  key: "data/server.key"    # PEM, ohne Passwort
+```
+
+Das Zertifikat wird beim Start gelesen. Nach einer Erneuerung winstream neu starten.
 
 ## Von Hand bauen und starten
 

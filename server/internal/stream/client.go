@@ -36,6 +36,13 @@ func (c *Client) signal() {
 	}
 }
 
+// Counts liefert die Zahl der gesendeten und verworfenen Bilder.
+func (c *Client) Counts() (sent, dropped uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Sent, c.Dropped
+}
+
 // Push übergibt einen Frame. Rückgabe true: Der Client hat Frames verloren und braucht einen IDR.
 func (c *Client) Push(f *Frame) (needIDR bool) {
 	c.mu.Lock()

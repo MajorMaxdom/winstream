@@ -141,6 +141,20 @@ func LocalToken(path string) (string, error) {
 	return f.token(time.Now()), nil
 }
 
+// Authorized meldet, ob die Anfrage angemeldet ist (oder kein Passwort gesetzt ist).
+func (a *Auth) Authorized(r *http.Request) bool {
+	f, err := a.load()
+	if err != nil {
+		return false
+	}
+	return f == nil || f.validRequest(r)
+}
+
+func (f *file) validRequest(r *http.Request) bool {
+	c, err := r.Cookie(CookieName)
+	return err == nil && f.valid(c.Value, time.Now())
+}
+
 // Middleware lässt nur angemeldete Anfragen durch. open sind Pfade ohne Anmeldung.
 func (a *Auth) Middleware(next http.Handler, open ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -160,7 +174,7 @@ func (a *Auth) Middleware(next http.Handler, open ...string) http.Handler {
 				return
 			}
 		}
-		if c, err := r.Cookie(CookieName); err == nil && f.valid(c.Value, time.Now()) {
+		if f.validRequest(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
