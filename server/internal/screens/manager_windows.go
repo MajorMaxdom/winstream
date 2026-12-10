@@ -82,7 +82,7 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 	for i := range cfg.Screens.Max {
 		s := &slot{idx: i}
 		hlog := log.With("screen", i)
-		s.hub = stream.NewHub(hlog, func(ctx context.Context, onPacket func(capture.Packet)) error {
+		s.hub = stream.NewHub(hlog, func(ctx context.Context, maxFPS int, onPacket func(capture.Packet)) error {
 			a, out, virtual, err := m.output(i)
 			if err != nil {
 				return err
@@ -92,6 +92,7 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 			if virtual { // Auflösung folgt schon dem Fenster, nicht skalieren
 				c.Capture.Width, c.Capture.Height = 0, 0
 			}
+			c.LimitFPS(maxFPS)
 			return capture.Run(ctx, c, a, hlog, onPacket)
 		})
 		m.slots = append(m.slots, s)
@@ -411,6 +412,7 @@ func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64, zoom
 	}
 	m.pauseAll()
 	defer m.resumeAll()
+	s.hub.FullRate() // andere Größe, andere Last
 	if s.virt != nil {
 		m.removeVirtualLocked(s)
 	}

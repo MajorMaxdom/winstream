@@ -25,7 +25,7 @@ func TestNextIDRGap(t *testing.T) {
 // Pause muss warten, bis der Encoder wirklich beendet ist, und nie dürfen zwei gleichzeitig laufen.
 func TestPauseAndNoOverlap(t *testing.T) {
 	var active, starts atomic.Int32
-	h := NewHub(slog.New(slog.DiscardHandler), func(ctx context.Context, _ func(capture.Packet)) error {
+	h := NewHub(slog.New(slog.DiscardHandler), func(ctx context.Context, _ int, _ func(capture.Packet)) error {
 		if active.Add(1) > 1 {
 			t.Error("zwei Encoder gleichzeitig")
 		}
@@ -57,5 +57,26 @@ func TestPauseAndNoOverlap(t *testing.T) {
 	h.Resume()
 	if active.Load() != 0 {
 		t.Fatal("ohne Clients darf Resume nicht starten")
+	}
+}
+
+// Ein überlasteter Browser senkt die Bildrate stufenweise, danach bleibt es bei der niedrigsten Stufe.
+func TestOverloaded(t *testing.T) {
+	var last atomic.Int32
+	h := NewHub(slog.New(slog.DiscardHandler), func(ctx context.Context, fps int, _ func(capture.Packet)) error {
+		last.Store(int32(fps))
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	c := NewClient()
+	h.Add(c)
+	defer h.Stop()
+	for _, want := range []int32{30, 20, 20} {
+		h.Overloaded()
+		h.Overloaded() // zweite Meldung während des Wartens darf keine Stufe kosten
+		time.Sleep(minIDRInterval + 100*time.Millisecond)
+		if got := last.Load(); got != want {
+			t.Fatalf("Bildrate %d, erwartet %d", got, want)
+		}
 	}
 }

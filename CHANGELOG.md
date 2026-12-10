@@ -2,6 +2,12 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.5.2] - 2026-12-10
+
+### Geändert
+- Kommt der Decoder des Browsers nicht nach, senkt der Server die Bildrate dieses Bildschirms (30, dann 20 fps), statt nur den Encoder neu zu starten. Nach Neuladen oder Größenänderung gilt wieder die volle Rate.
+- Der Browser meldet bei Überlast Diagnosewerte ins Server-Log
+
 ## [0.5.1] - 2026-12-10
 
 ### Behoben

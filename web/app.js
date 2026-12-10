@@ -111,6 +111,19 @@ function openNextScreen() {
   window.open(`${location.pathname}?screen=${next}`, `winstream-screen-${next}`, "popup,width=1280,height=800");
 }
 
+// Diagnose fürs Server-Log: Wie schnell dekodiert dieser Browser, und mit welcher Hardware?
+async function reportOverload() {
+  const r = {
+    kind: "überlastet", w: canvas.width, h: canvas.height, outFrames: st.frames, queue: decoder.decodeQueueSize,
+    decMs: st.decN ? Math.round(st.decSum / st.decN) : null, hidden: document.hidden, hwDecode: null, ua: navigator.userAgent.slice(0, 120),
+  };
+  try {
+    const s = await VideoDecoder.isConfigSupported({ codec: streamCfg.codec, hardwareAcceleration: "prefer-hardware", codedWidth: r.w, codedHeight: r.h });
+    r.hwDecode = s.supported;
+  } catch { /* nur Diagnose */ }
+  send({ type: "report", text: JSON.stringify(r) });
+}
+
 function requestIdr(reason) {
   st.idr++;
   waitKey = true;
@@ -259,6 +272,7 @@ function onVideo(buf) {
     // Decoder kommt dauerhaft nicht hinterher: verwerfen statt Latenz aufbauen.
     // Kurze Bündel (Netz-Jitter) bauen sich von selbst ab und dürfen keinen IDR auslösen,
     // denn der kostet ~350 ms Standbild.
+    reportOverload();
     requestIdr("Decoder-Rückstau");
     return;
   }

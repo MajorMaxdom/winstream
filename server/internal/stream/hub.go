@@ -34,8 +34,8 @@ type StreamConfig struct {
 	Gen         int    `json:"gen"`
 }
 
-// Runner startet einen Encoder-Lauf; er endet, wenn ctx beendet wird.
-type Runner func(ctx context.Context, onPacket func(capture.Packet)) error
+// Runner startet einen Encoder-Lauf; er endet, wenn ctx beendet wird. maxFPS > 0 begrenzt die Bildrate.
+type Runner func(ctx context.Context, maxFPS int, onPacket func(capture.Packet)) error
 
 type Hub struct {
 	log    *slog.Logger
@@ -52,6 +52,7 @@ type Hub struct {
 	done     chan struct{} // geschlossen, wenn der letzte Encoder-Lauf wirklich beendet ist
 	idrGap   time.Duration // aktueller Mindestabstand für IDR-Neustarts
 	lastIDR  time.Time
+	slow     int // Index in slowFPS: so weit ist die Bildrate wegen eines überlasteten Browsers gesenkt
 	idrTimer *time.Timer
 	stopTmr  *time.Timer
 }
@@ -67,13 +68,21 @@ const (
 	maxIDRInterval = 12 * time.Second
 	idrCalm        = 20 * time.Second
 	idrNewClient   = "neuer Client"
+	idrSlower      = "niedrigere Bildrate"
 	idleStop       = 10 * time.Second
 )
+
+// slowFPS sind die Stufen der Bildrate (0 = wie konfiguriert). Meldet der Browser, dass sein Decoder nicht
+// nachkommt, hilft ein neuer Keyframe allein nicht: Der Rückstand entsteht sofort wieder.
+var slowFPS = []int{0, 30, 20}
 
 // Add registriert einen Client. Läuft der Encoder schon, wird ein IDR angefordert.
 func (h *Hub) Add(c *Client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if len(h.clients) == 0 {
+		h.slow = 0 // neuer Versuch mit voller Bildrate
+	}
 	h.clients[c] = struct{}{}
 	if h.stopTmr != nil {
 		h.stopTmr.Stop()
@@ -125,7 +134,7 @@ func (h *Hub) requestIDRLocked(reason string) {
 	since := time.Since(h.lastIDR)
 	h.idrGap = nextIDRGap(h.idrGap, since)
 	gap := h.idrGap
-	if reason == idrNewClient {
+	if reason == idrNewClient || reason == idrSlower {
 		gap = minIDRInterval // wer neu verbindet, soll nicht auf einen langsamen Client warten
 	}
 	wait := gap - since
@@ -142,6 +151,27 @@ func (h *Hub) requestIDRLocked(reason string) {
 			h.startLocked()
 		}
 	})
+}
+
+// Overloaded meldet, dass der Decoder eines Clients nicht nachkommt: eine Stufe langsamer, sonst nur ein IDR.
+func (h *Hub) Overloaded() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.running && h.idrTimer == nil && h.slow < len(slowFPS)-1 {
+		h.slow++
+		h.idrGap = 0 // höchstens len(slowFPS)-1 Mal: ohne lange Wartezeit umschalten
+		h.log.Warn("Browser überlastet, Bildrate gesenkt", "fps", slowFPS[h.slow])
+		h.requestIDRLocked(idrSlower)
+		return
+	}
+	h.requestIDRLocked("Decoder-Rückstau")
+}
+
+// FullRate hebt die Begrenzung wieder auf; wirkt beim nächsten Encoder-Start.
+func (h *Hub) FullRate() {
+	h.mu.Lock()
+	h.slow = 0
+	h.mu.Unlock()
 }
 
 // nextIDRGap verdoppelt den Abstand, wenn die letzte Anforderung noch nicht lange her ist.
@@ -179,7 +209,10 @@ func (h *Hub) run(ctx context.Context) {
 	delay := 100 * time.Millisecond
 	for {
 		start := time.Now()
-		err := h.runner(ctx, h.onPacket)
+		h.mu.Lock()
+		maxFPS := slowFPS[h.slow]
+		h.mu.Unlock()
+		err := h.runner(ctx, maxFPS, h.onPacket)
 		if ctx.Err() != nil {
 			return
 		}

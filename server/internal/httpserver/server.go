@@ -168,7 +168,11 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			case "idr":
 				if hub != nil {
 					c.WantKey()
-					hub.RequestIDR("Browser: " + m.Code)
+					if m.Code == "Decoder-Rückstau" {
+						hub.Overloaded()
+					} else {
+						hub.RequestIDR("Browser: " + m.Code)
+					}
 				}
 			case "measure":
 				if m.Down != measuring {
