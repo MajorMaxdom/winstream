@@ -28,10 +28,11 @@ func main() {
 	fps := flag.Int("fps", 0, "Bildrate der Aufnahme (0 = Konfiguration)")
 	dup := flag.Bool("dup", true, "Bilder verdoppeln")
 	out := flag.Int("output", 0, "Monitor am Adapter")
+	chroma := flag.String("chroma", "420", "Farbauflösung: 420 oder 444")
 	sub := flag.String("sub", "", "FFmpeg-Argumente ersetzen, Argumente mit | getrennt: alt=>neu;alt=>neu")
 	dur := flag.Duration("t", 6*time.Second, "Dauer (die erste Sekunde zählt nicht)")
 	flag.Parse()
-	if err := run(*cfgPath, *sub, *fps, *dup, *out, *dur); err != nil {
+	if err := run(*cfgPath, *sub, *chroma, *fps, *dup, *out, *dur); err != nil {
 		fmt.Fprintln(os.Stderr, "FEHLER:", err)
 		os.Exit(1)
 	}
@@ -42,7 +43,7 @@ type pkt struct {
 	size int
 }
 
-func run(cfgPath, sub string, fps int, dup bool, out int, dur time.Duration) error {
+func run(cfgPath, sub, chroma string, fps int, dup bool, out int, dur time.Duration) error {
 	display.SetDPIAware()
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
@@ -51,6 +52,7 @@ func run(cfgPath, sub string, fps int, dup bool, out int, dur time.Duration) err
 	if fps > 0 {
 		cfg.Capture.Framerate = fps
 	}
+	cfg.Encoder.Chroma = chroma
 	cfg.Capture.DupFrames, cfg.Capture.Output = dup, out
 	adapter, err := display.ResolveAdapter(cfg.Capture.Adapter)
 	if err != nil {

@@ -135,6 +135,39 @@ button.icon svg {
   border-radius: var(--radius);
 }
 
+#settings {
+  position: absolute;
+  z-index: 5;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 8px 16px;
+  max-width: calc(100% - 16px);
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+#settings[hidden] { display: none; }
+#settings label { color: var(--muted); }
+#settings select {
+  height: 28px;
+  padding: 0 4px;
+  font: 13px var(--font);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+#settings select:focus-visible { outline: 1px solid var(--accent); }
+#settings select:disabled { opacity: 0.35; }
+#settings p { grid-column: 1 / -1; max-width: 320px; margin: 0; color: var(--muted); white-space: pre-line; }
+#settings p:empty { display: none; }
+#settings #set-note { color: var(--warn); }
+#set-now { font: 12px var(--mono); }
+
 #toast {
   position: absolute;
   bottom: 16px;

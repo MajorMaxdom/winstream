@@ -25,7 +25,7 @@ func TestNextIDRGap(t *testing.T) {
 // Pause muss warten, bis der Encoder wirklich beendet ist, und nie dürfen zwei gleichzeitig laufen.
 func TestPauseAndNoOverlap(t *testing.T) {
 	var active, starts atomic.Int32
-	h := NewHub(slog.New(slog.DiscardHandler), func(ctx context.Context, _ int, _ func(capture.Packet)) error {
+	h := NewHub(slog.New(slog.DiscardHandler), func(ctx context.Context, _ Limits, _ func(capture.Packet)) error {
 		if active.Add(1) > 1 {
 			t.Error("zwei Encoder gleichzeitig")
 		}
@@ -63,8 +63,8 @@ func TestPauseAndNoOverlap(t *testing.T) {
 // Ein überlasteter Browser senkt die Bildrate stufenweise, danach bleibt es bei der niedrigsten Stufe.
 func TestOverloaded(t *testing.T) {
 	var last atomic.Int32
-	h := NewHub(slog.New(slog.DiscardHandler), func(ctx context.Context, fps int, _ func(capture.Packet)) error {
-		last.Store(int32(fps))
+	h := NewHub(slog.New(slog.DiscardHandler), func(ctx context.Context, lim Limits, _ func(capture.Packet)) error {
+		last.Store(int32(lim.SlowFPS))
 		<-ctx.Done()
 		return ctx.Err()
 	})
@@ -79,4 +79,38 @@ func TestOverloaded(t *testing.T) {
 			t.Fatalf("Bildrate %d, erwartet %d", got, want)
 		}
 	}
+}
+
+// Mehrere Clients teilen sich einen Encoder: Es gilt der sparsamste Wunsch.
+func TestPrefs(t *testing.T) {
+	var last atomic.Value
+	var starts atomic.Int32
+	h := NewHub(slog.New(slog.DiscardHandler), func(ctx context.Context, lim Limits, _ func(capture.Packet)) error {
+		last.Store(lim.Prefs)
+		starts.Add(1)
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	defer h.Stop()
+	check := func(step string, want Prefs, n int32) {
+		t.Helper()
+		time.Sleep(minIDRInterval + 100*time.Millisecond)
+		if last.Load() != want || starts.Load() != n {
+			t.Fatalf("%s: %+v starts=%d, erwartet %+v und %d", step, last.Load(), starts.Load(), want, n)
+		}
+	}
+	a, b := NewClient(), NewClient()
+	h.SetPrefs(a, Prefs{Full: true, Mbit: 30})
+	h.Add(a)
+	check("ein Client", Prefs{Full: true, Mbit: 30}, 1)
+	h.Add(b)
+	check("zweiter ohne 4:4:4", Prefs{Mbit: 30}, 2)
+	h.SetPrefs(b, Prefs{Full: true, FPS: 30})
+	check("zweiter kann es doch", Prefs{Full: true, Mbit: 30, FPS: 30}, 3)
+	h.SetPrefs(b, Prefs{Full: true, Mbit: 50, FPS: 30})
+	check("wirkungslose Änderung", Prefs{Full: true, Mbit: 30, FPS: 30}, 3)
+	h.SetPrefs(a, Prefs{Mbit: 10})
+	check("erster sparsamer", Prefs{Mbit: 10, FPS: 30}, 4)
+	h.Remove(b)
+	check("zweiter weg", Prefs{Mbit: 10}, 5)
 }

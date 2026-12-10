@@ -60,9 +60,12 @@ type Capture struct {
 }
 
 type Encoder struct {
-	Preset  string `yaml:"preset"`
-	Tune    string `yaml:"tune"`
-	RC      string `yaml:"rc"`
+	Preset string `yaml:"preset"`
+	Tune   string `yaml:"tune"`
+	RC     string `yaml:"rc"`
+	// Chroma: "auto" = volle Farbauflösung (4:4:4), wenn jeder Browser am Bildschirm sie dekodieren kann; "420" = nie.
+	// capture.Args kennt nur "444", alles andere ist 4:2:0.
+	Chroma  string `yaml:"chroma"`
 	Bitrate string `yaml:"bitrate"`
 	Bufsize string `yaml:"bufsize"`
 	GOP     int    `yaml:"gop"`
@@ -82,7 +85,7 @@ func Default() Config {
 		Capture: Capture{Adapter: -1, Output: 0, Framerate: 120, DrawMouse: true, DupFrames: true},
 		// NVENC verteilt das Budget nach der Nenn-Framerate (120): 40M nominal entspricht ~42 KB pro Frame,
 		// real höchstens ~20-25 Mbit/s, bei ruhigem Bild viel weniger (VBR).
-		Encoder: Encoder{Preset: "p1", Tune: "ull", RC: "vbr", Bitrate: "40M", Bufsize: "5M", GOP: 600},
+		Encoder: Encoder{Preset: "p1", Tune: "ull", RC: "vbr", Chroma: "auto", Bitrate: "40M", Bufsize: "5M", GOP: 600},
 		// Virtuelle Monitore: 120 Hz spart gegenüber 60 Hz rund 11 ms, weil Windows neue Bilder früher zusammensetzt. Der Stream
 		// nimmt davon 60, mehr schaffen die Decoder im Browser nicht ohne Stau. Messwerte: docs/messung.md.
 		Screens: Screens{Mode: "auto", Max: 2, Refresh: 120, Framerate: 60, Idle: 15, HiDPI: true, MaxPixels: 2560 * 1440},
@@ -149,6 +152,11 @@ func (c Config) Validate() error {
 	}
 	if c.Screens.Framerate < 1 || c.Screens.Framerate > 240 {
 		return fmt.Errorf("screens.framerate %d ungültig", c.Screens.Framerate)
+	}
+	switch c.Encoder.Chroma {
+	case "auto", "420", "444":
+	default:
+		return fmt.Errorf("encoder.chroma %q unbekannt (auto|420)", c.Encoder.Chroma)
 	}
 	if c.Encoder.GOP < 1 {
 		return fmt.Errorf("encoder.gop muss >= 1 sein")

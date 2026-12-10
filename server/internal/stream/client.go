@@ -17,6 +17,7 @@ type Client struct {
 	texts    [][]byte
 	needKey  bool
 	idrAsked bool
+	prefs    Prefs // geschützt durch Hub.mu
 	notify   chan struct{}
 
 	Sent, Dropped uint64

@@ -61,6 +61,10 @@
       <!-- Lucide: crosshair -->
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></svg>
     </button>
+    <button id="btn-settings" class="icon" title="Einstellungen: Farbe, Bitrate, Bildrate" aria-pressed="false">
+      <!-- Lucide: sliders-horizontal -->
+      <svg viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+    </button>
     <button id="btn-measure" class="icon" title="Latenz messen (Zeitstempel im Bild)" aria-pressed="false">
       <!-- Lucide: timer -->
       <svg viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>
@@ -85,6 +89,37 @@
     <canvas id="screen" tabindex="0"></canvas>
     <textarea id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Texteingabe"></textarea>
     <pre id="stats" hidden></pre>
+    <section id="settings" aria-label="Einstellungen" hidden>
+      <label for="set-color">Farbauflösung</label>
+      <select id="set-color">
+        <option value="auto">Automatisch</option>
+        <option value="full">Voll (4:4:4), Text scharf</option>
+        <option value="420">Sparsam (4:2:0)</option>
+      </select>
+      <label for="set-mbit">Bitrate, höchstens</label>
+      <select id="set-mbit">
+        <option value="0">Standard</option>
+        <option value="5">5 Mbit/s</option>
+        <option value="10">10 Mbit/s</option>
+        <option value="20">20 Mbit/s</option>
+        <option value="30">30 Mbit/s</option>
+        <option value="50">50 Mbit/s</option>
+        <option value="80">80 Mbit/s</option>
+      </select>
+      <label for="set-fps">Bildrate, höchstens</label>
+      <select id="set-fps">
+        <option value="0">Standard</option>
+        <option value="30">30 fps</option>
+        <option value="20">20 fps</option>
+      </select>
+      <label for="set-fit">Bildgröße</label>
+      <select id="set-fit">
+        <option value="fit">An Fenster anpassen</option>
+        <option value="exact">1:1, scharf mit Rand</option>
+      </select>
+      <p id="set-note"></p>
+      <p id="set-now"></p>
+    </section>
     <div id="message" hidden></div>
     <div id="toast" role="status" hidden></div>
   </main>

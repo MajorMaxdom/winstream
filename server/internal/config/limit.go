@@ -16,6 +16,15 @@ func (c *Config) LimitFPS(fps int) {
 	c.Capture.Framerate = fps
 }
 
+// SetBitrate begrenzt die Bitrate auf mbit (0 = unverändert). Der Puffer bleibt wie im Standard bei einer Viertelsekunde.
+func (c *Config) SetBitrate(mbit int) {
+	if mbit <= 0 {
+		return
+	}
+	c.Encoder.Bitrate = fmt.Sprintf("%dM", mbit)
+	c.Encoder.Bufsize = fmt.Sprintf("%dk", mbit*250)
+}
+
 func scaleRate(s string, f float64) string {
 	unit := 1.0
 	num := s

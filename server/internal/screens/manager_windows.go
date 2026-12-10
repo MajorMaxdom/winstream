@@ -86,7 +86,7 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 	for i := range cfg.Screens.Max {
 		s := &slot{idx: i}
 		hlog := log.With("screen", i)
-		s.hub = stream.NewHub(hlog, func(ctx context.Context, maxFPS int, onPacket func(capture.Packet)) error {
+		s.hub = stream.NewHub(hlog, func(ctx context.Context, lim stream.Limits, onPacket func(capture.Packet)) error {
 			a, out, virtual, err := m.output(i)
 			if err != nil {
 				return err
@@ -97,7 +97,12 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 				c.Capture.Width, c.Capture.Height = 0, 0
 			}
 			c.LimitFPS(c.Screens.Framerate)
-			c.LimitFPS(maxFPS)
+			c.LimitFPS(lim.FPS)
+			c.SetBitrate(lim.Mbit)
+			c.LimitFPS(lim.SlowFPS)
+			if c.Encoder.Chroma = "420"; lim.Full && cfg.Encoder.Chroma != "420" {
+				c.Encoder.Chroma = "444"
+			}
 			return capture.Run(ctx, c, a, hlog, onPacket)
 		})
 		m.slots = append(m.slots, s)

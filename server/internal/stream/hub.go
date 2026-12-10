@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,8 +35,22 @@ type StreamConfig struct {
 	Gen         int    `json:"gen"`
 }
 
-// Runner startet einen Encoder-Lauf; er endet, wenn ctx beendet wird. maxFPS > 0 begrenzt die Bildrate.
-type Runner func(ctx context.Context, maxFPS int, onPacket func(capture.Packet)) error
+// Prefs sind die Einstellungen eines Browsers.
+type Prefs struct {
+	Full bool // kann und will volle Farbauflösung (4:4:4)
+	Mbit int  // höchste Bitrate in Mbit/s, 0 = wie konfiguriert
+	FPS  int  // höchste Bildrate, 0 = wie konfiguriert
+}
+
+// Limits passt einen Encoder-Lauf an die Clients an. Alle Clients eines Bildschirms teilen sich einen Encoder,
+// deshalb gilt jeweils der sparsamste Wunsch.
+type Limits struct {
+	Prefs
+	SlowFPS int // > 0: Bildrate wegen eines überlasteten Browsers gesenkt
+}
+
+// Runner startet einen Encoder-Lauf; er endet, wenn ctx beendet wird.
+type Runner func(ctx context.Context, lim Limits, onPacket func(capture.Packet)) error
 
 type Hub struct {
 	log    *slog.Logger
@@ -44,6 +59,7 @@ type Hub struct {
 	mu       sync.Mutex
 	clients  map[*Client]struct{}
 	cfgMsg   []byte
+	cfgFull  bool // cfgMsg beschreibt einen 4:4:4-Strom
 	gen      int
 	seq      uint32
 	cancel   context.CancelFunc // laufender Encoder
@@ -69,6 +85,7 @@ const (
 	idrCalm        = 20 * time.Second
 	idrNewClient   = "neuer Client"
 	idrSlower      = "niedrigere Bildrate"
+	idrPrefs       = "andere Einstellungen"
 	idleStop       = 10 * time.Second
 )
 
@@ -88,7 +105,7 @@ func (h *Hub) Add(c *Client) {
 		h.stopTmr.Stop()
 		h.stopTmr = nil
 	}
-	if h.cfgMsg != nil {
+	if h.cfgMsg != nil && (c.prefs.Full || !h.cfgFull) { // sonst kommt mit dem Neustart ein passender Strom
 		c.SendText(h.cfgMsg)
 	}
 	if !h.running {
@@ -103,7 +120,11 @@ func (h *Hub) Add(c *Client) {
 func (h *Hub) Remove(c *Client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	before := h.prefsLocked()
 	delete(h.clients, c)
+	if len(h.clients) > 0 && h.prefsLocked() != before {
+		h.requestIDRLocked(idrPrefs) // dieser Client hat die anderen gebremst
+	}
 	if len(h.clients) == 0 && h.running && h.stopTmr == nil {
 		h.stopTmr = time.AfterFunc(idleStop, func() {
 			h.mu.Lock()
@@ -134,7 +155,7 @@ func (h *Hub) requestIDRLocked(reason string) {
 	since := time.Since(h.lastIDR)
 	h.idrGap = nextIDRGap(h.idrGap, since)
 	gap := h.idrGap
-	if reason == idrNewClient || reason == idrSlower {
+	if reason == idrNewClient || reason == idrSlower || reason == idrPrefs {
 		gap = minIDRInterval // wer neu verbindet, soll nicht auf einen langsamen Client warten
 	}
 	wait := gap - since
@@ -165,6 +186,36 @@ func (h *Hub) Overloaded() {
 		return
 	}
 	h.requestIDRLocked("Decoder-Rückstau")
+}
+
+// SetPrefs übernimmt die Einstellungen eines Clients. Nach Add startet der Encoder neu, wenn sich dadurch etwas ändert.
+func (h *Hub) SetPrefs(c *Client, p Prefs) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	before := h.prefsLocked()
+	c.prefs = p
+	if _, ok := h.clients[c]; ok && h.prefsLocked() != before {
+		h.slow = 0 // neuer Versuch mit voller Bildrate
+		h.requestIDRLocked(idrPrefs)
+	}
+}
+
+func (h *Hub) prefsLocked() Prefs {
+	p := Prefs{Full: len(h.clients) > 0}
+	for c := range h.clients {
+		p.Full = p.Full && c.prefs.Full
+		p.Mbit = lower(p.Mbit, c.prefs.Mbit)
+		p.FPS = lower(p.FPS, c.prefs.FPS)
+	}
+	return p
+}
+
+// lower liefert den kleineren Wert, 0 bedeutet unbegrenzt.
+func lower(a, b int) int {
+	if a == 0 || (b != 0 && b < a) {
+		return b
+	}
+	return a
 }
 
 // FullRate hebt die Begrenzung wieder auf; wirkt beim nächsten Encoder-Start.
@@ -210,9 +261,10 @@ func (h *Hub) run(ctx context.Context) {
 	for {
 		start := time.Now()
 		h.mu.Lock()
-		maxFPS := slowFPS[h.slow]
+		lim := Limits{Prefs: h.prefsLocked(), SlowFPS: slowFPS[h.slow]}
 		h.mu.Unlock()
-		err := h.runner(ctx, maxFPS, h.onPacket)
+		h.log.Info("Encoder startet", "444", lim.Full, "mbit", lim.Mbit, "fps", lim.FPS, "gesenkt", lim.SlowFPS)
+		err := h.runner(ctx, lim, h.onPacket)
 		if ctx.Err() != nil {
 			return
 		}
@@ -238,12 +290,15 @@ func (h *Hub) onPacket(p capture.Packet) {
 		}
 		h.mu.Lock()
 		h.gen++
+		h.cfgFull = strings.HasPrefix(codec, "avc1.f4")
 		h.cfgMsg, _ = json.Marshal(StreamConfig{
 			Type: "config", Codec: codec, Gen: h.gen,
 			Description: base64.StdEncoding.EncodeToString(p.Data),
 		})
 		for c := range h.clients {
-			c.SendText(h.cfgMsg)
+			if c.prefs.Full || !h.cfgFull {
+				c.SendText(h.cfgMsg)
+			}
 		}
 		h.mu.Unlock()
 		return

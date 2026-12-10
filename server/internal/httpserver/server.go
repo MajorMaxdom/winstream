@@ -82,6 +82,24 @@ type clientMsg struct {
 	H    int     `json:"h"`
 	DPR  float64 `json:"dpr"`  // "size": devicePixelRatio des Clients
 	Zoom int     `json:"zoom"` // "size": gewählte Skalierung in Prozent (0 = 100)
+	Prefs
+}
+
+// Prefs sind die Einstellungen des Browsers in "size" und "settings".
+type Prefs struct {
+	Full bool `json:"full"` // volle Farbauflösung (4:4:4)
+	Mbit int  `json:"mbit"` // 0 = wie konfiguriert
+	FPS  int  `json:"fps"`  // 0 = wie konfiguriert
+}
+
+func (p Prefs) stream() stream.Prefs {
+	limit := func(v, lo, hi int) int {
+		if v <= 0 {
+			return 0
+		}
+		return min(max(v, lo), hi)
+	}
+	return stream.Prefs{Full: p.Full, Mbit: limit(p.Mbit, 1, 150), FPS: limit(p.FPS, 5, 240)}
 }
 
 func jsonMsg(v any) []byte {
@@ -189,8 +207,10 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 						}
 					}()
 					c.SendText(jsonMsg(info))
+					hub.SetPrefs(c, m.Prefs.stream())
 					hub.Add(c)
-					log.Info("Bildschirm angemeldet", "modus", info.Mode, "name", info.Name, "size", fmt.Sprintf("%dx%d", info.W, info.H), "skalierung", info.Scale)
+					log.Info("Bildschirm angemeldet", "modus", info.Mode, "name", info.Name, "size", fmt.Sprintf("%dx%d", info.W, info.H), "skalierung", info.Scale,
+						"fenster", fmt.Sprintf("%dx%d@%g", m.W, m.H, m.DPR), "einstellungen", fmt.Sprintf("%+v", m.Prefs))
 				} else {
 					info, changed, err := s.Screens.Resize(idx, m.W, m.H, m.DPR, m.Zoom)
 					if err != nil {
@@ -209,6 +229,11 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 					} else {
 						hub.RequestIDR("Browser: " + m.Code)
 					}
+				}
+			case "settings":
+				if hub != nil {
+					log.Info("Einstellungen", "werte", fmt.Sprintf("%+v", m.Prefs), "grund", m.Code)
+					hub.SetPrefs(c, m.Prefs.stream())
 				}
 			case "measure":
 				if m.Down != measuring {

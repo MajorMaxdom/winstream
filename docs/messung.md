@@ -99,3 +99,20 @@ Steht das Bild still, kommen die verdoppelten Bilder stoßweise an (Lücken bis 
 | virtuell, 120 Hz | 58 | 16 ms | 20 ms |
 
 Die Proxmox-Anzeige war also auch der Grund für die ~35 Bilder/s bei 60 Hz. `screens.refresh: 120` bleibt trotzdem, wegen der 11 ms. Der virtuelle Testmonitor stand neben den Lenovos, war also nicht Hauptbildschirm. Die Last wurde nicht verglichen.
+
+## Schärfe: volle Farbauflösung (0.13.0, 10.12.2026)
+
+Testbild 1920×1200 mit farbigem Text, kodiert mit den Einstellungen des Streams (p1, ull, VBR). Vergleich mit dem Original in RGB, 60. Bild, höher ist besser:
+
+| | steht | scrollt |
+|---|---|---|
+| 4:2:0, 20 Mbit/s (bisher) | 24,8 dB | 24,8 dB |
+| 4:2:0, 40 Mbit/s | 24,8 dB | 24,9 dB |
+| 4:2:0, 20 Mbit/s, Preset p4 | 24,8 dB | 24,8 dB |
+| 4:4:4, 20 Mbit/s | 37,3 dB | 35,5 dB |
+| 4:4:4, 40 Mbit/s | 44,4 dB | 42,3 dB |
+
+- Die halbe Farbauflösung war die Grenze, nicht Bitrate oder Preset. Das Testbild ist sehr farbig; bei grauem Text ist der Gewinn kleiner.
+- Server allein (latbench, 60 fps): p50 26 bis 27 ms bei beiden, 11,7 statt 6,9 Mbit/s.
+- Edge auf der VM dekodiert 4:4:4 nur per Software: 5 bis 6 statt 2 bis 3 ms pro Bild. Der Ubuntu-Client ist noch nicht gemessen.
+- Zweite Ursache für weiche Schrift: 1920×1200 in einem größeren Fenster wird skaliert. Abhilfe: Bildgröße „1:1“ oder virtuelle Monitore (immer 1:1).

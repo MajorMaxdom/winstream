@@ -2,6 +2,16 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.13.0] - 2026-12-10
+
+### Neu
+- Volle Farbauflösung (H.264 4:4:4): farbiger Text bleibt scharf. Kommt der Browser nicht mit, schaltet er von selbst auf 4:2:0 zurück
+- Einstellungsfenster in der Leiste: Farbauflösung, Bitrate, Bildrate und Bildgröße (1:1 ohne Skalierung)
+- `encoder.chroma` (auto | 420), `latbench -chroma`, Bedientest `server/cmd/uitest`
+
+### Behoben
+- `capture.width`/`height` funktionierte nicht (`scale_d3d11` braucht ein festes Ausgabeformat)
+
 ## [0.12.2] - 2026-12-10
 
 ### Geändert

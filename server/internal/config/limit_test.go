@@ -17,3 +17,15 @@ func TestLimitFPS(t *testing.T) {
 		}
 	}
 }
+
+func TestSetBitrate(t *testing.T) {
+	c := Default()
+	c.SetBitrate(0)
+	if c.Encoder.Bitrate != Default().Encoder.Bitrate {
+		t.Error("0 darf nichts ändern")
+	}
+	c.SetBitrate(20)
+	if c.Encoder.Bitrate != "20M" || c.Encoder.Bufsize != "5000k" {
+		t.Error(c.Encoder.Bitrate, c.Encoder.Bufsize)
+	}
+}

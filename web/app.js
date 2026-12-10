@@ -33,6 +33,41 @@ let sentSize = null;
 let resizeTimer = null;
 const RESIZE_DELAY = 1000; // erst nachführen, wenn die Fenstergröße 1 s stabil ist (jede Änderung kostet ~0,7 s Standbild)
 
+// Einstellungen, gemerkt pro Browser (nicht pro Fenster). Bitrate und Bildrate: 0 = Standard des Servers.
+const PREFS_KEY = "winstream.settings";
+const prefs = { color: "auto", mbit: 0, fps: 0, fit: "fit" };
+function loadPrefs() {
+  try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY) || "{}")); } catch { /* Standard */ }
+}
+loadPrefs();
+
+// Volle Farbauflösung (H.264 4:4:4) hält farbigen Text scharf, geht im Browser aber nur per Software. Kommt er
+// nicht mit, bleibt dieser Browser bei "Automatisch" einen Tag lang bei 4:2:0.
+const FULL_CODEC = "avc1.f40032", NO_FULL_KEY = "winstream.no444", NO_FULL_MS = 24 * 3600 * 1000;
+let fullSupported = false;
+async function detectFullColor() {
+  try {
+    const s = await VideoDecoder.isConfigSupported({ codec: FULL_CODEC, optimizeForLatency: true, codedWidth: 1920, codedHeight: 1200 });
+    fullSupported = !!s.supported;
+  } catch { /* dann 4:2:0 */ }
+}
+const fullPaused = () => Date.now() - (+localStorage.getItem(NO_FULL_KEY) || 0) < NO_FULL_MS;
+const isFull = () => !!streamCfg && streamCfg.codec.startsWith("avc1.f4");
+function serverPrefs() {
+  const full = fullSupported && (prefs.color === "full" || (prefs.color === "auto" && !fullPaused()));
+  return { full, mbit: prefs.mbit, fps: prefs.fps };
+}
+// Der Server startet den Encoder neu, wenn sich etwas ändert; ein Keyframe kommt damit von selbst.
+function sendPrefs(reason) {
+  send({ type: "settings", ...serverPrefs(), code: reason });
+}
+function pauseFullColor(reason) {
+  localStorage.setItem(NO_FULL_KEY, String(Date.now()));
+  waitKey = true;
+  sendPrefs(reason);
+  updateSettingsUi();
+}
+
 const st = {
   frames: 0, bytes: 0, latSum: 0, latN: 0, idr: 0, decErr: 0, fps: 0, mbit: 0, lat: null,
   // Diagnose: Lücken beim Empfang (Netz) und Zeit vom Empfang bis zur Ausgabe (Decoder)
@@ -77,7 +112,7 @@ function sendSize(force) {
   const v = viewSize();
   if (!force && sentSize && sentSize.w === v.w && sentSize.h === v.h && sentSize.dpr === v.dpr && sentSize.zoom === v.zoom) return;
   sentSize = v;
-  send({ type: "size", w: v.w, h: v.h, dpr: v.dpr, zoom: v.zoom });
+  send({ type: "size", w: v.w, h: v.h, dpr: v.dpr, zoom: v.zoom, ...serverPrefs() });
 }
 
 function scheduleSize() {
@@ -232,10 +267,24 @@ function setMeasure(on) {
   if (on && statsEl.hidden) toggleStats();
 }
 
+// 1:1: Ein Bildpixel belegt genau einen Displaypixel, dadurch bleibt Text scharf. Passt das Bild so nicht ins Fenster,
+// wird es wie sonst eingepasst (style.css).
+function layoutCanvas() {
+  const s = $("stage"), dpr = window.devicePixelRatio || 1, c = canvas.style;
+  const w = canvas.width / dpr, h = canvas.height / dpr;
+  const exact = prefs.fit === "exact" && connectMs !== null && w <= s.clientWidth + 1 && h <= s.clientHeight + 1;
+  const mid = (free) => `${Math.max(0, Math.floor((free * dpr) / 2) / dpr)}px`; // auf ganze Displaypixel
+  c.inset = exact ? `${mid(s.clientHeight - h)} auto auto ${mid(s.clientWidth - w)}` : "";
+  c.width = exact ? `${w}px` : "";
+  c.height = exact ? `${h}px` : "";
+}
+new ResizeObserver(layoutCanvas).observe($("stage"));
+
 function onFrame(frame) {
   if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
     canvas.width = frame.displayWidth;
     canvas.height = frame.displayHeight;
+    layoutCanvas();
   }
   ctx2d.drawImage(frame, 0, 0);
   if (meas.on) measureFrame(frame);
@@ -258,6 +307,7 @@ function onFrame(frame) {
   st.frames++;
   if (connectMs === null) {
     connectMs = performance.now() - connectStart;
+    layoutCanvas();
     if (autoMeasure && !meas.on) setMeasure(true);
     setStatus("live", screenInfo && screenInfo.count > 1 ? `Live · ${screenLabel()}` : "Live");
     showMessage("");
@@ -271,6 +321,10 @@ function makeDecoder() {
     error: (e) => {
       console.error("Decoder:", e);
       st.decErr++;
+      if (isFull()) {
+        fullSupported = false; // angeblich möglich, scheitert aber: auch bei "Voll" nicht weiter versuchen
+        pauseFullColor(`Decoderfehler: ${e.message}`.slice(0, 200));
+      }
       if (streamCfg) configure(streamCfg, true);
       requestIdr("Decoderfehler");
     },
@@ -307,7 +361,8 @@ function onVideo(buf) {
     // Kurze Bündel (Netz-Jitter) bauen sich von selbst ab und dürfen keinen IDR auslösen,
     // denn der kostet ~350 ms Standbild.
     reportOverload();
-    requestIdr("Decoder-Rückstau");
+    if (isFull() && prefs.color === "auto") pauseFullColor("Decoder-Rückstau");
+    else requestIdr("Decoder-Rückstau");
     return;
   }
   waitKey = false;
@@ -390,7 +445,7 @@ function updateStats() {
   st.mbit = (st.bytes * 8) / 1e6;
   st.lat = st.latN ? st.latSum / st.latN : null;
   statsEl.textContent = [
-    `${canvas.width}×${canvas.height}  ${streamCfg ? streamCfg.codec : "–"}`,
+    `${canvas.width}×${canvas.height}  ${streamCfg ? `${streamCfg.codec} ${isFull() ? "4:4:4" : "4:2:0"}` : "–"}`,
     `Schirm   ${screenIdx + 1}/${screenInfo ? screenInfo.count : "–"}  ${screenInfo ? (screenInfo.mode === "virtual" ? `virtuell, ${screenInfo.scale || 100} %` : "physisch") : ""}`,
     `fps      ${st.fps}`,
     `Bitrate  ${st.mbit.toFixed(1)} Mbit/s`,
@@ -408,6 +463,7 @@ function updateStats() {
       `         + Bildausgabe des Clients (~1 Bildwiederholung)`,
     ] : []),
   ].join("\n");
+  updateSettingsNow();
   if (meas.on && ++meas.secs % 5 === 0 && meas.samples.length) {
     lastMeasReport = measureSummary();
     send({ type: "report", text: JSON.stringify(lastMeasReport) });
@@ -522,6 +578,59 @@ const autoMeasure = new URLSearchParams(location.search).get("measure") === "1";
 // Touch-Geräte: Tastatur-Button zeigen, Pointer Lock ist dort sinnlos.
 if (matchMedia("(pointer: coarse)").matches) document.body.classList.add("touch");
 updateScreenUi();
+// Einstellungsfenster: Änderungen gelten sofort.
+function updateSettingsUi() {
+  $("set-color").value = prefs.color;
+  $("set-mbit").value = String(prefs.mbit);
+  $("set-fps").value = String(prefs.fps);
+  $("set-fit").value = prefs.fit;
+  $("set-color").disabled = !fullSupported;
+  $("set-note").textContent = !fullSupported ? "Dieser Browser kann keine volle Farbauflösung."
+    : prefs.color === "auto" && fullPaused() ? "Volle Farbauflösung pausiert: Der Browser kam nicht mit. „Voll“ erzwingt sie." : "";
+}
+function updateSettingsNow() {
+  if ($("settings").hidden || !canvas.width) return;
+  const r = canvas.getBoundingClientRect();
+  const zoomed = Math.round(Math.min(r.width / canvas.width, r.height / canvas.height) * (window.devicePixelRatio || 1) * 100);
+  $("set-now").textContent = `${canvas.width}×${canvas.height}, ${isFull() ? "4:4:4" : "4:2:0"}, ${st.fps} fps, ${st.mbit.toFixed(1)} Mbit/s`
+    + (Math.abs(zoomed - 100) > 1 ? `\nim Fenster auf ${zoomed} % skaliert, dadurch etwas weicher` : "\n1:1, ohne Skalierung");
+}
+function toggleSettings(open) {
+  $("settings").hidden = !open;
+  $("btn-settings").setAttribute("aria-pressed", String(open));
+  updateSettingsUi();
+}
+$("btn-settings").addEventListener("click", () => toggleSettings($("settings").hidden));
+canvas.addEventListener("mousedown", () => toggleSettings(false));
+for (const id of ["set-color", "set-mbit", "set-fps"]) {
+  $(id).addEventListener("change", () => {
+    prefs.color = $("set-color").value;
+    prefs.mbit = +$("set-mbit").value;
+    prefs.fps = +$("set-fps").value;
+    if (id === "set-color") localStorage.removeItem(NO_FULL_KEY); // neu gewählt: neuer Versuch
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    sendPrefs("geändert");
+    updateSettingsUi();
+    canvas.focus(); // Tastatur gehört wieder dem Remote-Desktop
+  });
+}
+$("set-fit").addEventListener("change", () => {
+  prefs.fit = $("set-fit").value;
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  layoutCanvas();
+  updateSettingsNow();
+  canvas.focus();
+});
+// In einem anderen Fenster dieses Browsers geändert.
+window.addEventListener("storage", (e) => {
+  if (e.key !== PREFS_KEY) return;
+  const before = JSON.stringify(serverPrefs());
+  loadPrefs();
+  if (JSON.stringify(serverPrefs()) !== before) sendPrefs("anderes Fenster");
+  layoutCanvas();
+  updateSettingsUi();
+});
+
 $("handle").addEventListener("click", () => $("bar").classList.toggle("open"));
 // Klick ins Bild klappt das Seitenmenü wieder ein.
 canvas.addEventListener("mousedown", () => $("bar").classList.remove("open"));
@@ -533,6 +642,6 @@ if (!window.isSecureContext) {
   setStatus("error", "WebCodecs fehlt");
   showMessage("Dieser Browser unterstützt WebCodecs (VideoDecoder) nicht. Bitte aktuelles Chrome, Edge oder Firefox verwenden.");
 } else {
-  connect();
+  detectFullColor().then(connect);
   setInterval(updateStats, 1000);
 }

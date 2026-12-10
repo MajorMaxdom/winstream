@@ -27,6 +27,7 @@ encoder:
   preset: "p1"           # p1 (schnellste) bis p7
   tune: "ull"            # ull = ultra low latency, ll = low latency
   rc: "vbr"              # vbr | cbr (cbr füllt jedes Frame auf, auch bei ruhigem Bild)
+  chroma: "auto"         # auto = volle Farbauflösung (4:4:4, farbiger Text scharf), wenn der Browser mitkommt | 420 = nie
   bitrate: "40M"         # bezogen auf framerate 120: real max. ~20-25 Mbit/s
   bufsize: "5M"          # kleiner Puffer = gleichmäßigere Framegrößen
   gop: 600               # lange GOP; IDR bei Bedarf per Encoder-Neustart

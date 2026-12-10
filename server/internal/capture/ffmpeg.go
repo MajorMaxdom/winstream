@@ -23,18 +23,24 @@ func Args(c config.Config, adapter int) []string {
 	graph := fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=%d:dup_frames=%d",
 		cap.Output, cap.Framerate, b2i(cap.DrawMouse), b2i(cap.DupFrames))
 	if cap.Width > 0 {
-		graph += fmt.Sprintf(",scale_d3d11=width=%d:height=%d", cap.Width, cap.Height)
+		graph += fmt.Sprintf(",scale_d3d11=width=%d:height=%d:format=nv12", cap.Width, cap.Height)
+	}
+	profile := []string{"-profile:v", "high"}
+	if enc.Chroma == "444" && cap.Width == 0 {
+		// Volle Farbauflösung: farbiger Text bleibt scharf (docs/messung.md).
+		profile = []string{"-profile:v", "high444p", "-rgb_mode", "yuv444"}
 	}
 	graph += "[v]"
 	args := []string{
 		"-hide_banner", "-nostdin", "-nostats", "-loglevel", "error",
 		"-init_hw_device", "d3d11va=d3d:" + strconv.Itoa(adapter), "-filter_hw_device", "d3d",
 		"-filter_complex", graph, "-map", "[v]",
-		"-c:v", "h264_nvenc", "-preset", enc.Preset, "-tune", enc.Tune, "-profile:v", "high",
+		"-c:v", "h264_nvenc", "-preset", enc.Preset, "-tune", enc.Tune,
 		"-rc", enc.RC, "-b:v", enc.Bitrate, "-maxrate", enc.Bitrate,
 		"-bf", "0", "-rc-lookahead", "0", "-zerolatency", "1", "-delay", "0",
 		"-g", strconv.Itoa(enc.GOP), "-forced-idr", "1",
 	}
+	args = append(args, profile...)
 	if enc.Bufsize != "" {
 		args = append(args, "-bufsize", enc.Bufsize)
 	}
