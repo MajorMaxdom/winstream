@@ -48,6 +48,7 @@ type viewer struct {
 	id      string
 	share   string // ID of the view-only link, "" = regular user
 	end     func(reason string)
+	session string // sign-in cookie
 	c       *stream.Client
 	screen  int
 	address string
@@ -87,6 +88,19 @@ func (v *viewers) close(match func(*viewer) bool, reason string) bool {
 		}
 	}
 	return found
+}
+
+// regular reports whether a regular user is connected.
+func (v *viewers) regular() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return slices.ContainsFunc(v.list, func(x *viewer) bool { return x.share == "" })
+}
+
+func (v *viewers) empty() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return len(v.list) == 0
 }
 
 func (v *viewers) broadcast(msg []byte) {

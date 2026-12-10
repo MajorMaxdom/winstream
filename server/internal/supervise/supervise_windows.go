@@ -32,6 +32,9 @@ const (
 	stableUptime = time.Minute
 )
 
+// cleanExit is the reason if winstream ended without an error.
+const cleanExit = "ended by itself"
+
 // judge decides from the checks whether the server has to be restarted.
 type judge struct {
 	fails      int
@@ -82,6 +85,10 @@ func Run(ctx context.Context, log *slog.Logger, args []string, target func() (li
 		if ctx.Err() != nil {
 			break
 		}
+		if why == cleanExit && time.Since(start) > maxDelay/6 { // somebody asked for a restart
+			log.Info("winstream ended, starting it again")
+			continue
+		}
 		delay = nextDelay(delay, time.Since(start))
 		log.Error("restarting winstream", "reason", why, "ran", time.Since(start).Round(time.Second), "in", delay)
 		select {
@@ -123,6 +130,9 @@ func runOnce(ctx context.Context, log *slog.Logger, exe string, args []string, j
 			_ = cmd.Process.Kill()
 			return ""
 		case err := <-exited:
+			if err == nil {
+				return cleanExit
+			}
 			return fmt.Sprintf("ended (%v)", err)
 		case <-t.C:
 			if probe == nil {

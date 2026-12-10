@@ -58,6 +58,12 @@ func (s *Shares) Revoke(id string) bool {
 	return len(s.list) < n
 }
 
+func (s *Shares) RevokeAll() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.list = nil
+}
+
 // Find looks up a valid token. Comparing hashes leaks nothing useful about the token.
 func (s *Shares) Find(tok string, now time.Time) (Share, bool) {
 	h := sha256.Sum256([]byte(tok))

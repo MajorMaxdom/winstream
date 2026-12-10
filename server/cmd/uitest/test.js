@@ -15,7 +15,8 @@
   const set = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event("change")); };
   if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
   if (location.search.includes("shot")) { (location.search.includes("manage") ? $("btn-manage") : $("btn-settings")).click(); return; }
-  if (location.search.includes("freeze")) {
+  const detach = location.search.includes("detach");
+  if (detach || location.search.includes("freeze")) {
     const state = async (want) => {
       const t = performance.now();
       while ($("status").dataset.state !== want && performance.now() - t < 25000) await sleep(50);
@@ -25,7 +26,7 @@
     };
     await state("live");
     await sleep(2000);
-    await fetch("freeze", { method: "POST" });
+    await fetch(detach ? "detach" : "freeze", { method: "POST" });
     await state("error");
     await state("live");
     log.push(fail ? `${fail} FAILED` : "ALL OK");
@@ -142,6 +143,47 @@
       await check("recording deleted", () => $("m-files").children.length < n || $("m-files").textContent.includes("No recordings"));
       $("btn-manage").click();
       await check("panel closed", () => $("manage").hidden);
+    }
+    { // connection indicator, key combinations, screenshot
+      const report = (name, ok, info = "") => { if (!ok) fail++; log.push(`${ok ? "ok    " : "FAILED"} ${name} ${info}`); };
+      const { setupQuality } = await import("./quality.js");
+      const good = { rtt: 2, maxGap: 30, percent: 100, decode: 8, queue: 0 };
+      const judge = (...extra) => { const q = setupQuality(); let r; for (const e of extra) r = q.add({ ...good, ...e }); return `${r.level} ${r.cause}`.trim(); };
+      const got = [judge({}, {}, {}), judge({}, { maxGap: 400 }, {}), judge({ rtt: 60 }, { rtt: 60 }), judge({ decode: 150 }, { queue: 20 }), judge({ percent: 35 }, { percent: 35, decode: 50 }, { decode: 50 })].join(", ");
+      report("quality", got === "good, good, fair network, poor browser, poor network", got);
+      for (let i = 0; i < 40 && !$("status").dataset.level; i++) await sleep(100);
+      report("status line", !!$("status").dataset.level && / \d+ ms$/.test($("status-text").textContent), `${$("status-text").textContent} (${$("status").dataset.level}) | ${$("status").title.replaceAll("\n", " | ")}`);
+
+      const sent = [], send = WebSocket.prototype.send; // recorded only: nothing is really pressed
+      WebSocket.prototype.send = function (d) { const m = typeof d === "string" ? JSON.parse(d) : {}; if (m.type === "key") sent.push((m.down ? "+" : "-") + m.code); else send.call(this, d); };
+      try {
+        $("btn-keys").click();
+        report("key menu opens", !$("keys").hidden);
+        $("btn-shot").click();
+        report("only one menu at a time", $("keys").hidden && !$("shot").hidden);
+        $("btn-keys").click();
+        $("keys").querySelector('[data-keys="AltLeft Tab"]').click();
+        report("Alt+Tab", sent.join(" ") === "+AltLeft +Tab -Tab -AltLeft" && $("keys").hidden, sent.join(" "));
+      } finally { WebSocket.prototype.send = send; }
+
+      const click = HTMLAnchorElement.prototype.click, create = URL.createObjectURL;
+      let blob = null;
+      URL.createObjectURL = (b) => create.call(URL, blob = b);
+      let file = null, copied = null;
+      HTMLAnchorElement.prototype.click = function () { file = { name: this.download, href: this.href }; };
+      $("shot-save").click();
+      for (let i = 0; i < 50 && !file; i++) await sleep(100);
+      HTMLAnchorElement.prototype.click = click;
+      URL.createObjectURL = create;
+      const size = async (blob) => { const b = await createImageBitmap(blob); return `${b.width}x${b.height}`; };
+      const want = `${$("screen").width}x${$("screen").height}`;
+      const saved = file ? await size(blob) : "none";
+      report("screenshot saved", saved === want && /^winstream-\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.png$/.test(file.name), `${file && file.name} ${saved}`);
+      Object.defineProperty(navigator.clipboard, "write", { configurable: true, value: async ([i]) => { copied = await size(await i.getType("image/png")); } });
+      $("shot-copy").click();
+      for (let i = 0; i < 50 && !copied; i++) await sleep(100);
+      delete navigator.clipboard.write;
+      report("screenshot copied", copied === want, copied);
     }
     { // tab in the background: pictures stop and return when coming back
       const hide = (v) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); };

@@ -63,7 +63,7 @@ export function setupManage({ panel, button, toast, screen }) {
       act("Disconnect", () => api("POST", `clients/${c.id}/disconnect`)))), "Nobody is connected");
     fill($("m-shares"), s.shares.map((x) => row(`Screen ${x.screen + 1}`, `until ${new Date(x.expires).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
       act("Revoke", () => api("DELETE", `shares/${x.id}`)))), s.can_share ? "No active links" : "Needs a password (scripts/set-password.ps1)");
-    $("m-share").disabled = !s.can_share;
+    $("m-share").disabled = $("m-signout").disabled = $("m-signout-all").disabled = !s.can_share; // all need a password
     $("m-rec").textContent = s.recording.active ? "Stop recording" : "Start recording";
     $("m-rec").dataset.on = String(s.recording.active);
     $("m-rec-sound").disabled = s.recording.active;
@@ -112,7 +112,18 @@ export function setupManage({ panel, button, toast, screen }) {
     toast("Windows is restarting, the picture returns by itself…", 20000);
   });
 
+  $("m-signout").addEventListener("click", () => run(async () => {
+    await api("POST", "signout", { all: false });
+    location.reload();
+  }));
+  confirmClick($("m-signout-all"), "Sign out everywhere?", async () => {
+    await api("POST", "signout", { all: true });
+    location.reload();
+  });
+  confirmClick($("m-leave"), "Lock now?", () => api("POST", "leave"));
+
   function toggle(open) {
+
     panel.hidden = !open;
     button.setAttribute("aria-pressed", String(open));
     if (open) {

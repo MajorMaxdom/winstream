@@ -6,6 +6,7 @@ import { setupCursor } from "./cursor.js";
 import { setupManage } from "./manage.js";
 import { setupAudio, audioSupported } from "./audio.js";
 import { setupMic } from "./mic.js";
+import { setupQuality, CAUSE } from "./quality.js";
 
 const MSG_VIDEO = 1, MSG_AUDIO = 2;
 const FLAG_KEY = 1;
@@ -45,7 +46,7 @@ const RESIZE_DELAY = 1000; // only follow once the window size has been stable f
 const PREFS_KEY = "winstream.settings";
 const prefs = { color: "auto", mbit: 0, fps: 0, fit: "fit", cursor: "direct" };
 function loadPrefs() {
-  try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY) || "{}")); } catch { /* Standard */ }
+  try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY) || "{}")); } catch { /* then the defaults */ }
 }
 loadPrefs();
 
@@ -89,10 +90,31 @@ const nowUs = () => (performance.timeOrigin + performance.now()) * 1000;
 
 function setStatus(state, text) {
   $("status").dataset.state = state;
+  $("status").dataset.level = "";
+  $("status").title = "";
   $("status-text").textContent = text;
 }
 
+const liveName = () => (screenInfo && screenInfo.count > 1 ? `Live · ${screenLabel()}` : "Live");
+
+// While live, the dot shows how good the connection is, and the text the age of the picture.
+const quality = setupQuality();
+function updateQuality() {
+  const s = $("status");
+  if (s.dataset.state !== "live" || document.hidden || paused || !st.fps) return;
+  const ms = st.lat === null ? rttMs : st.lat;
+  const decode = st.decN ? st.decSum / st.decN : null;
+  const q = quality.add({ rtt: rttMs, maxGap: st.maxGap, percent: netPercent, decode, queue: decoder.decodeQueueSize });
+  s.dataset.level = q.level;
+  const name = liveName();
+  $("status-text").textContent = ms === null ? name : `${name} · ${Math.round(Math.max(0, ms))} ms`;
+  s.title = [CAUSE[q.cause], `Picture: ${st.lat === null ? "–" : `${Math.round(Math.max(0, st.lat))} ms`} old when it is shown`,
+    `Network: ${rttMs === null ? "–" : `${rttMs.toFixed(1)} ms`} there and back, longest gap ${Math.round(st.maxGap)} ms`,
+    `Browser: ${decode === null ? "–" : `${decode.toFixed(1)} ms`} per picture`].join("\n");
+}
+
 function showMessage(text, reconnect = false) {
+
   $("message-text").textContent = text;
   $("btn-reconnect").hidden = !reconnect;
   $("btn-console").hidden = true;
@@ -335,7 +357,7 @@ function onFrame(frame) {
     connectMs = performance.now() - connectStart;
     layoutCanvas();
     if (autoMeasure && !meas.on) setMeasure(true);
-    setStatus("live", screenInfo && screenInfo.count > 1 ? `Live · ${screenLabel()}` : "Live");
+    setStatus("live", liveName());
     showMessage("");
   }
 }
@@ -428,7 +450,7 @@ function onText(text) {
   } else if (m.type === "screen") {
     screenInfo = m;
     updateScreenUi();
-    if (connectMs !== null) setStatus("live", m.count > 1 ? `Live · ${screenLabel()}` : "Live");
+    if (connectMs !== null && $("status").dataset.state !== "live") setStatus("live", liveName());
   } else if (m.type === "cursor") {
     cursor.onShape(m);
   } else if (m.type === "cpos") {
@@ -477,6 +499,7 @@ function onLost(code, reason = "") {
   if (code === CLOSE_ENDED) {
     ended = true;
     trouble = false;
+    mic.stop(); // do not keep listening for nobody
     setStatus("error", "Disconnected");
     showMessage(reason || "Disconnected", true);
     return;
@@ -524,14 +547,19 @@ document.addEventListener("visibilitychange", () => {
 // No pictures although the page is visible: ask the server for the reason (RDP, lock screen, graphics card) and show it.
 // Once the reason is gone, connect again, because screens may have changed meanwhile.
 let ended = false; // disconnected on purpose
-let trouble = false, noPicture = 0;
+let trouble = false, noPicture = 0, abandoned = 0;
 async function checkPicture() {
   noPicture = st.frames || paused || document.hidden || ended ? 0 : noPicture + 1;
-  if (st.frames && trouble) { trouble = false; showMessage(""); }
-  if (noPicture < 3 || noPicture % 3) return;
+  if (st.frames && trouble) { trouble = false; showMessage(""); setStatus("live", liveName()); }
+  if (!noPicture) abandoned = 0;
+  if (noPicture < 3 || (noPicture % 3 && !abandoned)) return;
   let h;
   try { h = await (await fetch("healthz", { cache: "no-store" })).json(); } catch { return; } // unreachable: onLost takes care
   if (!noPicture) return;
+  // RDP was closed: nobody else needs the desktop, so fetch it without asking. Not at the first sight, because
+  // it also looks like this for a moment while somebody signs in over RDP.
+  abandoned = h.abandoned ? abandoned + 1 : 0;
+  if (abandoned === 2 && !guest) $("btn-console").click();
   if (h.status !== "ok") {
     trouble = true;
     setStatus("error", "No picture");
@@ -564,6 +592,7 @@ function connect() {
   connectStart = performance.now();
   connectMs = null;
   streamCfg = null;
+  quality.reset();
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   ws = new WebSocket(`${proto}//${location.host}/ws?screen=${screenIdx}`);
   ws.binaryType = "arraybuffer";
@@ -620,6 +649,7 @@ function updateStats() {
     ] : []),
   ].join("\n");
   updateSettingsNow();
+  updateQuality();
   if (meas.on && ++meas.secs % 5 === 0 && meas.samples.length) {
     lastMeasReport = measureSummary();
     send({ type: "report", text: JSON.stringify(lastMeasReport) });
@@ -711,7 +741,7 @@ window.addEventListener("drop", (e) => {
   if (files.length && !guest) clipboard.dropFiles(files);
 });
 const manage = setupManage({ panel: $("manage"), button: $("btn-manage"), toast, screen: () => screenIdx });
-$("btn-manage").addEventListener("click", () => toggleSettings(false));
+$("btn-manage").addEventListener("click", () => { toggleSettings(false); closeMenus(); });
 $("btn-reconnect").addEventListener("click", () => { showMessage(""); retryMs = 500; connect(); });
 const input = setupInput({
   fullSize,
@@ -728,8 +758,7 @@ for (const b of document.querySelectorAll("#bar button")) b.addEventListener("mo
 $("btn-stats").addEventListener("click", toggleStats);
 $("btn-fullscreen").addEventListener("click", toggleFullscreen);
 $("btn-lock").addEventListener("click", () => input.togglePointerLock());
-$("btn-cad").addEventListener("click", () => input.sendTaskManager());
-$("btn-win").addEventListener("click", () => input.sendWinKey());
+$("btn-win").addEventListener("click", () => input.sendKeys("MetaLeft"));
 $("btn-monitors").addEventListener("click", () => {
   const on = screenInfo.mode !== "physical";
   $("btn-monitors").disabled = true; // until the server reports the new state
@@ -781,13 +810,64 @@ function updateSettingsNow() {
     + (Math.abs(zoomed - 100) > 1 ? `\nscaled to ${zoomed} % in the window, so a little softer` : "\n1:1, not scaled");
 }
 function toggleSettings(open) {
-  if (open) manage.close();
+  if (open) { manage.close(); closeMenus(); }
   $("settings").hidden = !open;
   $("btn-settings").setAttribute("aria-pressed", String(open));
   updateSettingsUi();
 }
 $("btn-settings").addEventListener("click", () => toggleSettings($("settings").hidden));
-canvas.addEventListener("mousedown", () => { toggleSettings(false); manage.close(); });
+canvas.addEventListener("mousedown", () => { toggleSettings(false); manage.close(); closeMenus(); });
+
+// Small menus: key combinations and screenshot.
+const MENUS = [["btn-keys", "keys"], ["btn-shot", "shot"]];
+function closeMenus(except) {
+  for (const [b, m] of MENUS) {
+    if (m === except) continue;
+    $(m).hidden = true;
+    $(b).setAttribute("aria-pressed", "false");
+  }
+}
+for (const [b, m] of MENUS) {
+  $(b).addEventListener("click", () => {
+    const open = $(m).hidden;
+    closeMenus(m);
+    if (open) { toggleSettings(false); manage.close(); }
+    $(m).hidden = !open;
+    $(b).setAttribute("aria-pressed", String(open));
+  });
+  $(m).addEventListener("mousedown", (e) => e.preventDefault()); // the keyboard stays with the remote desktop
+  $(m).addEventListener("click", (e) => { if (e.target.closest("button")) closeMenus(); });
+}
+for (const b of document.querySelectorAll("#keys button")) {
+  b.addEventListener("click", () => {
+    input.sendKeys(...b.dataset.keys.split(" "));
+    canvas.focus();
+  });
+}
+
+// The picture as the decoder delivered it, so in full resolution regardless of the window size.
+function takeShot() {
+  if (connectMs === null) throw new Error("There is no picture yet");
+  return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("The browser could not create the image"))), "image/png"));
+}
+$("shot-save").addEventListener("click", async () => {
+  try {
+    const url = URL.createObjectURL(await takeShot());
+    const a = document.createElement("a");
+    a.href = url;
+    const d = new Date();
+    a.download = `winstream-${new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "-")}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) { toast(`Screenshot failed: ${e.message}`, 6000); }
+});
+$("shot-copy").addEventListener("click", async () => {
+  try {
+    // A promise as content: the click still counts as the user's permission when the image is ready.
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": takeShot() })]);
+    toast(`Screenshot copied (${canvas.width}×${canvas.height})`, 3000);
+  } catch (e) { toast(`Screenshot not copied: ${e.message}`, 6000); }
+});
 for (const id of ["set-color", "set-mbit", "set-fps", "set-cursor"]) {
   $(id).addEventListener("change", () => {
     prefs.color = $("set-color").value;

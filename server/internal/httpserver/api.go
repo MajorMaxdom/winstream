@@ -8,6 +8,7 @@ import (
 	"github.com/coder/websocket"
 
 	"winstream/server/internal/auth"
+	"winstream/server/internal/desk"
 	"winstream/server/internal/record"
 )
 
@@ -29,6 +30,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/shares/{id}", s.apiUnshare)
 	mux.HandleFunc("POST /api/restart", s.apiRestart)
 	mux.HandleFunc("POST /api/console", s.apiConsole)
+	mux.HandleFunc("POST /api/leave", s.apiLeave)
+	mux.HandleFunc("POST /api/signout", s.apiSignOut)
 	mux.HandleFunc("POST /api/recording", s.apiRecord)
 	mux.HandleFunc("GET /api/recordings/{name}", s.apiRecording)
 	mux.HandleFunc("DELETE /api/recordings/{name}", s.apiDeleteRecording)
@@ -144,12 +147,69 @@ func (s *Server) apiRestart(w http.ResponseWriter, r *http.Request) {
 // apiConsole takes the desktop back from RDP.
 func (s *Server) apiConsole(w http.ResponseWriter, r *http.Request) {
 	s.Log.Warn("desktop brought back to the console", "by", r.RemoteAddr)
-	if err := s.TakeConsole(); err != nil {
+	if err := desk.TakeBack(); err != nil {
 		s.Log.Error("bring the desktop back", "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// Busy reports whether the desktop is being used through winstream.
+func (s *Server) Busy() bool {
+	mode, _ := s.Screens.Status()
+	return mode != "idle" || s.viewers.regular() || s.Recorder.State().Active
+}
+
+// apiLeave disconnects everybody and shows the Windows sign-in on the monitors. The next regular user to connect gets
+// the desktop back.
+func (s *Server) apiLeave(w http.ResponseWriter, r *http.Request) {
+	if s.Recorder.State().Active {
+		http.Error(w, "a recording is running, stop it first", http.StatusConflict)
+		return
+	}
+	s.Log.Warn("leaving the desktop", "by", r.RemoteAddr)
+	w.WriteHeader(http.StatusAccepted)
+	go func() {
+		s.viewers.close(func(*viewer) bool { return true }, "The desktop is locked")
+		for i := 0; i < 50 && !s.viewers.empty(); i++ {
+			time.Sleep(50 * time.Millisecond)
+		}
+		// Virtual monitors cannot be removed cleanly any more once the desktop is gone.
+		if err := s.Screens.End(); err != nil {
+			s.Log.Warn("leave the desktop", "err", err)
+			return
+		}
+		if err := desk.Leave(); err != nil {
+			s.Log.Error("leave the desktop", "err", err)
+		}
+	}()
+}
+
+// apiSignOut signs out this browser, or with "all" every browser including the view-only links.
+func (s *Server) apiSignOut(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		All bool `json:"all"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if on, _ := s.Auth.Enabled(); !on {
+		http.Error(w, "there is no password, so nobody is signed in", http.StatusConflict)
+		return
+	}
+	if req.All {
+		if err := s.Auth.SignOutAll(); err != nil {
+			s.Log.Error("sign out everywhere", "err", err)
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	}
+	s.Log.Info("signed out", "all", req.All, "by", r.RemoteAddr)
+	s.Auth.SignOut(w)
+	w.WriteHeader(http.StatusNoContent)
+	own, _ := r.Cookie(auth.CookieName)
+	s.viewers.close(func(v *viewer) bool { return req.All || own != nil && v.session == own.Value }, "Signed out")
 }
 
 func (s *Server) apiRecord(w http.ResponseWriter, r *http.Request) {

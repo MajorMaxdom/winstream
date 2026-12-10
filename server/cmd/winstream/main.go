@@ -27,6 +27,7 @@ import (
 	"winstream/server/internal/clipboard"
 	"winstream/server/internal/config"
 	"winstream/server/internal/cursor"
+	"winstream/server/internal/desk"
 	"winstream/server/internal/display"
 	"winstream/server/internal/health"
 	"winstream/server/internal/httpserver"
@@ -38,7 +39,7 @@ import (
 	"winstream/web"
 )
 
-var version = "0.23.0"
+var version = "0.24.0"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "path of the configuration file")
@@ -167,7 +168,6 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		Started: time.Now(),
 		Cursor:  &cursor.Watcher{},
 		Mic:     &audio.Mic{}, Recorder: rec, Restart: restart,
-		TakeConsole: health.TakeConsole,
 		Health: func() health.Report {
 			return health.Check(func() error { _, err := display.ResolveAdapter(cfg.Capture.Adapter); return err }, scr.Stalled)
 		},
@@ -176,6 +176,9 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 			return input.NewSession(input.Windows{}, rect)
 		}}
 	rec.Changed = handler.RecordingChanged
+	if cfg.LockAfter > 0 {
+		go (&desk.AutoLeave{Log: log, After: time.Duration(cfg.LockAfter) * time.Minute, Busy: handler.Busy}).Run(ctx)
+	}
 	srv := &http.Server{
 		Addr:              cfg.Listen,
 		Handler:           handler.Handler(),

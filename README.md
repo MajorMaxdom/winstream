@@ -11,6 +11,9 @@ Measured in the LAN: 1080p60 with 31 ms (p50) and 38 ms (p95) from the server's 
 - **Input:** mouse, keyboard (layout of the server), touch, on-screen keyboard, pointer lock
 - **Sound:** what Windows plays, as Opus. Optionally the browser's [microphone](#microphone) in the other direction
 - **Clipboard:** text, images and files in both directions
+- **Toolbar:** key combinations the local computer keeps to itself (Alt+Tab and others), screenshot as file or to the clipboard
+- **Connection indicator:** green, yellow or red with the current latency; pointing at it shows whether the network or the browser is to blame
+- **[Signing out and locking](#signing-out-and-locking)**, also by itself when nobody is there
 - **Slow networks:** bitrate and resolution drop in steps and recover by themselves
 - **[Recording](#recording)** to MP4, with or without sound
 - **[View-only links](#view-only-links)** for guests
@@ -94,6 +97,24 @@ Guests can only watch while somebody with the password is connected. A link can 
 
 The same panel shows who is connected, disconnects others and restarts winstream or Windows.
 
+## Signing out and locking
+
+A sign-in lasts 7 days. In "Manage" under "Leave":
+
+- **Sign out** removes the sign-in from this browser.
+- **Sign out all devices** makes every sign-in and every view-only link invalid, for example after losing a notebook. The password stays the same.
+- **Lock desktop** disconnects all browsers and shows the Windows sign-in on the monitors. All programs keep running. The next browser that connects with the winstream password unlocks it again, which takes about 2 s.
+
+With automatic Windows sign-in, anybody in front of the monitors can use the desktop. winstream can lock it by itself when nobody is there: no browser connected, no recording running, and no mouse or keyboard used. Set the minutes in `config.yaml` and restart winstream:
+
+```yaml
+lock_after: 10
+```
+
+A browser that stays open counts as connected, so nothing is locked then.
+
+Lock with this button and not with Win+L: winstream does not unlock Win+L, that needs the Windows password over RDP or at the monitors.
+
 ## Microphone
 
 Windows needs a virtual sound card for this. `scripts\install-vbcable.ps1` installs [VB-CABLE](https://www.vb-cable.com) by VB-Audio. It is donationware: if you find it useful, please support its author. The default playback device stays what it was.
@@ -123,7 +144,7 @@ A renewed certificate is picked up within 30 s, without a restart. For a reverse
 
 ### RDP and the console
 
-winstream can only capture the **console** session. Connecting with RDP pulls the session away from it, and closing RDP normally leaves it locked. Both mean: no picture. The page then says so and offers **"Bring the desktop back"**: this ends the RDP connection and attaches the session to the console again. From within RDP, `scripts\to-console.cmd` (as administrator) does the same.
+winstream can only capture the **console** session. Connecting with RDP pulls the session away from it, and after closing RDP it stays away. Both mean: no picture. If RDP was closed, winstream brings the desktop back by itself as soon as somebody is connected. While RDP is in use, the page offers **"Bring the desktop back"**: this ends the RDP connection. From within RDP, `scripts\to-console.cmd` (as administrator) does the same.
 
 ### If something goes wrong
 
@@ -157,8 +178,8 @@ Against a running server:
 
 ```powershell
 go run ./server/cmd/smoketest -d 30s        # connecting < 2 s and >= 30 fps; -input, -clip
-go run ./server/cmd/uitest                  # the page in a headless Edge; -audio, -freeze
-go run ./server/cmd/apitest                 # links, permissions, recording; -restart
+go run ./server/cmd/uitest                  # the page in a headless Edge; -audio, -freeze, -detach
+go run ./server/cmd/apitest                 # links, permissions, recording; -restart, -leave (locks and unlocks)
 ```
 
 | Folder | Content |

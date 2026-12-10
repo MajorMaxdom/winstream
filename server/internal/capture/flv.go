@@ -30,7 +30,7 @@ type flvReader struct {
 
 func newFLVReader(r io.Reader) (*flvReader, error) {
 	br := bufio.NewReaderSize(r, 1<<20)
-	var h [13]byte // 9 Byte Header + PreviousTagSize0
+	var h [13]byte // 9 bytes header + PreviousTagSize0
 	if _, err := io.ReadFull(br, h[:]); err != nil {
 		return nil, err
 	}

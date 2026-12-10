@@ -45,6 +45,7 @@ export function setupMic({ getSocket, send, onChange, toast }) {
   return {
     toggle: () => (stream ? stop() : start()),
     onOpen: () => { if (stream) send({ type: "mic", down: true }); }, // after every new connection
+    stop: () => { if (stream) stop(); },
     onEnded(text) { // the server has stopped it
       stop(false);
       toast(text, 5000);

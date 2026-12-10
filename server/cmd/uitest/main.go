@@ -23,6 +23,7 @@ import (
 
 	"winstream/server/internal/audio"
 	"winstream/server/internal/auth"
+	"winstream/server/internal/desk"
 	"winstream/server/internal/testbrowser"
 )
 
@@ -38,6 +39,7 @@ func main() {
 	shot := flag.String("shot", "", "store a screenshot of the settings here (PNG)")
 	tone := flag.Bool("audio", false, "check the sound too (something has to be playing on the server)")
 	freeze := flag.Bool("freeze", false, "only check whether the page notices a silent connection and reconnects")
+	detach := flag.Bool("detach", false, "only check whether an open page brings the desktop back after RDP was closed")
 	manage := flag.Bool("shot-manage", false, "-shot shows the manage panel")
 	flag.Parse()
 	if *manage {
@@ -45,6 +47,10 @@ func main() {
 	}
 	if *freeze {
 		query += "&freeze"
+	}
+	if *detach {
+		query += "&detach"
+		defer func() { _ = desk.TakeBack() }() // in case the page did not manage
 	}
 	if *tone {
 		query += "&audio"
@@ -138,6 +144,7 @@ func run(target, authFile, browser, shot string) error {
 		}
 	})
 	mux.HandleFunc("POST /freeze", func(http.ResponseWriter, *http.Request) { time.AfterFunc(300*time.Millisecond, fz.freeze) })
+	mux.HandleFunc("POST /detach", func(http.ResponseWriter, *http.Request) { _ = desk.Leave() })
 	// Listens to what arrives in the virtual sound card and answers with the peak level.
 	mux.HandleFunc("POST /listen", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)

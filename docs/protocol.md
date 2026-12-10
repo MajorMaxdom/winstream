@@ -36,7 +36,7 @@ The URL selects the screen: `/ws?screen=N` (0 = primary screen). The server send
 ### Close codes
 
 - `4001`: the mode changed (physical ↔ virtual monitors). The client reconnects and returns to the screen in its address.
-- `4002`: ended on purpose (disconnected by another user, link revoked or expired). The client does not reconnect by itself.
+- `4002`: ended on purpose (disconnected by another user, signed out, desktop locked, link revoked or expired). The client does not reconnect by itself.
 
 ## Client → server (text)
 
@@ -163,4 +163,6 @@ Needs the normal sign-in. Requests from foreign origins are rejected.
 | `POST /api/recording` | `{"on":true,"screen":0,"sound":true}` | start or stop a recording; without `sound` the file has no audio track |
 | `GET`, `DELETE /api/recordings/{name}` | | download or delete a recording |
 | `POST /api/console` | | bring the session back from RDP to the console |
+| `POST /api/leave` | | disconnect everybody and the session from the console (the monitors show the sign-in); the next `/ws` of a regular user brings it back |
+| `POST /api/signout` | `{"all":false}` | remove the cookie and end its connections; with `all` a new secret makes all sign-ins and links invalid |
 | `POST /api/restart` | `{"target":"winstream"}` or `"windows"` | restart |

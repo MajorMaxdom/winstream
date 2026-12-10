@@ -77,7 +77,7 @@ func TestProber(t *testing.T) {
 // When the supervisor closes the job object (or dies), the server has to end too.
 func TestJobKills(t *testing.T) {
 	if n := unsafe.Sizeof(jobLimits{}); n != 144 {
-		t.Fatalf("structure %d bytes, erwartet 144", n)
+		t.Fatalf("structure %d bytes, want 144", n)
 	}
 	job, err := newJob()
 	if err != nil {

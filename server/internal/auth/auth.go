@@ -235,6 +235,33 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
+// SignOut removes the cookie of this browser.
+func (a *Auth) SignOut(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: CookieName, Path: "/", HttpOnly: true, Secure: a.secure, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+}
+
+// SignOutAll makes all sign-ins and view-only links invalid; the password stays the same.
+func (a *Auth) SignOutAll() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	f, err := read(a.path)
+	if err != nil {
+		return err
+	}
+	f.Secret = random(32)
+	b, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return err
+	}
+	// Written in place: a new file would lose the tight permissions of the old one.
+	if err := os.WriteFile(a.path, b, 0o600); err != nil {
+		return err
+	}
+	a.mtime = time.Time{} // read again with the next request
+	a.Shares.RevokeAll()
+	return nil
+}
+
 func (a *Auth) locked(host string, now time.Time) time.Duration {
 	a.mu.Lock()
 	defer a.mu.Unlock()

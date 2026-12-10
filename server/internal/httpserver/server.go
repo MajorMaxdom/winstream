@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -21,6 +22,7 @@ import (
 	"winstream/server/internal/auth"
 	"winstream/server/internal/clipboard"
 	"winstream/server/internal/cursor"
+	"winstream/server/internal/desk"
 	"winstream/server/internal/display"
 	"winstream/server/internal/health"
 	"winstream/server/internal/input"
@@ -41,11 +43,9 @@ type Server struct {
 	Cursor   *cursor.Watcher
 	Auth     *auth.Auth
 	Health   func() health.Report
-	// TakeConsole brings the Windows session back from RDP.
-	TakeConsole func() error
-	Started     time.Time
-	Recorder    *record.Recorder
-	Restart     func(target string) error // nil = not possible
+	Started  time.Time
+	Recorder *record.Recorder
+	Restart  func(target string) error // nil = not possible
 	// TrustedProxies: X-Forwarded-For is only trusted from these addresses.
 	TrustedProxies []netip.Prefix
 
@@ -161,16 +161,34 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	log := s.Log.With("remote", r.RemoteAddr, "screen", idx)
 	log.Info("client connected")
 	vw := newViewer(c, idx, r, start)
-	vw.end = func(reason string) {
-		_ = conn.Close(closeEnded, reason)
-		cancel()
+	// The browser must learn why it was disconnected, otherwise it connects again at once. So the connection stays open
+	// until it has confirmed (at most 5 s), even if writing pictures already fails.
+	closing, closed := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	end := func(code websocket.StatusCode, reason string) {
+		once.Do(func() {
+			close(closing)
+			_ = conn.Close(code, reason)
+			close(closed)
+			cancel()
+		})
 	}
+	vw.end = func(reason string) { end(closeEnded, reason) }
 	if guest {
 		vw.share = share.ID
 		t := time.AfterFunc(time.Until(share.Expires), func() { vw.end("This link has expired") })
 		defer t.Stop()
 	}
+	if c, err := r.Cookie(auth.CookieName); err == nil {
+		vw.session = c.Value
+	}
 	remove := s.viewers.add(vw)
+	if !guest && desk.LeftAlone() {
+		log.Info("taking the desktop back")
+		if err := desk.TakeBack(); err != nil {
+			log.Warn("take the desktop back", "err", err)
+		}
+	}
 	defer func() {
 		remove()
 		if !guest { // nobody is at the desk any more: guests must not keep watching an unattended desktop
@@ -304,8 +322,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 					go func() { // mode change: disconnect, the browser connects again
 						select {
 						case <-ch:
-							_ = conn.Close(closeMode, "mode change")
-							cancel()
+							end(closeMode, "mode change")
 						case <-ctx.Done():
 						}
 					}()
@@ -438,6 +455,11 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			log.Info("write error", "err", err)
 			break
 		}
+	}
+	select {
+	case <-closing:
+		<-closed
+	default:
 	}
 	cancel()
 	conn.CloseNow()

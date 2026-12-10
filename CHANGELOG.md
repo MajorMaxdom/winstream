@@ -2,9 +2,25 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.24.0] - 2026-12-10
+
+### Added
+- "Sign out" and "Sign out all devices" in the manage panel. The second one also ends all view-only links
+- "Lock desktop": the monitors show the Windows sign-in, programs keep running, and connecting with winstream unlocks it. With `lock_after` this happens by itself when nobody is there (off by default)
+- Menu with key combinations the local computer keeps to itself: Alt+Tab, Win+Tab, Win+D, Alt+F4, Print Screen. It replaces the button for the Task Manager, which is in there too
+- Screenshot in full resolution, as a file or to the local clipboard
+- The status dot shows how good the connection is, with the latency next to it; its tooltip names the network or the browser as the cause
+
+### Changed
+- After RDP was closed, the desktop comes back by itself as soon as a browser is connected
+- While the desktop is away (RDP, lock screen, UAC prompt), FFmpeg is no longer started in vain every 2 s, and the picture returns faster
+- The restart button starts winstream again at once instead of after 1 s
 
 ### Fixed
+- The microphone no longer keeps listening after the connection was ended on purpose
+- The status line stayed at "No picture" although pictures were arriving again after RDP or a UAC prompt
+- The settings can be operated with the keyboard; the keys went to Windows before
+- The server waits until the browser has received the reason for a disconnect, so that it does not connect again by itself
 - The browser tests and `measure.ps1` could lock the Windows account, RDP included: with every fresh profile Edge tries an empty password, and ten of these within ten minutes are too many. The tests now use prepared profiles
 
 ## [0.23.0] - 2026-12-10

@@ -115,8 +115,12 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
     return e.code === "Insert" && e.shiftKey && !e.ctrlKey;
   }
 
+  const PANELS = "#manage, #settings, .menu";
+  // A key that is still held down would be released there without Windows noticing.
+  window.addEventListener("focusin", (e) => { if (e.target.closest && e.target.closest(PANELS)) reset(); });
+
   function onKey(e, down) {
-    if (e.target.closest && e.target.closest("#manage")) return; // the panel has its own buttons and fields
+    if (e.target.closest && e.target.closest(PANELS)) return; // they have their own buttons and fields
     if (!ok() || e.isComposing || !e.code || e.code === "Unidentified") return;
     if (down && !e.repeat && isPaste(e)) holdForPaste(); // without preventDefault, otherwise there is no paste event
     else e.preventDefault();
@@ -272,7 +276,7 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
   canvas.addEventListener("pointerup", touchEnd);
   canvas.addEventListener("pointercancel", touchEnd);
 
-  // ---- Bildschirmtastatur (Handy) ----
+  // ---- On-screen keyboard (phones) ----
   // An invisible text field calls up the keyboard. Phone keyboards deliver no key codes, so the text goes to the
   // server as Unicode. A placeholder character in the field makes Backspace trigger an event even when the field
   // is "empty".
@@ -333,16 +337,11 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
       const p = canvas.requestPointerLock();
       if (p && p.catch) p.catch(() => {});
     },
-    // Browsers cannot send Ctrl+Alt+Del and SendInput cannot trigger it: Task Manager instead.
-    sendTaskManager() {
-      const keys = ["ControlLeft", "ShiftLeft", "Escape"];
-      for (const code of keys) send({ type: "key", code, down: true });
-      for (const code of keys.reverse()) send({ type: "key", code, down: false });
-    },
-    // Windows key (on a Mac Cmd = Ctrl)
-    sendWinKey() {
-      send({ type: "key", code: "MetaLeft", down: true });
-      send({ type: "key", code: "MetaLeft", down: false });
+    // Presses the keys together, for combinations the local computer keeps to itself.
+    sendKeys(...codes) {
+      reset(); // a key that is still held down would change the combination
+      for (const code of codes) send({ type: "key", code, down: true });
+      for (const code of codes.reverse()) send({ type: "key", code, down: false });
     },
     toggleKeyboard() {
       if (kbdOpen) kbd.blur();

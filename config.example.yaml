@@ -4,6 +4,8 @@
 listen: ":8443"          # LAN access only: the firewall takes care of it (scripts/firewall.ps1)
 data_dir: "data"         # self-signed certificate, password hash, log
 ffmpeg: "ffmpeg"         # FFmpeg 8.0.x: 8.1+ needs NVENC API 13.1 (driver >= 610, no longer available for Pascal)
+lock_after: 0            # minutes without anybody (browser, mouse, recording) until the monitors show the Windows sign-in;
+                         # connecting with winstream brings the desktop back. 0 = never
 
 tls:
   mode: "self"           # self = self-signed | file = cert/key | off = HTTP (only behind a proxy such as Caddy)

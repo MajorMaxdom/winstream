@@ -15,6 +15,8 @@ type Config struct {
 	DataDir string `yaml:"data_dir"`
 	FFmpeg  string `yaml:"ffmpeg"`
 	TLS     TLS    `yaml:"tls"`
+	// LockAfter: minutes without anybody until the monitors show the Windows sign-in, 0 = never.
+	LockAfter int `yaml:"lock_after"`
 	// TrustedProxies: addresses or networks (CIDR) of the reverse proxies whose X-Forwarded-For is trusted.
 	TrustedProxies []string `yaml:"trusted_proxies"`
 	Capture        Capture  `yaml:"capture"`
@@ -125,6 +127,9 @@ func (c Config) Validate() error {
 		if _, err := parseProxy(s); err != nil {
 			return fmt.Errorf("trusted_proxies: %q is neither an address nor a network", s)
 		}
+	}
+	if c.LockAfter < 0 {
+		return fmt.Errorf("lock_after %d is invalid", c.LockAfter)
 	}
 	switch c.TLS.Mode {
 	case "self", "off":

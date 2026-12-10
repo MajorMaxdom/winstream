@@ -156,3 +156,32 @@ func TestAuthorized(t *testing.T) {
 		t.Error("without a password everything is open")
 	}
 }
+
+func TestSignOutAll(t *testing.T) {
+	a, path, h := setup(t, "a-really-long-password")
+	ck := login(h, "a-really-long-password").Result().Cookies()[0]
+	tok, _ := a.Shares.Create(0, time.Hour, time.Now())
+	ok := func(c *http.Cookie) bool {
+		r := httptest.NewRequest("GET", "/ws", nil)
+		r.AddCookie(c)
+		return a.Authorized(r)
+	}
+	if !ok(ck) {
+		t.Fatal("not signed in")
+	}
+	if err := a.SignOutAll(); err != nil {
+		t.Fatal(err)
+	}
+	if ok(ck) {
+		t.Error("the old sign-in still works")
+	}
+	if _, found := a.Shares.Find(tok, time.Now()); found {
+		t.Error("the view-only link still works")
+	}
+	if c := login(h, "a-really-long-password").Result().Cookies(); len(c) != 1 || !ok(c[0]) {
+		t.Error("the password no longer works")
+	}
+	if f, err := read(path); err != nil || len(f.Secret) != 32 {
+		t.Errorf("file: %v", err)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -19,6 +20,7 @@ import (
 
 	"winstream/server/internal/capture"
 	"winstream/server/internal/config"
+	"winstream/server/internal/desk"
 	"winstream/server/internal/display"
 	"winstream/server/internal/record"
 	"winstream/server/internal/stream"
@@ -88,6 +90,7 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 		s := &slot{idx: i}
 		hlog := log.With("screen", i)
 		s.hub = stream.NewHub(hlog, func(ctx context.Context, lim stream.Limits, onPacket func(capture.Packet)) error {
+			desk.WaitReady(ctx, 10*time.Second) // starting FFmpeg would only fail
 			a, out, virtual, err := m.output(i)
 			if err != nil {
 				return err
@@ -266,6 +269,18 @@ func (m *Manager) Stop() {
 		m.teardownLocked(s)
 	}
 	m.endIfIdleLocked()
+}
+
+// End removes the virtual monitors at once instead of after cfg.Screens.Idle. It fails while somebody uses a screen.
+func (m *Manager) End() error {
+	m.mu.Lock()
+	used := slices.ContainsFunc(m.slots, func(s *slot) bool { return s.refs > 0 })
+	m.mu.Unlock()
+	if used {
+		return errors.New("a screen is still in use")
+	}
+	m.Stop()
+	return nil
 }
 
 // output finds adapter and DXGI output for the encoder (the indices change with the layout).

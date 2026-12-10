@@ -40,9 +40,11 @@ body { display: flex; flex-direction: column; }
 .brand { font-weight: 600; letter-spacing: 0.02em; }
 .spacer { flex: 1; }
 
-.status { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.status { display: inline-flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; gap: 6px; color: var(--muted); }
 .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 .status[data-state="live"] .dot { background: var(--ok); }
+.status[data-level="fair"] .dot { background: var(--warn); }
+.status[data-level="poor"] .dot { background: var(--err); }
 .status[data-state="error"] .dot { background: var(--err); }
 
 button.icon {
@@ -173,6 +175,34 @@ button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { d
 #settings #set-note { color: var(--warn); }
 #set-now { font: 12px var(--mono); }
 
+.menu {
+  position: absolute;
+  z-index: 5;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.menu[hidden] { display: none; }
+.menu button {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 7px 8px;
+  font: 13px var(--font);
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.menu button:hover { background: var(--bg); color: var(--accent); }
+.menu button:focus-visible { outline: 1px solid var(--accent); }
+.menu kbd { font: 12px var(--mono); color: var(--muted); }
+
 #manage {
   position: absolute;
   z-index: 5;
@@ -223,7 +253,7 @@ button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { d
 #rec .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); }
 
 /* View-only guests: nothing that would need control over the desktop. */
-body.guest :is(#zoom, #btn-switch, #btn-screen, #btn-kbd, #btn-monitors, #btn-gather, #btn-clip, #btn-files, #btn-win, #btn-cad, #btn-lock, #btn-settings, #btn-manage, #btn-measure, #btn-mic) { display: none !important; }
+body.guest :is(#zoom, #btn-switch, #btn-screen, #btn-kbd, #btn-monitors, #btn-gather, #btn-clip, #btn-files, #btn-win, #btn-keys, #btn-lock, #btn-settings, #btn-manage, #btn-measure, #btn-mic) { display: none !important; }
 
 #toast {
   position: absolute;

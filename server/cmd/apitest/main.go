@@ -21,6 +21,7 @@ import (
 	"github.com/coder/websocket"
 
 	"winstream/server/internal/auth"
+	"winstream/server/internal/desk"
 	"winstream/server/internal/input"
 )
 
@@ -105,6 +106,7 @@ func (c *conn) ended() websocket.StatusCode {
 
 func main() {
 	restart := flag.Bool("restart", false, "also restart winstream")
+	leave := flag.Bool("leave", false, "also lock and unlock the desktop (disconnects everybody)")
 	authFile := flag.String("auth", `C:\src\winstream\data\auth.json`, "password file of the server")
 	flag.Parse()
 	tok, err := auth.LocalToken(*authFile)
@@ -194,7 +196,46 @@ func main() {
 	}
 	check("disconnect host", h.ended() == 4002)
 
+	h = dial(full)
+	code, _, res = call(full, "POST", "/api/signout", map[string]bool{"all": false})
+	check("sign out ends the connection and removes the cookie", code == 204 && h.ended() == 4002 && len(res.Cookies()) == 1 && res.Cookies()[0].MaxAge < 0, " ", code)
+
+	lost := 0
+	for range 15 {
+		h = dial(full)
+		time.Sleep(700 * time.Millisecond)
+		call(full, "POST", "/api/signout", map[string]bool{"all": false})
+		if h.ended() != 4002 {
+			lost++
+		}
+	}
+	check("the reason always arrives", lost == 0, " lost ", lost, " of 15")
+
+	if *leave {
+		h = dial(full)
+		time.Sleep(3 * time.Second)
+		code, _, _ = call(full, "POST", "/api/leave", nil)
+		check("lock desktop ends all connections", code == 202 && h.ended() == 4002, " ", code)
+		for i := 0; i < 50 && !desk.Abandoned(); i++ {
+			time.Sleep(100 * time.Millisecond)
+		}
+		check("the monitors show the sign-in", desk.Abandoned() && !desk.Attached())
+		time.Sleep(5 * time.Second)
+		check("stays locked", desk.Abandoned())
+		t := time.Now()
+		h = dial(full)
+		for time.Since(t) < 20*time.Second && h.frames.Load() == 0 {
+			time.Sleep(20 * time.Millisecond)
+		}
+		check("connecting unlocks it", h.frames.Load() > 0 && desk.InputDesktop() == "Default", " first picture after ", time.Since(t).Round(10*time.Millisecond))
+		if err := desk.TakeBack(); err != nil { // nothing to do if the check above was fine
+			fmt.Println(err)
+		}
+		_ = h.ws.CloseNow()
+	}
+
 	if *restart {
+
 		code, _, _ = call(full, "POST", "/api/restart", map[string]string{"target": "winstream"})
 		t := time.Now()
 		err := errors.New("not back")
