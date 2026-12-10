@@ -2,6 +2,16 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.8.0] - 2026-12-10
+
+### Neu
+- Gemeinsame Zwischenablage für Text: Kopieren in Windows landet im Browser-Rechner, Strg+V (Mac: Cmd+V) fügt dort Kopiertes in Windows ein, dazu ein Button in der Leiste
+- Modus `auto` folgt den physischen Monitoren auch im laufenden Betrieb: eingeschaltet → sie werden in ihrer eigenen Auflösung gespiegelt, alle aus → virtuelle Monitore in Fenstergröße
+- `smoketest -clip` prüft die Zwischenablage
+
+### Geändert
+- `screens.framerate` (60) gilt auch für physische Monitore: p50 auf dem Server 14 statt 36 ms
+
 ## [0.7.0] - 2026-12-10
 
 ### Geändert

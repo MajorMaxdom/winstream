@@ -30,7 +30,7 @@ type Screens struct {
 	Max int `yaml:"max"`
 	// Refresh ist die Bildwiederholrate virtueller Monitore.
 	Refresh int `yaml:"refresh"`
-	// Framerate ist die Bildrate des Streams bei virtuellen Monitoren (höchstens capture.framerate).
+	// Framerate ist die Bildrate des Streams (höchstens capture.framerate).
 	Framerate int `yaml:"framerate"`
 	// Idle: so lange (Sekunden) bleibt ein virtueller Monitor nach dem Trennen bestehen (Neuladen der Seite).
 	Idle int `yaml:"idle"`

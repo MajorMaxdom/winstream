@@ -1,6 +1,7 @@
 // winstream-Client: WebSocket -> WebCodecs VideoDecoder -> Canvas, Eingabe zurück per JSON.
 // Protokoll: siehe docs/protokoll.md
 import { setupInput } from "./input.js";
+import { setupClipboard } from "./clipboard.js";
 
 const MSG_VIDEO = 1;
 const FLAG_KEY = 1;
@@ -310,6 +311,8 @@ function onText(text) {
   } else if (m.type === "screen") {
     screenInfo = m;
     updateScreenUi();
+  } else if (m.type === "clip") {
+    clipboard.onServer(m);
   } else if (m.type === "error") {
     setStatus("error", "Fehler");
     showMessage(m.text);
@@ -408,7 +411,9 @@ document.addEventListener("fullscreenchange", () => {
   }
 });
 
+const clipboard = setupClipboard({ send });
 const input = setupInput({
+  onPaste: clipboard.toServer,
   canvas,
   kbd: $("kbd"),
   send,
@@ -424,6 +429,14 @@ $("btn-lock").addEventListener("click", () => input.togglePointerLock());
 $("btn-cad").addEventListener("click", () => input.sendTaskManager());
 $("btn-win").addEventListener("click", () => input.sendWinKey());
 $("btn-gather").addEventListener("click", () => send({ type: "gather" }));
+$("btn-clip").addEventListener("click", async () => {
+  const b = $("btn-clip");
+  let ok = true;
+  try { await clipboard.pull(); } catch { ok = false; }
+  b.dataset.result = ok ? "ok" : "error";
+  setTimeout(() => delete b.dataset.result, 1200);
+  canvas.focus();
+});
 $("btn-screen").addEventListener("click", openNextScreen);
 $("zoom").value = String(zoom);
 if (!$("zoom").value) $("zoom").value = String(zoom = 100);

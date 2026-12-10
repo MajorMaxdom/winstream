@@ -25,6 +25,7 @@ func main() {
 	inputTest := flag.Bool("input", false, "Eingabetest: Maus und Tastatur senden und lokal prüfen (bewegt den Mauszeiger!)")
 	// Standard an: Ohne Änderungen am Bild entstehen keine Frames (dup_frames: false), die fps-Messung wäre sinnlos.
 	flag.BoolVar(&wiggle, "wiggle", true, "während der Messung die Maus per WebSocket im Kreis bewegen (125 Hz)")
+	clipTest := flag.Bool("clip", false, "Zwischenablage prüfen (überschreibt sie!)")
 	adapter := flag.Int("adapter", -1, "DXGI-Adapter des gestreamten Monitors (für -input), -1 = NVIDIA automatisch")
 	screen := flag.Int("screen", 0, "Bildschirm (0 = Hauptbildschirm)")
 	flag.IntVar(&sizeW, "w", 1600, "gemeldete Fensterbreite (virtuelle Monitore)")
@@ -35,6 +36,13 @@ func main() {
 	flag.StringVar(&authFile, "auth", `C:\src\winstream\data\auth.json`, "Passwortdatei des Servers (für die lokale Anmeldung)")
 	flag.Parse()
 	*url = fmt.Sprintf("%s?screen=%d", *url, *screen)
+	if *clipTest {
+		if err := runClip(*url); err != nil {
+			fmt.Fprintln(os.Stderr, "FEHLER:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *inputTest {
 		if err := runInput(*url, *adapter); err != nil {
 			fmt.Fprintln(os.Stderr, "FEHLER:", err)

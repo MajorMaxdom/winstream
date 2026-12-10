@@ -302,3 +302,11 @@ func (h *Hub) Stop() {
 		h.running = false
 	}
 }
+
+// Drop beendet den Encoder und vergisst alle Clients (der Aufrufer trennt sie).
+func (h *Hub) Drop() {
+	h.mu.Lock()
+	clear(h.clients)
+	h.mu.Unlock()
+	h.Stop()
+}

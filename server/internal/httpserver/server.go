@@ -11,10 +11,12 @@ import (
 	"net/netip"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 
 	"winstream/server/internal/auth"
+	"winstream/server/internal/clipboard"
 	"winstream/server/internal/display"
 	"winstream/server/internal/input"
 	"winstream/server/internal/screens"
@@ -27,6 +29,7 @@ type Server struct {
 	Static   fs.FS
 	NewInput func(rect func() (display.Rect, error)) *input.Session // nil = Eingabe aus
 	Version  string
+	Clip     *clipboard.Clipboard // nil = keine gemeinsame Zwischenablage
 	Auth     *auth.Auth
 	// TrustedProxies: nur von diesen Adressen gilt X-Forwarded-For.
 	TrustedProxies []netip.Prefix
@@ -82,7 +85,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		s.Log.Warn("WebSocket-Accept", "err", err)
 		return
 	}
-	conn.SetReadLimit(64 << 10)
+	conn.SetReadLimit(4 << 20) // Text aus der Zwischenablage (höchstens clipboard.MaxText Zeichen)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 
@@ -107,12 +110,19 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// Die Seite lädt sich neu, wenn sie zu einer älteren Serverversion gehört.
 	c.SendText(jsonMsg(map[string]any{"type": "hello", "version": s.Version, "users": s.Screens.Users(idx)}))
 
+	if s.Clip != nil {
+		defer s.Clip.Subscribe(func(u clipboard.Update) {
+			c.SendText(jsonMsg(map[string]any{"type": "clip", "text": u.Text, "own": u.Own}))
+		})()
+	}
+
 	// Der Bildschirm wird erst mit der ersten "size"-Nachricht angemeldet (virtuelle Monitore brauchen die Größe).
 	var hub *stream.Hub
+	var changed <-chan struct{}
 	defer func() {
 		if hub != nil {
 			hub.Remove(c)
-			s.Screens.Detach(idx)
+			s.Screens.Detach(idx, changed)
 		}
 		log.Info("Client getrennt", "dauer", time.Since(start).Round(time.Second), "gesendet", c.Sent, "verworfen", c.Dropped)
 	}()
@@ -149,13 +159,20 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			switch m.Type {
 			case "size":
 				if hub == nil {
-					h, info, err := s.Screens.Attach(idx, m.W, m.H, m.DPR, m.Zoom)
+					h, info, ch, err := s.Screens.Attach(idx, m.W, m.H, m.DPR, m.Zoom)
 					if err != nil {
 						log.Warn("Bildschirm nicht verfügbar", "err", err)
 						c.SendText(jsonMsg(map[string]string{"type": "error", "text": err.Error()}))
 						continue
 					}
-					hub = h
+					hub, changed = h, ch
+					go func() { // Moduswechsel: trennen, der Browser verbindet sich neu
+						select {
+						case <-ch:
+							cancel()
+						case <-ctx.Done():
+						}
+					}()
 					c.SendText(jsonMsg(info))
 					hub.Add(c)
 					log.Info("Bildschirm angemeldet", "modus", info.Mode, "name", info.Name, "size", fmt.Sprintf("%dx%d", info.W, info.H), "skalierung", info.Scale)
@@ -186,6 +203,13 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			case "report":
 				if len(m.Text) < 2000 {
 					log.Info("Messung", "werte", m.Text)
+				}
+			case "clip":
+				// Läuft vor dem folgenden Strg+V, weil Nachrichten der Reihe nach verarbeitet werden.
+				if s.Clip != nil && m.Text != "" && utf8.RuneCountInString(m.Text) <= clipboard.MaxText {
+					if err := s.Clip.Set(m.Text); err != nil {
+						log.Warn("Zwischenablage setzen", "err", err)
+					}
 				}
 			case "gather":
 				n, err := s.Screens.Gather(idx)

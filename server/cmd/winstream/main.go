@@ -21,6 +21,7 @@ import (
 
 	"winstream/server/internal/auth"
 	"winstream/server/internal/capture"
+	"winstream/server/internal/clipboard"
 	"winstream/server/internal/config"
 	"winstream/server/internal/display"
 	"winstream/server/internal/httpserver"
@@ -29,7 +30,7 @@ import (
 	"winstream/web"
 )
 
-var version = "0.7.0"
+var version = "0.8.0"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "Pfad zur Konfigurationsdatei")
@@ -99,13 +100,19 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		log.Warn("kein Passwort gesetzt: Jeder im LAN kann den Desktop bedienen (scripts/set-password.ps1)")
 	}
 
+	clip, err := clipboard.Start()
+	if err != nil {
+		log.Warn("keine gemeinsame Zwischenablage", "err", err)
+		clip = nil
+	}
+
 	var static fs.FS = web.Files
 	if webDir != "" {
 		static = os.DirFS(webDir)
 	}
 	srv := &http.Server{
 		Addr: cfg.Listen,
-		Handler: (&httpserver.Server{Log: log, Screens: scr, Static: static, Version: version, Auth: au, TrustedProxies: cfg.Proxies(),
+		Handler: (&httpserver.Server{Log: log, Screens: scr, Static: static, Version: version, Auth: au, TrustedProxies: cfg.Proxies(), Clip: clip,
 			NewInput: func(rect func() (display.Rect, error)) *input.Session {
 				return input.NewSession(input.Windows{}, rect)
 			}}).Handler(),

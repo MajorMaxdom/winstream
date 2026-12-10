@@ -2,7 +2,27 @@
 
 const MAX_BUFFERED = 256 * 1024; // Mausbewegungen verwerfen, wenn der Socket sich staut
 
-export function setupInput({ canvas, kbd, send, buffered, isLive }) {
+export function setupInput({ canvas, kbd, send: sendNow, buffered, isLive, onPaste }) {
+  // Beim Einfügen muss der lokale Text vor Strg+V beim Server sein. Bis der Browser ihn per paste-Event liefert,
+  // warten alle Eingaben (auch das Loslassen von Strg) in dieser Schlange.
+  const PASTE_WAIT = 300; // ms; kein paste-Event, wenn die lokale Zwischenablage leer ist
+  let held = null;
+  let pasteTimer = 0;
+  let lastPasteKey = -Infinity;
+  const send = (m) => { if (held) held.push(m); else sendNow(m); };
+  function holdForPaste() {
+    if (held) return;
+    held = [];
+    lastPasteKey = performance.now();
+    pasteTimer = setTimeout(releaseHeld, PASTE_WAIT);
+  }
+  function releaseHeld() {
+    clearTimeout(pasteTimer);
+    const q = held || [];
+    held = null;
+    for (const m of q) sendNow(m);
+  }
+
   let buttonsDown = 0;
   let locked = false;
 
@@ -83,9 +103,16 @@ export function setupInput({ canvas, kbd, send, buffered, isLive }) {
     "MetaLeft", "MetaRight", "OSLeft", "OSRight", "CapsLock"]);
   let cmdDown = false;
 
+  function isPaste(e) {
+    if (e.altKey) return false; // AltGr
+    if (e.code === "KeyV") return isMac ? e.metaKey : e.ctrlKey && !e.metaKey;
+    return e.code === "Insert" && e.shiftKey && !e.ctrlKey;
+  }
+
   function onKey(e, down) {
     if (!ok() || e.isComposing || !e.code || e.code === "Unidentified") return;
-    e.preventDefault();
+    if (down && !e.repeat && isPaste(e)) holdForPaste(); // ohne preventDefault, sonst kommt kein paste-Event
+    else e.preventDefault();
     let code = e.code;
     if (isMac && MAC_CMD[code]) {
       cmdDown = down;
@@ -102,6 +129,21 @@ export function setupInput({ canvas, kbd, send, buffered, isLive }) {
   }
   window.addEventListener("keydown", (e) => onKey(e, true));
   window.addEventListener("keyup", (e) => onKey(e, false));
+
+  window.addEventListener("paste", (e) => {
+    if (!ok()) return;
+    e.preventDefault();
+    const viaKey = performance.now() - lastPasteKey < 2000; // auch ein verspätetes Event gehört zu Strg+V
+    onPaste(e.clipboardData ? e.clipboardData.getData("text/plain") : "");
+    if (viaKey) {
+      releaseHeld();
+      return;
+    }
+    // Einfügen über das Browsermenü oder die Handytastatur: Strg+V selbst auslösen.
+    for (const down of [true, false]) {
+      for (const code of down ? ["ControlLeft", "KeyV"] : ["KeyV", "ControlLeft"]) send({ type: "key", code, down });
+    }
+  });
 
   // Nichts darf hängen bleiben, wenn das Fenster den Fokus verliert.
   function reset() {

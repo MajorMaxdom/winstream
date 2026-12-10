@@ -197,6 +197,8 @@ body.fullscreen #bar.open #handle svg { transform: rotate(180deg); }
 html, body { overscroll-behavior: none; }
 button.icon.touch-only { display: none; }
 body.touch button.icon.touch-only { display: inline-grid; }
+#btn-clip[data-result="ok"] { color: var(--accent); }
+#btn-clip[data-result="error"] { color: var(--err); }
 body.touch #btn-lock { display: none; }
 body.kbd-open #btn-kbd { color: var(--accent); }
 /* Unsichtbares Feld für die Bildschirmtastatur. 16px verhindert das automatische Zoomen von iOS. */

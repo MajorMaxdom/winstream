@@ -51,4 +51,15 @@ Nur der Server, ohne Browser (`bin\latbench.exe`, lief neben dem Nutzerstream):
 - „1000, nur Änderungen“ wäre noch etwa 4 ms schneller, aber ohne gleichmäßigen Paketstrom (siehe CHANGELOG 0.2.2 und 0.2.3) und mit falsch verteilter Bitrate. Nicht übernommen.
 - CPU der VM: im Mittel 5,5 % (höchstens 13 %) bei 120 Hz.
 
-**Offen:** Firefox mit 0.7.0, zwei 2K-Bildschirme gleichzeitig, Video in Bewegung und die physischen Lenovo-Monitore. Diese laufen weiter mit 60 Hz und `capture.framerate` 120.
+**Offen:** Firefox mit 0.7.0, zwei 2K-Bildschirme gleichzeitig, Video in Bewegung und die Lenovo-Monitore im Browser (Serverwerte unten).
+
+## 10.12.2026, physischer Lenovo (1920×1200, 60 Hz), nur Server
+
+| Stream | p50 | p95 |
+|---|---|---|
+| 120 fps | 36 ms | 96 ms |
+| 90 fps | 23 ms | 62 ms |
+| 75 fps | 23 ms | 38 ms |
+| **60 fps** | **14 ms** | **27 ms** |
+
+Seit 0.8.0 gilt `screens.framerate: 60` deshalb auch hier. Bei 60 fps kamen 56 statt 59 neue Bilder/s an: Aufnahme- und Monitortakt schweben leicht gegeneinander.

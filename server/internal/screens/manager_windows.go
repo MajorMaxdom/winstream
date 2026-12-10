@@ -3,7 +3,7 @@
 // eigenen Encoder (stream.Hub); jedes Browserfenster zeigt genau einen davon.
 //
 // Der Modus wird entschieden, wenn der erste Client kommt und kein Bildschirm aktiv ist:
-// physische Monitore eingeschaltet (DDC/CI) → physisch, sonst virtuell.
+// physische Monitore eingeschaltet (DDC/CI) → physisch, sonst virtuell. Danach wacht watch_windows.go über Änderungen.
 package screens
 
 import (
@@ -75,6 +75,8 @@ type Manager struct {
 	slots       []*slot
 	dev         *vdisplay.Device
 	pingStop    context.CancelFunc
+	watchStop   context.CancelFunc
+	changed     chan struct{} // gehört zur laufenden Sitzung, wird beim Wechsel des Modus geschlossen
 }
 
 func New(log *slog.Logger, cfg config.Config) *Manager {
@@ -91,8 +93,8 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 			c.Capture.Output = out
 			if virtual { // Auflösung folgt schon dem Fenster, nicht skalieren
 				c.Capture.Width, c.Capture.Height = 0, 0
-				c.LimitFPS(c.Screens.Framerate)
 			}
+			c.LimitFPS(c.Screens.Framerate)
 			c.LimitFPS(maxFPS)
 			return capture.Run(ctx, c, a, hlog, onPacket)
 		})
@@ -102,33 +104,34 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 }
 
 // Attach meldet einen Client für Bildschirm idx an. w/h ist die Fenstergröße des Clients (für virtuelle Monitore).
-func (m *Manager) Attach(idx, w, h int, dpr float64, zoom int) (*stream.Hub, Info, error) {
+// Wird changed geschlossen, hat der Modus gewechselt: Der Client muss sich trennen und neu anmelden.
+func (m *Manager) Attach(idx, w, h int, dpr float64, zoom int) (hub *stream.Hub, info Info, changed <-chan struct{}, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if idx < 0 || idx >= len(m.slots) {
-		return nil, Info{}, fmt.Errorf("Bildschirm %d gibt es nicht (höchstens %d)", idx+1, len(m.slots))
+		return nil, Info{}, nil, fmt.Errorf("Bildschirm %d gibt es nicht (höchstens %d)", idx+1, len(m.slots))
 	}
 	if m.mode == "" {
 		if err := m.beginLocked(); err != nil {
-			return nil, Info{}, err
+			return nil, Info{}, nil, err
 		}
 	}
 	s := m.slots[idx]
 	if m.mode == ModePhysical {
 		if idx >= len(m.physical) {
-			return nil, Info{}, fmt.Errorf("Bildschirm %d: nur %d physische(r) Monitor(e)", idx+1, len(m.physical))
+			return nil, Info{}, nil, fmt.Errorf("Bildschirm %d: nur %d physische(r) Monitor(e)", idx+1, len(m.physical))
 		}
 		s.setName(m.physical[idx])
 	} else if err := m.ensureVirtualLocked(s, w, h, dpr, zoom); err != nil {
 		m.endIfIdleLocked()
-		return nil, Info{}, err
+		return nil, Info{}, nil, err
 	}
 	s.refs++
 	if s.teardown != nil {
 		s.teardown.Stop()
 		s.teardown = nil
 	}
-	return s.hub, m.infoLocked(s), nil
+	return s.hub, m.infoLocked(s), m.changed, nil
 }
 
 // Resize passt einen virtuellen Bildschirm an eine neue Fenstergröße an (physisch: ohne Wirkung).
@@ -151,9 +154,15 @@ func (m *Manager) Resize(idx, w, h int, dpr float64, zoom int) (Info, bool, erro
 }
 
 // Detach meldet einen Client ab. Ist der Bildschirm danach ungenutzt, wird er nach cfg.Screens.Idle abgebaut.
-func (m *Manager) Detach(idx int) {
+// changed stammt von Attach.
+func (m *Manager) Detach(idx int, changed <-chan struct{}) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	select {
+	case <-changed:
+		return // diese Sitzung ist schon abgebaut
+	default:
+	}
 	s := m.slots[idx]
 	if s.refs--; s.refs > 0 {
 		return
@@ -279,6 +288,8 @@ func (m *Manager) beginLocked() error {
 		}
 	}
 	m.mode = mode
+	m.changed = make(chan struct{})
+	m.startWatchLocked()
 	return nil
 }
 
@@ -320,6 +331,10 @@ func (m *Manager) endIfIdleLocked() {
 		if s.refs > 0 || s.virt != nil || s.teardown != nil {
 			return
 		}
+	}
+	if m.watchStop != nil {
+		m.watchStop()
+		m.watchStop = nil
 	}
 	if m.pingStop != nil {
 		m.pingStop()

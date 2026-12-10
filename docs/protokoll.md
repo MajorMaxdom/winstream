@@ -112,3 +112,16 @@ Ist ein Passwort gesetzt (`data/auth.json`), brauchen alle Pfade außer `/login`
 - `measure` (Client): `{"type":"measure","down":true}` blendet den Zeitstempel ein, `false` entfernt ihn
 - `report` (Client): `text` mit dem Messergebnis, landet als `msg=Messung` im Log
 - URL-Parameter der Seite: `measure=1` startet die Messung, `size=1920x1080` erzwingt eine Größe
+
+## Zwischenablage (seit 0.8.0)
+
+Nur Text, höchstens 1 Million Zeichen, Zeilenenden als `\n`. Inhalte stehen nie im Log.
+
+- Server → Client: `{"type":"clip","text":"…","own":false}` bei jeder Änderung in Windows. `text` ist leer, wenn der Inhalt kein Text ist, zu groß ist oder von einem Passwortmanager als vertraulich markiert wurde (`ExcludeClipboardContentFromMonitorProcessing`). `own` heißt: Der Inhalt kam von einem Browser.
+- Client → Server: `{"type":"clip","text":"…"}` setzt die Windows-Zwischenablage. Der Server verarbeitet Nachrichten der Reihe nach, ein folgendes Strg+V fügt also den neuen Text ein.
+
+Der Client schreibt Windows-Text nur im Fenster mit Fokus in die lokale Zwischenablage. Firefox erlaubt das nur kurz nach einem Klick oder Tastendruck, sonst wird es beim nächsten nachgeholt. Bei Strg+V hält der Client alle Eingaben zurück, bis der Browser den lokalen Text liefert (höchstens 300 ms). Gesendet wird er nur, wenn er lokal neu kopiert wurde, damit Formatierungen und Bilder in Windows erhalten bleiben.
+
+## Moduswechsel (seit 0.8.0)
+
+Mit `screens.mode: auto` fragt der Server alle 5 s per DDC/CI, ob ein physischer Monitor eingeschaltet ist. Ändert sich das (zweite Abfrage nach 1 s), trennt er alle Clients. Sie verbinden sich von selbst neu und bekommen den passenden Modus. Im physischen Modus bestimmt der Monitor die Auflösung, `size` ändert nichts.
