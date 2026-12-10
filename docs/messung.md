@@ -76,3 +76,16 @@ Seit 0.8.0 gilt `screens.framerate: 60` deshalb auch hier. Bei 60 fps kamen 56 s
 Windows lässt also schon ohne winstream Bilder aus. Ursache ungeklärt. Verdacht: die Proxmox-Anzeige (Microsoft Basic Display Adapter, meldet 1 Hz), die mit zum Desktop gehört. Ebenfalls noch offen: winstream und FFmpeg laufen über die Aufgabenplanung mit Priorität „niedriger als normal“.
 
 Steht das Bild still, kommen die verdoppelten Bilder stoßweise an (Lücken bis 170 ms). Das ist harmlos, bei bewegtem Bild liegt der Abstand bei p50 19 ms, p99 41 ms.
+
+**Ursache gefunden (10.12.2026):** Die Proxmox-Anzeige (Microsoft Basic Display Adapter) bremst Windows, sobald sie zum Desktop gehört. Server allein, Aufnahme 60 fps, `DwmFlush` mit laufendem Nutzerstream:
+
+| | mit Proxmox-Anzeige | vom Desktop getrennt |
+|---|---|---|
+| `DwmFlush` | 44/s, p95 32 ms | 60/s, p95 18 ms |
+| neue Bilder/s (Lenovo 1 / 2) | 35 bis 40 / 38 bis 39 | 59 / 58 |
+| p50 / p95 | 37 bis 48 / 67 bis 72 ms | 27 / 35 bis 36 ms |
+
+- Die Anzeige ist seitdem in Windows vom Desktop getrennt (gespeichert, Anzeigeeinstellungen → „Desktop auf diese Anzeige erweitern“ macht es rückgängig).
+- Das Gerät im Geräte-Manager zu deaktivieren hilft nicht: Windows legt dann eine Ersatzanzeige an, die genauso bremst.
+- Windows speichert die Anordnung pro Kombination von Monitoren. Ob die Anzeige mit virtuellen Monitoren wieder auftaucht, ist noch zu prüfen. Endgültig: in Proxmox `vga: none`.
+- Wahrscheinlich war sie auch der Grund für die ~35 Bilder/s der virtuellen Monitore bei 60 Hz. Ohne sie könnten dort 60 Hz reichen (nicht geprüft).
