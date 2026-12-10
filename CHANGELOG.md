@@ -2,6 +2,14 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.7.0] - 2026-12-10
+
+### Geändert
+- Latenz bei virtuellen Monitoren von rund 90 auf 31 ms gesenkt (Chrome, 1080p): Monitor mit 120 statt 60 Hz (`screens.refresh`), Stream mit 60 Bildern/s (neu: `screens.framerate`)
+
+### Neu
+- `latbench` misst die Latenz auf dem Server ohne Browser
+
 ## [0.6.1] - 2026-12-10
 
 ### Neu

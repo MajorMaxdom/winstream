@@ -2,10 +2,10 @@
 
 Selbst gehostetes, latenzarmes Remote-Desktop für Windows Server 2025: Der Desktop wird per NVENC kodiert und über einen WebSocket in den Browser gestreamt (WebCodecs). Eine Client-Installation ist nicht nötig.
 
-## Stand: 0.6.1, Etappe 3 und 4 in Arbeit
+## Stand: 0.7.0, Etappe 3 und 4 in Arbeit
 
 - Etappen 1 und 2 laufen: Bild, Eingabe, virtuelle Monitore in Fenstergröße, zweiter Bildschirm, Touch
-- Etappe 3 offen: erste Messung 66 ms (p50) bei 2560×1288 und 30 fps, 1080p60 steht aus, siehe [docs/messung.md](docs/messung.md)
+- Etappe 3 erfüllt: 1080p60 mit 31 ms (p50) und 38 ms (p95) bis zum Canvas, CPU unter 15 %, siehe [docs/messung.md](docs/messung.md)
 - Etappe 4: Anmeldung, Origin-Prüfung und Betrieb hinter Caddy eingebaut, siehe [docs/caddy.md](docs/caddy.md)
 - **Passwort setzen:** `.\scripts\set-password.ps1` (ohne Passwort ist der Desktop für alle im LAN offen)
 

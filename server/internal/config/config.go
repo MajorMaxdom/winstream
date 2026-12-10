@@ -30,6 +30,8 @@ type Screens struct {
 	Max int `yaml:"max"`
 	// Refresh ist die Bildwiederholrate virtueller Monitore.
 	Refresh int `yaml:"refresh"`
+	// Framerate ist die Bildrate des Streams bei virtuellen Monitoren (höchstens capture.framerate).
+	Framerate int `yaml:"framerate"`
 	// Idle: so lange (Sekunden) bleibt ein virtueller Monitor nach dem Trennen bestehen (Neuladen der Seite).
 	Idle int `yaml:"idle"`
 	// HiDPI: Auflösung nach Display-Pixeln des Clients (Retina, Handy) statt CSS-Pixeln, Windows-Skalierung passend.
@@ -81,7 +83,9 @@ func Default() Config {
 		// NVENC verteilt das Budget nach der Nenn-Framerate (120): 40M nominal entspricht ~42 KB pro Frame,
 		// real höchstens ~20-25 Mbit/s, bei ruhigem Bild viel weniger (VBR).
 		Encoder: Encoder{Preset: "p1", Tune: "ull", RC: "vbr", Bitrate: "40M", Bufsize: "5M", GOP: 600},
-		Screens: Screens{Mode: "auto", Max: 2, Refresh: 60, Idle: 15, HiDPI: true, MaxPixels: 2560 * 1440},
+		// Virtuelle Monitore: Bei 60 Hz setzt Windows nur ~35 neue Bilder/s zusammen, bei 120 Hz stabil 120. Der Stream
+		// nimmt davon 60, mehr schaffen die Decoder im Browser nicht ohne Stau. Messwerte: docs/messung.md.
+		Screens: Screens{Mode: "auto", Max: 2, Refresh: 120, Framerate: 60, Idle: 15, HiDPI: true, MaxPixels: 2560 * 1440},
 	}
 }
 
@@ -142,6 +146,9 @@ func (c Config) Validate() error {
 	}
 	if c.Screens.Refresh < 24 || c.Screens.Refresh > 240 {
 		return fmt.Errorf("screens.refresh %d ungültig", c.Screens.Refresh)
+	}
+	if c.Screens.Framerate < 1 || c.Screens.Framerate > 240 {
+		return fmt.Errorf("screens.framerate %d ungültig", c.Screens.Framerate)
 	}
 	if c.Encoder.GOP < 1 {
 		return fmt.Errorf("encoder.gop muss >= 1 sein")

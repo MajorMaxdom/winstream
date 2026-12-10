@@ -38,7 +38,8 @@ screens:
   # physical | virtual erzwingen den Modus.
   mode: "auto"
   max: 2                 # gleichzeitige Bildschirme (je ein Browserfenster, je ein Encoder)
-  refresh: 60            # Hz der virtuellen Monitore
+  refresh: 120           # Hz der virtuellen Monitore; bei 60 setzt Windows nur ~35 Bilder/s zusammen (docs/messung.md)
+  framerate: 60          # Bilder/s im Stream bei virtuellen Monitoren, höchstens capture.framerate
   idle: 15               # Sekunden, die ein virtueller Monitor nach dem Trennen bestehen bleibt
   hidpi: true            # Auflösung nach Display-Pixeln (Retina, Handy), Windows-Skalierung passend dazu
   max_pixels: 3686400    # Obergrenze Breite × Höhe (2560×1440), damit die P620 mitkommt

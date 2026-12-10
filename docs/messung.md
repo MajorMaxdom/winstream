@@ -1,7 +1,7 @@
 # Messung Etappe 3
 
 **Abnahmekriterium:** 1080p60 bei weniger als 60 ms Glass-to-Glass im LAN, CPU-Last der VM unter 30 %.
-**Stand: noch nicht erfüllt.** Die erste Messung lief mit 2560×1288 und 30 fps, eine Messung mit 1080p60 steht aus.
+**Stand: erfüllt mit 0.7.0** (Chrome, 1920×1080, rund 59 fps): p50 31 ms, p95 37 bis 38 ms bis zum Canvas, dazu höchstens rund 17 ms für den Monitor des Clients (geschätzt, nicht gemessen). Der Bildinhalt war dabei überwiegend ein ruhiger Desktop.
 
 ## Verfahren
 
@@ -23,3 +23,32 @@ Version 0.6.0, virtueller Monitor, Button „Latenz messen“, über 3 Minuten, 
 | GPU / Encoder | 13 % / 18 % |
 
 Das Maximum stammt aus dem Anfang der Messung: Dort kam der Decoder nicht nach, und der Server senkte die Bildrate auf 30 fps. Das Netz spielt mit 2 ms kaum eine Rolle.
+
+## 10.12.2026, Ursache und Lösung
+
+1080p auf demselben Ubuntu-Client, typische 5-s-Blöcke nach dem Start:
+
+| Version, Einstellung | Browser | fps | p50 | p95 | Decoder p50 |
+|---|---|---|---|---|---|
+| 0.6.1, Monitor 60 Hz, Stream 120 | Firefox 158 | ~91 | 83 bis 108 ms | 113 bis 154 ms | 25 bis 35 ms |
+| 0.6.1, Monitor 60 Hz, Stream 120 | Chrome 158 | ~91 | 80 bis 104 ms | 111 bis 155 ms | 17 bis 38 ms |
+| 0.6.1, Monitor 120 Hz, Stream 120 | Chrome 158 | 78 bis 100 | 30 bis 156 ms, dann Überlastung | 47 bis 325 ms | 10 bis 131 ms |
+| **0.7.0, Monitor 120 Hz, Stream 60** | Chrome 158 | ~59 | **29 bis 31 ms** | **35 bis 38 ms** | 9 ms |
+
+Nur der Server, ohne Browser (`bin\latbench.exe`, lief neben dem Nutzerstream):
+
+| Monitor | Aufnahme | neue Bilder/s | p50 | p95 |
+|---|---|---|---|---|
+| 60 Hz | 120, verdoppeln | 35 | 67 ms | 98 ms |
+| 60 Hz | 60, verdoppeln | 35 | 40 ms | 68 ms |
+| 60 Hz | 1000, nur Änderungen | 37 | 35 ms | 38 ms |
+| 120 Hz | 120, verdoppeln | 79 | 19 ms | 23 ms |
+| 120 Hz | **60, verdoppeln** | 59 | 16 ms | 20 ms |
+| 120 Hz | 1000, nur Änderungen | 120 | 12 ms | 14 ms |
+
+- **Hauptursache:** Bei 60 Hz setzte Windows auf dem virtuellen Monitor nur 35 bis 45 Bilder/s zusammen (`DwmFlush` im Abstand von etwa 16 oder 31 ms), bei 120 Hz stabil 120. Warum, ist nicht geklärt. Die Abstände passen zum 15,6-ms-Timer von Windows.
+- **Zweite Ursache:** Mehr als etwa 90 Bilder/s schafft der Decoder des Clients nicht (Chrome meldet dort keinen Hardware-Decoder), dann staut es sich. Deshalb 60 fps im Stream.
+- „1000, nur Änderungen“ wäre noch etwa 4 ms schneller, aber ohne gleichmäßigen Paketstrom (siehe CHANGELOG 0.2.2 und 0.2.3) und mit falsch verteilter Bitrate. Nicht übernommen.
+- CPU der VM: im Mittel 5,5 % (höchstens 13 %) bei 120 Hz.
+
+**Offen:** Firefox mit 0.7.0, zwei 2K-Bildschirme gleichzeitig, Video in Bewegung und die physischen Lenovo-Monitore. Diese laufen weiter mit 60 Hz und `capture.framerate` 120.

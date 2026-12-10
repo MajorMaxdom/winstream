@@ -49,10 +49,13 @@ func b2i(b bool) int {
 	return 0
 }
 
+// Tweak verändert die Kommandozeile vor dem Start (nur für Messungen mit latbench).
+var Tweak = func(args []string) []string { return args }
+
 // Run startet einen FFmpeg-Prozess und ruft onPacket für jedes Paket auf,
 // bis ctx beendet wird oder FFmpeg sich beendet.
 func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, onPacket func(Packet)) error {
-	cmd := exec.CommandContext(ctx, c.FFmpeg, Args(c, adapter)...)
+	cmd := exec.CommandContext(ctx, c.FFmpeg, Tweak(Args(c, adapter))...)
 	cmd.WaitDelay = 2 * time.Second
 	// Kein Konsolenfenster für FFmpeg (winstream selbst läuft ohne Konsole).
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW

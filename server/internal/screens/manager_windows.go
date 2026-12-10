@@ -91,6 +91,7 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 			c.Capture.Output = out
 			if virtual { // Auflösung folgt schon dem Fenster, nicht skalieren
 				c.Capture.Width, c.Capture.Height = 0, 0
+				c.LimitFPS(c.Screens.Framerate)
 			}
 			c.LimitFPS(maxFPS)
 			return capture.Run(ctx, c, a, hlog, onPacket)
