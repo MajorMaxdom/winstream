@@ -7,6 +7,7 @@ const MSG_VIDEO = 1;
 const FLAG_KEY = 1;
 const HEADER = 14;
 const BACKLOG_LIMIT = 30; // Frames in der Decoder-Warteschlange (~0,5 s)
+const CLOSE_MODE = 4001; // wie closeMode im Server
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("screen");
@@ -25,7 +26,8 @@ let rttMs = null;
 let serverVersion = null;
 
 // Bildschirm dieses Fensters (?screen=N, 0 = Hauptbildschirm) und was der Server dazu meldet.
-const screenIdx = Math.max(0, parseInt(new URLSearchParams(location.search).get("screen") || "0", 10) || 0);
+const homeIdx = Math.max(0, parseInt(new URLSearchParams(location.search).get("screen") || "0", 10) || 0);
+let screenIdx = homeIdx; // der Button "anderer Monitor" wechselt nur dieses Fenster, siehe switchScreen
 let screenInfo = null;
 let sentSize = null;
 let resizeTimer = null;
@@ -60,7 +62,7 @@ function send(obj) {
 // Größe der Bildfläche in CSS-Pixeln plus Pixeldichte. Der Server rendert in Display-Pixeln und stellt die
 // Windows-Skalierung passend ein: Text bleibt auf Retina-Displays und Handys scharf und gleich groß.
 const fixedSize = (new URLSearchParams(location.search).get("size") || "").match(/^(\d+)x(\d+)$/);
-const zoomKey = `winstream.zoom.${screenIdx}`; // pro Bildschirm gemerkt
+const zoomKey = `winstream.zoom.${homeIdx}`; // pro Bildschirm gemerkt
 let zoom = parseInt(localStorage.getItem(zoomKey) || "100", 10) || 100;
 function viewSize() {
   // ?size=1920x1080 erzwingt eine Größe (Messungen mit genau 1080p).
@@ -104,11 +106,28 @@ function updateScreenUi() {
   mon.disabled = !screenInfo || !screenInfo.power;
   mon.setAttribute("aria-pressed", String(on));
   mon.title = on ? "Monitore am Server ausschalten" : "Monitore am Server einschalten";
+  const sw = $("btn-switch");
+  sw.disabled = !on || count < 2;
+  sw.title = sw.disabled
+    ? "Anderen Monitor anzeigen (nur bei eingeschalteten Monitoren)"
+    : `Monitor ${((screenIdx + 1) % count) + 1} in diesem Fenster anzeigen`;
   const b = $("btn-screen");
   b.disabled = count < 2;
   b.title = count < 2
     ? "Kein weiterer Bildschirm verfügbar"
     : `Bildschirm ${((screenIdx + 1) % count) + 1} in neuem Fenster öffnen`;
+}
+
+// Zeigt in diesem Fenster den nächsten physischen Monitor. Virtuelle entstehen erst mit ihrem Fenster und
+// verschwinden ohne es, dort gibt es nichts umzuschalten.
+function switchScreen() {
+  if (!ws || !screenInfo || screenInfo.mode !== "physical" || screenInfo.count < 2) return;
+  input.reset();
+  screenIdx = (screenIdx + 1) % screenInfo.count;
+  ws.onclose = ws.onmessage = null;
+  ws.close();
+  waitKey = true;
+  connect();
 }
 
 function openNextScreen() {
@@ -353,8 +372,10 @@ function connect() {
     if (typeof ev.data === "string") onText(ev.data);
     else onVideo(ev.data);
   };
-  ws.onclose = () => {
+  ws.onclose = (ev) => {
     ws = null;
+    // Monitore aus- oder eingeschaltet: Jedes Fenster beginnt wieder mit seinem eigenen Bildschirm.
+    if (ev.code === CLOSE_MODE) screenIdx = homeIdx;
     // Anmeldung abgelaufen oder Passwort geändert: neu laden, der Server leitet zur Anmeldung.
     fetch("app.js", { method: "HEAD", cache: "no-store" })
       .then((r) => { if (r.status === 401) location.reload(); }).catch(() => {});
@@ -449,6 +470,7 @@ $("btn-clip").addEventListener("click", async () => {
   setTimeout(() => delete b.dataset.result, 1200);
   canvas.focus();
 });
+$("btn-switch").addEventListener("click", switchScreen);
 $("btn-screen").addEventListener("click", openNextScreen);
 $("zoom").value = String(zoom);
 if (!$("zoom").value) $("zoom").value = String(zoom = 100);

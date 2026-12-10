@@ -131,4 +131,6 @@ Bilder laufen als PNG per HTTP, damit sie den Videostrom nicht aufhalten (höchs
 
 Mit `screens.mode: auto` fragt der Server alle 5 s per DDC/CI, ob ein physischer Monitor eingeschaltet ist. Ändert sich das (zweite Abfrage nach 1 s), trennt er alle Clients. Sie verbinden sich von selbst neu und bekommen den passenden Modus. Im physischen Modus bestimmt der Monitor die Auflösung, `size` ändert nichts.
 
+Beim Moduswechsel schließt der Server die Verbindung mit dem Code 4001 (seit 0.11.0). Ein Fenster, das per Button auf den anderen Monitor umgeschaltet war, kehrt dann zu dem Bildschirm aus seiner Adresse zurück. Das Umschalten selbst ist eine neue Verbindung mit anderem `screen`.
+
 Seit 0.9.0 schaltet `{"type":"monitors","down":true}` alle physischen Monitore ein, `false` ganz aus (DDC/CI, VCP 0xD6, Wert 1 bzw. 5). `screen.power` sagt, ob das möglich ist. Standby (Wert 4) wird nicht benutzt: Der Lenovo T24d-10 meldet dabei weiter „an“. Nach dem Einschalten dauert es etwa 4 s, bis er wieder antwortet. Reagieren die Monitore nicht, schickt der Server den unveränderten Zustand als `screen`.

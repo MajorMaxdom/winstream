@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.11.0] - 2026-12-10
+
+### Neu
+- Button zeigt in demselben Fenster den jeweils anderen physischen Monitor, auch im Vollbild
+
 ## [0.10.0] - 2026-12-10
 
 ### Neu

@@ -69,6 +69,9 @@ func (s *Server) Handler() http.Handler {
 
 const writeTimeout = 3 * time.Second
 
+// closeMode sagt dem Browser, dass die physischen Monitore ein- oder ausgeschaltet wurden.
+const closeMode websocket.StatusCode = 4001
+
 type clientMsg struct {
 	input.Msg
 	T    int64   `json:"t"`
@@ -173,6 +176,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 					go func() { // Moduswechsel: trennen, der Browser verbindet sich neu
 						select {
 						case <-ch:
+							_ = conn.Close(closeMode, "Moduswechsel")
 							cancel()
 						case <-ctx.Done():
 						}
