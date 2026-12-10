@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"time"
 
@@ -27,6 +28,8 @@ type Server struct {
 	NewInput func(rect func() (display.Rect, error)) *input.Session // nil = Eingabe aus
 	Version  string
 	Auth     *auth.Auth
+	// TrustedProxies: nur von diesen Adressen gilt X-Forwarded-For.
+	TrustedProxies []netip.Prefix
 }
 
 func (s *Server) Handler() http.Handler {
@@ -48,6 +51,7 @@ func (s *Server) Handler() http.Handler {
 	// (websocket.Accept prüft den Origin) noch winstream in einen Frame einbetten.
 	h := http.NewCrossOriginProtection().Handler(mux)
 	h = s.Auth.Middleware(h, "/login", "/login.js", "/style.css", "/healthz")
+	h = realIP(h, s.TrustedProxies)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' ws: wss:; frame-ancestors 'none'")
 		w.Header().Set("X-Content-Type-Options", "nosniff")

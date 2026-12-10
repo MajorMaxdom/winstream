@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
 
@@ -10,13 +11,15 @@ import (
 )
 
 type Config struct {
-	Listen  string  `yaml:"listen"`
-	DataDir string  `yaml:"data_dir"`
-	FFmpeg  string  `yaml:"ffmpeg"`
-	TLS     TLS     `yaml:"tls"`
-	Capture Capture `yaml:"capture"`
-	Encoder Encoder `yaml:"encoder"`
-	Screens Screens `yaml:"screens"`
+	Listen  string `yaml:"listen"`
+	DataDir string `yaml:"data_dir"`
+	FFmpeg  string `yaml:"ffmpeg"`
+	TLS     TLS    `yaml:"tls"`
+	// TrustedProxies: Adressen oder Netze (CIDR) der Reverse-Proxys, deren X-Forwarded-For gilt.
+	TrustedProxies []string `yaml:"trusted_proxies"`
+	Capture        Capture  `yaml:"capture"`
+	Encoder        Encoder  `yaml:"encoder"`
+	Screens        Screens  `yaml:"screens"`
 }
 
 type Screens struct {
@@ -109,6 +112,11 @@ func Load(path string) (Config, error) {
 }
 
 func (c Config) Validate() error {
+	for _, s := range c.TrustedProxies {
+		if _, err := parseProxy(s); err != nil {
+			return fmt.Errorf("trusted_proxies: %q ist weder Adresse noch Netz", s)
+		}
+	}
 	switch c.TLS.Mode {
 	case "self", "off":
 	case "file":
@@ -139,4 +147,22 @@ func (c Config) Validate() error {
 		return fmt.Errorf("encoder.gop muss >= 1 sein")
 	}
 	return nil
+}
+
+// Proxies liefert TrustedProxies als Netze (von Validate geprüft).
+func (c Config) Proxies() []netip.Prefix {
+	var out []netip.Prefix
+	for _, s := range c.TrustedProxies {
+		if p, err := parseProxy(s); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func parseProxy(s string) (netip.Prefix, error) {
+	if ip, err := netip.ParseAddr(s); err == nil {
+		return netip.PrefixFrom(ip, ip.BitLen()), nil
+	}
+	return netip.ParsePrefix(s)
 }

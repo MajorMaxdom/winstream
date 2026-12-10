@@ -12,7 +12,7 @@ Der Zugriff erfolgt ausschließlich per Browser-Aufruf (Chrome/Edge/Firefox), oh
 - GPU: Nvidia Quadro P620 (Pascal, 2 GB), per PCIe-Passthrough, NVENC H.264 und HEVC, **kein AV1**
 - Monitore hängen physisch an der P620, es muss also kein virtueller Display-Treiber verwendet werden
 - Windows-Autologon ist eingerichtet, es läuft immer eine interaktive Desktop-Sitzung
-- Reverse Proxy im LAN: **Caddy**, Authentifizierung: **Authentik** (Forward Auth)
+- Reverse Proxy im LAN: **Caddy**, Authentifizierung: eigenes winstream-Passwort (kein Authentik mehr, entschieden am 10.12.2026)
 - Keine Gamepads nötig
 
 ## Nicht-Ziele
@@ -20,7 +20,7 @@ Der Zugriff erfolgt ausschließlich per Browser-Aufruf (Chrome/Edge/Firefox), oh
 - Kein eigener Codec, kein eigenes Videoprotokoll
 - Kein Multi-User-Betrieb (eine Sitzung, ein Desktop)
 - Kein Gamepad-Support
-- Kein Zugriff direkt aus dem Internet (nur LAN, später über Caddy und Authentik)
+- Kein Zugriff direkt aus dem Internet (nur LAN, später über Caddy)
 
 ## Architektur (Vorgabe, Abweichungen nur mit Begründung)
 
@@ -34,11 +34,11 @@ Windows-VM                                         Browser
 └──────────────────────────────┘   Eingabe (JSON)  └─────────────────────┘
         ▲ 1 TCP-Port, nur LAN
         │
-     Caddy (TLS) + Authentik Forward Auth
+     Caddy (TLS)
 ```
 
 - **Sprache Server:** Go (eine statische Binary, einfacher Windows-Betrieb). Wechsel zu Rust oder C# nur mit klarer technischer Begründung.
-- **Transport:** WebSocket über **einen TCP-Port**. Kein WebRTC im ersten Schritt, damit Caddy und Authentik problemlos davor passen und keine UDP-Portbereiche nötig sind.
+- **Transport:** WebSocket über **einen TCP-Port**. Kein WebRTC im ersten Schritt, damit Caddy problemlos davor passt und keine UDP-Portbereiche nötig sind.
 - **Capture und Encoding (MVP):** FFmpeg-Subprozess mit `ddagrab` (Desktop Duplication, ab FFmpeg 6.0) und `h264_nvenc`. Ersatz durch ein eigenes Capture-Modul (Desktop Duplication / Windows Graphics Capture + NVENC) erst, wenn Messungen es rechtfertigen.
 - **Browser:** WebCodecs (`VideoDecoder`) rendert auf ein Canvas. **WebCodecs und Zwischenablage-API brauchen einen sicheren Kontext (HTTPS oder localhost).** Plain-HTTP über die LAN-IP funktioniert nicht. TLS wird also auch im LAN von Caddy (interne CA) oder vom Server selbst bereitgestellt.
 - **Eingabe:** Browser-Events (Maus, Tastatur, Mausrad, Pointer Lock) per WebSocket, serverseitig `SendInput`. Auf Tastaturlayout und Scancodes achten (de-DE).
@@ -58,7 +58,7 @@ Windows-VM                                         Browser
 1. **Bild im Browser.** Ein Monitor, Stream per WebSocket, WebCodecs-Wiedergabe über HTTPS. *Abnahme:* Desktop sichtbar, mindestens 30 fps stabil, Verbindungsaufbau unter 2 s.
 2. **Eingabe.** Maus, Tastatur, Mausrad, Pointer Lock, korrektes Layout. *Abnahme:* normales Arbeiten im Desktop, Sonderzeichen und Strg+Alt+Entf-Ersatz funktionieren.
 3. **Messung und Tuning.** Ende-zu-Ende-Latenz (Zeitstempel im Bild), fps, Bitrate, CPU/GPU-Last (`nvidia-smi`). Ergebnis als `docs/messung.md`. *Abnahme:* 1080p60 bei weniger als 60 ms Glass-to-Glass im LAN, CPU-Last der VM unter 30 %.
-4. **Absicherung.** Token bzw. Passwort als zweite Schicht, Origin-Prüfung am WebSocket, Betrieb hinter Caddy und Authentik, nur LAN-Bindung, Logs ohne Geheimnisse.
+4. **Absicherung.** Anmeldung mit Passwort, Origin-Prüfung am WebSocket, Betrieb hinter Caddy, nur LAN-Bindung, Logs ohne Geheimnisse.
 5. **Komfort.** Zwischenablage (Text, später Bilder), mehrere Monitore (ein Browserfenster pro Monitor), dynamische Bitrate und Auflösung.
 6. **Audio.** WASAPI, Opus, Lippensynchronität.
 7. **Betrieb.** Autostart per Aufgabenplanung, Reconnect, Healthcheck, Installationsskript.

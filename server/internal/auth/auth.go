@@ -1,4 +1,4 @@
-// Package auth schützt winstream mit einem Passwort (zweite Schicht neben LAN-Firewall bzw. Authentik).
+// Package auth schützt winstream mit einem Passwort, der einzigen Anmeldung neben der LAN-Firewall.
 //
 // Die Datei data/auth.json (scripts/set-password.ps1) enthält Salt und PBKDF2-Hash des Passworts sowie ein
 // zufälliges Geheimnis, mit dem die Sitzungs-Cookies signiert werden. Ein neues Passwort erzeugt ein neues

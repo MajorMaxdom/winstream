@@ -1,7 +1,7 @@
 # winstream-Konfiguration. Kopieren nach config.yaml (wird nicht eingecheckt).
 # Relative Pfade gelten relativ zu dieser Datei.
 
-listen: ":8443"          # Etappe 4: auf die LAN-IP einschränken, z. B. "192.168.178.169:8443"
+listen: ":8443"          # Zugriff nur aus dem LAN: regelt die Firewall (scripts/firewall.ps1), die IP kommt per DHCP
 data_dir: "data"         # selbstsigniertes Zertifikat u. a.
 ffmpeg: "ffmpeg"         # FFmpeg 8.0.x: 8.1+ braucht NVENC-API 13.1 (Treiber >= 610, nicht mehr für Pascal)
 
@@ -9,6 +9,10 @@ tls:
   mode: "self"           # self = selbstsigniert | file = cert/key | off = HTTP (nur hinter Caddy)
   cert: ""
   key: ""
+
+# Adressen oder Netze (CIDR) der Reverse-Proxys, deren X-Forwarded-For gilt (docs/caddy.md).
+# Nur die Adresse von Caddy eintragen, nie das ganze LAN: Sonst lässt sich die Wartezeit nach Fehlversuchen umgehen.
+trusted_proxies: []
 
 capture:
   adapter: -1            # DXGI-Adapter, -1 = erste NVIDIA-GPU automatisch

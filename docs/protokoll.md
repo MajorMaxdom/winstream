@@ -104,7 +104,7 @@ FLV dient nur als Rahmung: Jedes Paket hat ein Längenfeld, ein Frame ist also s
 
 ## Anmeldung
 
-Ist ein Passwort gesetzt (`data/auth.json`), brauchen alle Pfade außer `/login`, `/login.js`, `/style.css` und `/healthz` das Cookie `winstream`. `/` leitet sonst zu `/login`, alles andere (auch `/ws`) antwortet mit 401. `POST /login` erwartet das Formularfeld `password`. Das Cookie ist immer `Secure`, HTTPS ist also Pflicht (direkt oder über Caddy). Hinter einem Reverse-Proxy kommen alle Anfragen von dessen Adresse: Die Wartezeit nach Fehlversuchen gilt dann für alle gemeinsam. Der Proxy muss den `Host`-Header unverändert weitergeben, sonst schlägt die Origin-Prüfung fehl.
+Ist ein Passwort gesetzt (`data/auth.json`), brauchen alle Pfade außer `/login`, `/login.js`, `/style.css` und `/healthz` das Cookie `winstream`. `/` leitet sonst zu `/login`, alles andere (auch `/ws`) antwortet mit 401. `POST /login` erwartet das Formularfeld `password`. Das Cookie ist immer `Secure`, HTTPS ist also Pflicht (direkt oder über Caddy). Hinter Caddy gelten zusätzlich `trusted_proxies` und der unveränderte `Host`-Header, siehe [caddy.md](caddy.md).
 
 ## Weitere Nachrichten
 

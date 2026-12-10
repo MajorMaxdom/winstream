@@ -2,6 +2,14 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach [SemVer](https://semver.org/lang/de/).
 
+## [0.6.0] - 2026-12-10
+
+### Neu
+- Betrieb hinter Caddy: `trusted_proxies` in `config.yaml` (echte Client-Adresse für Log und Wartezeit nach Fehlversuchen), Anleitung in `docs/caddy.md`
+
+### Geändert
+- Authentik ist nicht mehr Teil des Plans, winstream meldet Nutzer allein über sein Passwort an
+
 ## [0.5.2] - 2026-12-10
 
 ### Geändert
