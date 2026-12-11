@@ -159,7 +159,6 @@ winstream can only capture the **console** session. Connecting with RDP pulls th
 
 RDP remains the emergency access if none of this helps.
 
-
 ## Known limits
 
 - Ctrl+Alt+Del cannot be sent, a button opens the Task Manager instead. UAC prompts on the secure desktop and the lock screen are not visible

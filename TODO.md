@@ -1,11 +1,5 @@
 # To-do
 
-## 2026-12-11
-
-Needed before 1.0.0:
-
-- [ ] **Restart Windows with the button** in the manage panel. Does everything come back by itself? (Only the restart of winstream is tested.)
-
 ## Later
 
 - [ ] Bandwidth test in a real browser with a throttled network (on another computer)
@@ -13,6 +7,7 @@ Needed before 1.0.0:
 
 ## Done
 
+- [x] Restart Windows with the button: everything comes back by itself (2026-12-11)
 - [x] Monitors without power: picture and sound keep running (2026-12-11)
 - [x] GitHub repository deleted and recreated (2026-12-11)
 - [x] Sound and lips fit together, no crackling (2026-12-11)

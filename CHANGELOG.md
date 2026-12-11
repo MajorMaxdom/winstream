@@ -2,6 +2,16 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.0.0] - 2026-12-11
+
+First stable version. The program is the same as 0.24.0; the remaining tests on the real machine are done.
+
+### Verified
+- Sound and lips fit together, the microphone is clear in Windows programs
+- Monitors without power: picture and sound keep running, and winstream switches back by itself once they are on again
+- Restarting Windows with the button: picture and sound are back by themselves after 31 s
+- Key combinations and "Sign out all devices" on the running server
+
 ## [0.24.0] - 2026-12-10
 
 ### Added
