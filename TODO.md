@@ -4,9 +4,7 @@
 
 Needed before 1.0.0:
 
-- [ ] **Monitors without power:** briefly unplug both Lenovos while the host stays on. Do the audio outputs disappear, and does the sound come back after plugging them in, without a restart? What to check: [docs/measurements.md](docs/measurements.md), section "Test plan".
 - [ ] **Restart Windows with the button** in the manage panel. Does everything come back by itself? (Only the restart of winstream is tested.)
-- [ ] **GitHub:** decide whether to delete and recreate the repository, so that the old commits are gone for good.
 
 ## Later
 
@@ -15,6 +13,8 @@ Needed before 1.0.0:
 
 ## Done
 
+- [x] Monitors without power: picture and sound keep running (2026-12-11)
+- [x] GitHub repository deleted and recreated (2026-12-11)
 - [x] Sound and lips fit together, no crackling (2026-12-11)
 - [x] Microphone in a Windows program (2026-12-11)
 - [x] Key combinations and "Sign out all devices" on the running server (2026-12-11)

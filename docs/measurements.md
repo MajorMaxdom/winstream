@@ -135,15 +135,16 @@ Test picture 1920×1200 with coloured text, encoded with the settings of the str
 - FFmpeg holds back sound from the `s16le` reader for 141 ms (40 ms blocks and buffers). As a WAV stream with `-max_size` for 10 ms: 20 ms. That is why the sound goes to FFmpeg as an endless WAV stream.
 - Edge on the VM, test tone: 0 dropouts in 12 s each, buffer 42 to 49 ms with a target of 40 ms. Not yet tested on the Ubuntu client and with a real film (lip sync).
 - Age of the audible sound 77 to 87 ms, picture 3 to 4 ms (both from arrival from the encoder on the server): the sound is about 80 ms behind the picture. Late sound is usually only noticed from about 100 ms.
-- Both Lenovos switched off through winstream (no longer answering DDC/CI): Windows keeps their audio outputs active, a quiet test tone arrives in the capture (3.98 s of 4 s). A virtual audio device is not needed for this. The same is true after a restart of the VM. Not tested: monitors without power or unplugged.
+- Both Lenovos switched off through winstream (no longer answering DDC/CI): Windows keeps their audio outputs active, a quiet test tone arrives in the capture (3.98 s of 4 s). A virtual audio device is not needed for this. The same is true after a restart of the VM. Monitors without power: see the test plan below.
 
 ### Test plan: sound and monitors after a restart
 
-Monitors and Proxmox host share one power socket: the monitors only lose power together with the host.
+Monitors and Proxmox host share one power socket: in a power cut the monitors only lose power together with the host.
 
 1. **Restart of the VM with the monitors switched off** (done on 2026-12-10). Checked: winstream starts by itself, mode `virtual`, both audio outputs `State=1`, test tone arrives (`WINSTREAM_AUDIO=1 go test -run TestLiveCapture ./server/internal/audio`).
    Result: passed. winstream listens 10 s after the start of Windows, the first picture is encoded after 18 s. Monitors recognized as off, mode `virtual`, the browser reconnected by itself and switched the sound on. Both audio outputs `State=1`, test tone 3.98 s of 4 s, no system errors.
-2. **Monitors without power or unplugged** (planned for 2026-12-11, with somebody on site). Check: do the audio outputs disappear, and does the sound come back after plugging in, without restarting winstream?
+2. **Monitors without power** (done on 2026-12-11, host stayed on, power plugs pulled for about 4 minutes, power buttons pressed as well).
+   Result: passed. Windows does not notice it: both monitors stay connected, both audio outputs `State=1`, test tone 3.97 s of 4 s. winstream stays on the virtual monitor without an interruption. Probably the 5 V from the video cable keep the EDID chip and the hot-plug signal alive (not measured). With power back, winstream noticed it by itself and switched to the physical monitors, first picture 1.1 s later, sound on again without a restart, test tone 3.98 s of 4 s. Not tested: video cable unplugged.
 3. **Host and monitors without power at the same time** (open whether and when). Check: in which state do the monitors come back, does winstream recognize it correctly, is there sound?
 
 ## Recording (0.20.0 to 0.22.0, 2026-12-10)
