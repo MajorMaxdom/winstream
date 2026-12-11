@@ -28,6 +28,13 @@ function Write-Bad($t) { Write-Host "  MISSING $t" -ForegroundColor Red; $script
 function Update-Path {
     $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User")
 }
+function Install-Package($name, [string[]]$options) {
+    if (-not (Test-Tool winget)) { throw "winget is missing. Install `"App Installer`" (https://aka.ms/getwinget) and start this script again." }
+    Write-Host "Installing $name ..."
+    winget install @options --exact --accept-source-agreements --accept-package-agreements
+    if ($LASTEXITCODE -ne 0) { Write-Hint "winget reported an error for $name ($LASTEXITCODE), see above" }
+    Update-Path
+}
 function Confirm-Step($title, $text) {
     $c = [Management.Automation.Host.ChoiceDescription[]]@((New-Object Management.Automation.Host.ChoiceDescription "&Yes"), (New-Object Management.Automation.Host.ChoiceDescription "&No"))
     try { $Host.UI.PromptForChoice($title, $text, $c, 0) -eq 0 } catch { Write-Hint "Cannot ask here, skipped: $title"; $false }
@@ -112,13 +119,11 @@ if ($Uninstall) {
 if (-not $Check) {
     Update-Path
     if (-not (Test-Tool (Get-Setting "ffmpeg" "ffmpeg"))) {
-        Write-Host "Installing FFmpeg 8.0.1 ..."
-        winget install --id Gyan.FFmpeg -v 8.0.1 --exact --accept-source-agreements --accept-package-agreements
+        Install-Package "FFmpeg 8.0.1" @("--id", "Gyan.FFmpeg", "-v", "8.0.1")
         winget pin add --id Gyan.FFmpeg --blocking
     }
     if (-not (Test-Tool go)) {
-        Write-Host "Installing Go ..."
-        winget install --id GoLang.Go --exact --accept-source-agreements --accept-package-agreements
+        Install-Package "Go" @("--id", "GoLang.Go")
     }
 }
 

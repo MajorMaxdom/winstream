@@ -2,6 +2,13 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- README: step by step guide for a new computer
+- `install.ps1` says so if `winget` is missing or fails
+- The test programs look for the password file in the folder they are started from, not in `C:\src\winstream`
+
 ## [1.2.0] - 2026-12-11
 
 ### Changed

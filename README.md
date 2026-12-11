@@ -23,9 +23,9 @@ Measured in the LAN: 1080p60 with 31 ms (p50) and 38 ms (p95) from the server's 
 ## Requirements
 
 - Windows Server 2025 with Desktop Experience
-- NVIDIA GPU with NVENC, driver installed (tested with a Quadro P620)
-- **FFmpeg 8.0.x** (`winget install Gyan.FFmpeg -v 8.0.1`, then `winget pin add Gyan.FFmpeg`). 8.1 and newer no longer work with the drivers for Pascal cards (R580)
-- Go 1.27 for building (`winget install GoLang.Go`)
+- NVIDIA GPU with NVENC, driver installed (tested with a Quadro P620 and driver 582.99)
+- **FFmpeg 8.0.x**, installed and pinned by `install.ps1`. 8.1 and newer no longer work with the drivers for Pascal cards (R580)
+- Go 1.27 for building, installed by `install.ps1`
 - A browser with WebCodecs: current Chrome, Edge or Firefox
 
 Optional, `install.ps1` asks for each of them:
@@ -35,6 +35,30 @@ Optional, `install.ps1` asks for each of them:
 | SudoVDA | virtual monitors, needed when the real ones are off | `scripts\install-sudovda.ps1` |
 | VB-CABLE | the browser's microphone in Windows programs | `scripts\install-vbcable.ps1` |
 | Automatic Windows sign-in | winstream runs by itself after a restart | `scripts\set-autologon.ps1` |
+
+## Install on a new computer
+
+1. **Virtual machine only:** pass the graphics card through and switch on RDP in Windows.
+2. **Graphics driver:** install the NVIDIA driver for your card and restart. For Pascal cards such as the P620 that is the R580 branch (tested: 582.99). `nvidia-smi` has to show the card. In a virtual machine, check that RDP works and then remove the emulated display (Proxmox: Display → none), otherwise windows can open on a screen nobody sees.
+3. **Get the code.** In a PowerShell as administrator:
+
+   ```powershell
+   winget install --id Git.Git --exact
+   ```
+
+   Open a new PowerShell as administrator, so that it finds Git:
+
+   ```powershell
+   git clone https://github.com/MajorMaxdom/winstream.git C:\src\winstream
+   cd C:\src\winstream
+   ```
+
+   The repository is private: Git opens a window to sign in to GitHub. With a ZIP download instead of Git, run `Unblock-File` on the ZIP before unpacking, otherwise Windows refuses to run the scripts.
+4. **Install:** `.\scripts\install.ps1`. It installs FFmpeg and Go if they are missing, builds and tests winstream, and asks for the password and the optional parts.
+5. **Over RDP only:** there is no picture while RDP is connected. Open winstream and choose "Bring the desktop back", or run `.\scripts\to-console.cmd`. Both end the RDP connection.
+6. **Restart Windows once** and check that winstream comes back by itself.
+
+If `winget` is missing or reports an error with its sources on a fresh Windows: install the updates of "App Installer" from the Microsoft Store or <https://aka.ms/getwinget>, then start `install.ps1` again. It continues where it stopped.
 
 ## Install and update
 

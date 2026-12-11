@@ -33,7 +33,7 @@ func main() {
 	flag.Float64Var(&sizeDPR, "dpr", 1, "reported pixel density (devicePixelRatio)")
 	flag.StringVar(&resizeTo, "resize", "", "report this size after half of the measurement, for example 1080x1920")
 	flag.IntVar(&sizeZoom, "zoom", 100, "chosen scaling in percent")
-	flag.StringVar(&authFile, "auth", `C:\src\winstream\data\auth.json`, "password file of the server (for the local sign-in)")
+	flag.StringVar(&authFile, "auth", `data\auth.json`, "password file of the server (for the local sign-in)")
 	flag.Parse()
 	*url = fmt.Sprintf("%s?screen=%d", *url, *screen)
 	if *clipTest {

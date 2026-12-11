@@ -50,7 +50,7 @@ func main() {
 	url := flag.String("url", "wss://localhost:8443/ws", "WebSocket URL")
 	screen := flag.Int("screen", 1, "screen")
 	plan := flag.String("plan", "0:5,8:15,0:50", "sections Mbit/s:seconds, 0 = not throttled")
-	authFile := flag.String("auth", `C:\src\winstream\data\auth.json`, "password file of the server")
+	authFile := flag.String("auth", `data\auth.json`, "password file of the server")
 	flag.Parse()
 	if err := run(*url, *screen, *plan, *authFile); err != nil {
 		fmt.Fprintln(os.Stderr, "FAILED:", err)

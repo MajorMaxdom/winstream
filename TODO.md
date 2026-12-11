@@ -2,6 +2,7 @@
 
 ## Later
 
+- [ ] `install.ps1` on an empty Windows, only with the README (planned by the user)
 - [ ] Bandwidth test in a real browser with a throttled network (on another computer)
 - [ ] Host and monitors without power at the same time (only if it is convenient anyway)
 

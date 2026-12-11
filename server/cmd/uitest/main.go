@@ -35,7 +35,7 @@ var query = "?screen=1"
 
 func main() {
 	target := flag.String("url", "https://localhost:8443", "winstream")
-	authFile := flag.String("auth", `C:\src\winstream\data\auth.json`, "password file of the server")
+	authFile := flag.String("auth", `data\auth.json`, "password file of the server")
 	browser := flag.String("browser", `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`, "Chromium browser")
 	shot := flag.String("shot", "", "store a screenshot of the settings here (PNG)")
 	tone := flag.Bool("audio", false, "check the sound too (something has to be playing on the server)")

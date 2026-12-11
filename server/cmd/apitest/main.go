@@ -107,7 +107,7 @@ func (c *conn) ended() websocket.StatusCode {
 func main() {
 	restart := flag.Bool("restart", false, "also restart winstream")
 	leave := flag.Bool("leave", false, "also lock and unlock the desktop (disconnects everybody)")
-	authFile := flag.String("auth", `C:\src\winstream\data\auth.json`, "password file of the server")
+	authFile := flag.String("auth", `data\auth.json`, "password file of the server")
 	flag.Parse()
 	tok, err := auth.LocalToken(*authFile)
 	if err != nil || tok == "" {
