@@ -13,16 +13,22 @@
     log.push(`FAILED ${name}: ${now()}`);
   };
   const set = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event("change")); };
-  if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
-  const menu = new URLSearchParams(location.search).get("menu"); // screenshot of the menu in full screen: left, right, top or bottom
-  if (menu) {
-    localStorage.setItem("winstream.menu", JSON.stringify({ side: menu, pos: 0.3 }));
-    document.body.classList.add("fullscreen");
-    document.dispatchEvent(new Event("fullscreenchange")); // removes the class again, the place is read
-    document.body.classList.add("fullscreen");
-    $("bar").classList.add("open");
+  if (location.search.includes("shot")) {
+    // The browser takes the screenshot once the page is loaded, so an image holds that up until everything is in place.
+    const hold = new Image();
+    hold.hidden = true;
+    hold.src = "hold";
+    document.body.append(hold);
+    const menu = new URLSearchParams(location.search).get("menu"); // left, right, top or bottom: the open menu there
+    if (menu) localStorage.setItem("winstream.menu", JSON.stringify({ side: menu, pos: 0.3 }));
+    for (let i = 0; i < 100 && !$("status").dataset.level; i++) await sleep(100);
+    (location.search.includes("manage") ? $("btn-manage") : $("btn-settings")).click();
+    if (menu) $("handle").click();
+    await sleep(1500);
+    await fetch("ready", { method: "POST" });
+    return;
   }
-  if (location.search.includes("shot")) { (location.search.includes("manage") ? $("btn-manage") : $("btn-settings")).click(); return; }
+  if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
   const detach = location.search.includes("detach");
   if (detach || location.search.includes("freeze")) {
     const state = async (want) => {
@@ -139,7 +145,7 @@
       [...$("m-shares").querySelectorAll("button")].pop().click();
       await check("link revoked", () => $("m-shares").textContent.includes("No active"), () => $("m-shares").textContent);
       $("m-rec").click();
-      await check("recording is shown", () => !$("rec").hidden && $("m-rec").textContent.startsWith("Stop"), () => $("m-rec-state").textContent);
+      await check("recording is shown", () => $("rec").offsetWidth > 0 && !$("bar").contains($("rec")) && $("m-rec").textContent.startsWith("Stop"), () => $("m-rec-state").textContent);
       await sleep(2500);
       $("m-rec").click();
       await check("recording finished", () => $("rec").hidden && $("m-files").textContent.includes("Download"), () => $("m-files").innerText.replace(/\n+/g, " | "));
@@ -160,7 +166,7 @@
       const got = [judge({}, {}, {}), judge({}, { maxGap: 400 }, {}), judge({ rtt: 60 }, { rtt: 60 }), judge({ decode: 150 }, { queue: 20 }), judge({ percent: 35 }, { percent: 35, decode: 50 }, { decode: 50 })].join(", ");
       report("quality", got === "good, good, fair network, poor browser, poor network", got);
       for (let i = 0; i < 40 && !$("status").dataset.level; i++) await sleep(100);
-      report("status line", !!$("status").dataset.level && / \d+ ms$/.test($("status-text").textContent), `${$("status-text").textContent} (${$("status").dataset.level}) | ${$("status").title.replaceAll("\n", " | ")}`);
+      report("status line", !!$("status").dataset.level && /^\d+ ms$/.test($("status-ms").textContent), `${$("status-ms").textContent} (${$("status").dataset.level}) | ${$("status").title.replaceAll("\n", " | ")}`);
 
       const sent = [], send = WebSocket.prototype.send; // recorded only: nothing is really pressed
       WebSocket.prototype.send = function (d) { const m = typeof d === "string" ? JSON.parse(d) : {}; if (m.type === "key") sent.push((m.down ? "+" : "-") + m.code); else send.call(this, d); };
@@ -193,7 +199,7 @@
       delete navigator.clipboard.write;
       report("screenshot copied", copied === want, copied);
     }
-    { // menu in full screen: can be dragged to all four edges, is remembered, stays inside the window
+    { // menu: can be dragged to all four edges, is remembered, stays inside the window
       const report = (name, ok, info = "") => { if (!ok) fail++; log.push(`${ok ? "ok    " : "FAILED"} ${name} ${info}`); };
       const bar = $("bar"), handle = $("handle"), W = innerWidth, H = innerHeight;
       const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
@@ -201,7 +207,6 @@
       handle.setPointerCapture = () => {}; // there is no real pointer
       const ev = (type, x, y) => handle.dispatchEvent(new PointerEvent(type, { pointerId: 9, button: 0, clientX: x, clientY: y, bubbles: true }));
       const drag = (x, y) => { const h = box(handle); ev("pointerdown", h[0] + 5, h[1] + 5); ev("pointermove", (x + h[0]) / 2, (y + h[1]) / 2); ev("pointermove", x, y); ev("pointerup", x, y); handle.click(); };
-      document.body.classList.add("fullscreen"); // real full screen needs a real click
       bar.style.transition = "none";
       await sleep(100);
       const first = box(handle);
@@ -223,12 +228,17 @@
       report("settings next to the open menu", s[2] <= hb[0] && s[2] <= bb[0], `${s} | ${hb}`);
       $("btn-settings").click();
       handle.click();
-      document.body.classList.remove("fullscreen");
       bar.style.transition = "";
       delete handle.setPointerCapture;
-      await sleep(100);
-      const w = box(bar);
-      report("bar in the window unchanged", w[0] === 0 && w[1] === 0 && w[2] === W && w[3] === 36, w);
+      const pic = box($("stage"));
+      report("picture area fills the window", pic.join() === [0, 0, W, H].join(), pic);
+      const dot = handle.querySelector(".dot"), seen = () => getComputedStyle(dot).display !== "none";
+      const s0 = $("status").dataset.level;
+      $("status").dataset.level = "good";
+      const calm = !seen();
+      $("status").dataset.level = "poor";
+      report("bad connection shows on the closed menu", calm && seen(), getComputedStyle(dot).backgroundColor);
+      $("status").dataset.level = s0;
     }
     { // tab in the background: pictures stop and return when coming back
       const hide = (v) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); };

@@ -29,20 +29,20 @@ html, body {
 body { display: flex; flex-direction: column; }
 
 #bar {
+  position: fixed;
+  z-index: 10;
   display: flex;
   align-items: center;
-  gap: 12px;
-  height: 36px;
-  padding: 0 8px 0 12px;
+  gap: 6px;
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition: transform 120ms ease-out;
 }
 
 .brand { font-weight: 600; letter-spacing: 0.02em; }
-.spacer { flex: 1; }
 
-.status { display: inline-flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; gap: 6px; color: var(--muted); }
+.status { display: inline-flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; gap: 4px; color: var(--muted); }
 .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 .status[data-state="live"] .dot { background: var(--ok); }
 .status[data-level="fair"] .dot { background: var(--warn); }
@@ -62,9 +62,12 @@ button.icon {
   cursor: pointer;
 }
 #zoom {
+  width: 40px;
   height: 24px;
   padding: 0 2px;
-  font: 12px var(--font);
+  font: 10px var(--font);
+  text-align: center;
+  appearance: none;
   color: var(--muted);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -72,7 +75,6 @@ button.icon {
 }
 #zoom:focus-visible { outline: 1px solid var(--accent); }
 #zoom:disabled { opacity: 0.35; }
-body.fullscreen #zoom { width: 40px; font-size: 10px; appearance: none; text-align: center; }
 button.icon:hover { color: var(--text); border-color: var(--border); }
 button.icon[aria-pressed="true"] { color: var(--accent); }
 button.icon:focus-visible { outline: 1px solid var(--accent); }
@@ -250,7 +252,24 @@ button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { d
 #message #btn-console { display: block; margin: 10px 0 0; }
 #message button[hidden], #message #btn-console[hidden] { display: none; }
 
-#rec { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--err); }
+#rec {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--err);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  pointer-events: none;
+}
+body[data-menu="top"] #rec { top: auto; bottom: 8px; }
 #rec[hidden] { display: none; }
 #rec .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); }
 
@@ -271,38 +290,30 @@ body.guest :is(#zoom, #btn-switch, #btn-screen, #btn-kbd, #btn-monitors, #btn-ga
   pointer-events: none;
 }
 
-/* Full screen: the bar becomes a menu at the edge that can be opened. Its tab can be dragged along all four edges (dock.js). */
-#handle { display: none; }
+/* The bar is a menu at the edge of the window that can be opened. Its tab can be dragged along all four edges (dock.js). */
 .when-fullscreen { display: none; }
 body.fullscreen .when-fullscreen { display: block; }
 body.fullscreen .when-window { display: none; }
 
-body.fullscreen #bar {
-  position: fixed;
-  z-index: 10;
-  gap: 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  transition: transform 120ms ease-out;
-}
-body.fullscreen #bar.dragging { transition: none; }
-body.fullscreen:is([data-menu="left"], [data-menu="right"]) #bar { top: var(--start); flex-direction: column; width: 44px; height: auto; padding: 8px 0; }
-body.fullscreen:is([data-menu="top"], [data-menu="bottom"]) #bar { left: var(--start); width: max-content; height: 44px; padding: 0 8px; }
-body.fullscreen[data-menu="left"] #bar { left: 0; border-left: none; border-top-left-radius: 0; border-bottom-left-radius: 0; transform: translateX(-100%); }
-body.fullscreen[data-menu="right"] #bar { right: 0; border-right: none; border-top-right-radius: 0; border-bottom-right-radius: 0; transform: translateX(100%); }
-body.fullscreen[data-menu="top"] #bar { top: 0; border-top: none; border-top-left-radius: 0; border-top-right-radius: 0; transform: translateY(-100%); }
-body.fullscreen[data-menu="bottom"] #bar { bottom: 0; border-bottom: none; border-bottom-left-radius: 0; border-bottom-right-radius: 0; transform: translateY(100%); }
-body.fullscreen[data-menu] #bar.open { transform: none; }
-body.fullscreen .brand,
-body.fullscreen .spacer,
-body.fullscreen #status-text { display: none; }
+#bar.dragging { transition: none; }
+body:is([data-menu="left"], [data-menu="right"]) #bar { top: var(--start); flex-direction: column; width: 44px; height: auto; padding: 8px 0; }
+body:is([data-menu="top"], [data-menu="bottom"]) #bar { left: var(--start); width: max-content; height: 44px; padding: 0 8px; }
+body[data-menu="left"] #bar { left: 0; border-left: none; border-top-left-radius: 0; border-bottom-left-radius: 0; transform: translateX(-100%); }
+body[data-menu="right"] #bar { right: 0; border-right: none; border-top-right-radius: 0; border-bottom-right-radius: 0; transform: translateX(100%); }
+body[data-menu="top"] #bar { top: 0; border-top: none; border-top-left-radius: 0; border-top-right-radius: 0; transform: translateY(-100%); }
+body[data-menu="bottom"] #bar { bottom: 0; border-bottom: none; border-bottom-left-radius: 0; border-bottom-right-radius: 0; transform: translateY(100%); }
+body[data-menu] #bar.open { transform: none; }
+#status-text { display: none; } /* it is in the tooltip */
+#status-ms { font: 10px var(--mono); }
+#status-ms:empty { display: none; }
+body:is([data-menu="left"], [data-menu="right"]) #status { flex-direction: column; }
 
 /* Panels and statistics make room for the open menu and its tab. */
-body.fullscreen[data-menu="left"]:has(#bar.open) { --stats-left: 68px; }
-body.fullscreen[data-menu="right"]:has(#bar.open) { --panel-right: 68px; }
-body.fullscreen[data-menu="top"]:has(#bar.open) { --panel-top: 68px; --stats-top: 68px; }
+body[data-menu="left"]:has(#bar.open) { --stats-left: 68px; }
+body[data-menu="right"]:has(#bar.open) { --panel-right: 68px; }
+body[data-menu="top"]:has(#bar.open) { --panel-top: 68px; --stats-top: 68px; }
 
-body.fullscreen #handle {
+#handle {
   position: absolute;
   display: grid;
   place-items: center;
@@ -315,19 +326,24 @@ body.fullscreen #handle {
   opacity: 0.6;
   touch-action: none;
 }
-body.fullscreen:is([data-menu="left"], [data-menu="right"]) #handle { top: var(--tab); width: 16px; height: 48px; }
-body.fullscreen:is([data-menu="top"], [data-menu="bottom"]) #handle { left: var(--tab); width: 48px; height: 16px; }
-body.fullscreen[data-menu="left"] #handle { left: 100%; border-left: none; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-body.fullscreen[data-menu="right"] #handle { right: 100%; border-right: none; border-top-right-radius: 0; border-bottom-right-radius: 0; }
-body.fullscreen[data-menu="top"] #handle { top: 100%; border-top: none; border-top-left-radius: 0; border-top-right-radius: 0; }
-body.fullscreen[data-menu="bottom"] #handle { bottom: 100%; border-bottom: none; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-body.fullscreen #handle:hover, body.fullscreen .dragging #handle { opacity: 1; color: var(--accent); }
-body.fullscreen .dragging #handle { cursor: grabbing; }
+body:is([data-menu="left"], [data-menu="right"]) #handle { top: var(--tab); width: 16px; height: 48px; align-content: center; gap: 4px; }
+body:is([data-menu="top"], [data-menu="bottom"]) #handle { left: var(--tab); width: 48px; height: 16px; grid-auto-flow: column; justify-content: center; gap: 4px; }
+body[data-menu="left"] #handle { left: 100%; border-left: none; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+body[data-menu="right"] #handle { right: 100%; border-right: none; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+body[data-menu="top"] #handle { top: 100%; border-top: none; border-top-left-radius: 0; border-top-right-radius: 0; }
+body[data-menu="bottom"] #handle { bottom: 100%; border-bottom: none; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+#handle:hover, .dragging #handle { opacity: 1; color: var(--accent); }
+.dragging #handle { cursor: grabbing; }
 /* The arrow points to where the menu moves. */
 body[data-menu="right"] #handle svg { rotate: 180deg; }
 body[data-menu="top"] #handle svg { rotate: 90deg; }
 body[data-menu="bottom"] #handle svg { rotate: -90deg; }
-body.fullscreen #bar.open #handle svg { transform: rotate(180deg); }
+#bar.open #handle svg { transform: rotate(180deg); }
+/* Anything but a good connection shows on the closed menu too. */
+#handle .dot { display: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+#bar:has(#status:is([data-level="fair"], [data-level="poor"], :not([data-state="live"]))) #handle { opacity: 1; }
+#bar:has(#status:is([data-level="fair"], [data-level="poor"], :not([data-state="live"]))) #handle .dot { display: block; }
+#bar:has(#status:is([data-level="poor"], [data-state="error"])) #handle .dot { background: var(--err); }
 #handle svg {
   width: 14px;
   height: 14px;

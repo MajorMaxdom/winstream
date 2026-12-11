@@ -11,9 +11,9 @@ Measured in the LAN: 1080p60 with 31 ms (p50) and 38 ms (p95) from the server's 
 - **Input:** mouse, keyboard (layout of the server), touch, on-screen keyboard, pointer lock
 - **Sound:** what Windows plays, as Opus. Optionally the browser's [microphone](#microphone) in the other direction
 - **Clipboard:** text, images and files in both directions
-- **Toolbar:** key combinations the local computer keeps to itself (Alt+Tab and others), screenshot as file or to the clipboard
-- **Full screen:** the toolbar becomes a menu at the edge. Click its tab to open it, drag the tab to move it to any of the four edges
-- **Connection indicator:** green, yellow or red with the current latency; pointing at it shows whether the network or the browser is to blame
+- **Shortcuts:** key combinations the local computer keeps to itself (Alt+Tab and others), screenshot as file or to the clipboard
+- **Menu:** hidden at the edge of the window. Click its tab to open it, drag the tab to move it to any of the four edges
+- **Connection indicator:** green, yellow or red with the current latency; pointing at it shows whether the network or the browser is to blame. The closed menu shows a dot only when something is wrong
 - **[Signing out and locking](#signing-out-and-locking)**, also by itself when nobody is there
 - **Slow networks:** bitrate and resolution drop in steps and recover by themselves
 - **[Recording](#recording)** to MP4, with or without sound
@@ -70,7 +70,7 @@ Open winstream with the address in the certificate: the IP at the time it was cr
 
 ## Recording
 
-Open "Manage" in the toolbar (icon with two people). "Start recording" records **the screen shown in this window**.
+Open "Manage" in the menu (icon with two people). "Start recording" records **the screen shown in this window**.
 
 The checkbox **"with sound"** decides whether the file has a sound track. The browser remembers the choice, the default is on.
 
@@ -120,7 +120,7 @@ Lock with this button and not with Win+L: winstream does not unlock Win+L, that 
 
 Windows needs a virtual sound card for this. `scripts\install-vbcable.ps1` installs [VB-CABLE](https://www.vb-cable.com) by VB-Audio. It is donationware: if you find it useful, please support its author. The default playback device stays what it was.
 
-After that the toolbar shows a microphone button. Windows programs find the microphone as "CABLE Output". It never starts by itself, and only one browser has it at a time. If programs hear nothing, check Settings → Privacy & security → Microphone in Windows.
+After that the menu shows a microphone button. Windows programs find the microphone as "CABLE Output". It never starts by itself, and only one browser has it at a time. If programs hear nothing, check Settings → Privacy & security → Microphone in Windows.
 
 ## Operation
 

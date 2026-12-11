@@ -42,7 +42,7 @@ func main() {
 	freeze := flag.Bool("freeze", false, "only check whether the page notices a silent connection and reconnects")
 	detach := flag.Bool("detach", false, "only check whether an open page brings the desktop back after RDP was closed")
 	manage := flag.Bool("shot-manage", false, "-shot shows the manage panel")
-	menu := flag.String("shot-menu", "", "only -shot: the full screen menu at this edge (left, right, top or bottom)")
+	menu := flag.String("shot-menu", "", "only -shot: the open menu at this edge (left, right, top or bottom)")
 	flag.StringVar(&webDir, "web", "", "take the page from this folder instead of the server (test before deploying)")
 	flag.Parse()
 	if *manage {
@@ -172,6 +172,14 @@ func run(target, authFile, browser, shot string) error {
 		w.Header().Set("Content-Type", "text/javascript")
 		_, _ = w.Write(script)
 	})
+	ready := make(chan struct{}, 1)
+	mux.HandleFunc("POST /ready", func(http.ResponseWriter, *http.Request) { ready <- struct{}{} })
+	mux.HandleFunc("GET /hold", func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-ready:
+		case <-r.Context().Done():
+		}
+	})
 	guestDone := make(chan string, 1)
 	mux.HandleFunc("POST /guestresult", func(_ http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -278,7 +286,7 @@ func run(target, authFile, browser, shot string) error {
 	}
 	if shot != "" {
 		time.Sleep(time.Second)
-		s := start("--screenshot="+shot, "--timeout=9000", "http://localhost:9558/?screen=1&shot"+shotView)
+		s := start("--screenshot="+shot, "--timeout=20000", "http://localhost:9558/?screen=1&shot"+shotView)
 		t := time.AfterFunc(30*time.Second, func() { _ = s.Process.Kill() })
 		_ = s.Wait()
 		t.Stop()

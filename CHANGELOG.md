@@ -2,6 +2,14 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.2.0] - 2026-12-11
+
+### Changed
+- The bar at the top is gone. The menu at the edge is now there in the window too, not only in full screen, and the picture uses the whole window
+- The tab of the closed menu shows a yellow or red dot when the connection is not good; the latency is in the open menu, everything else in the tooltip
+- "REC" is a badge of its own in the picture, so that it is visible while the menu is closed
+- Short pauses because the encoder restarts (a guest joins, settings change) no longer count as a bad network
+
 ## [1.1.0] - 2026-12-11
 
 ### Added

@@ -1,4 +1,4 @@
-// Side menu in full screen: its tab can be dragged along all four edges. The browser remembers the place.
+// Menu at the edge of the window: its tab can be dragged along all four edges. The browser remembers the place.
 
 const KEY = "winstream.menu";
 const SIDES = ["left", "right", "top", "bottom"];

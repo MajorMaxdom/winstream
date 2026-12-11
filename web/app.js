@@ -81,7 +81,7 @@ function pauseFullColor(reason) {
 const st = {
   frames: 0, bytes: 0, latSum: 0, latN: 0, idr: 0, decErr: 0, fps: 0, mbit: 0, lat: null,
   // Diagnosis: gaps while receiving (network) and time from receiving to output (decoder)
-  maxGap: 0, gaps40: 0, decSum: 0, decN: 0, decMax: 0,
+  maxGap: 0, netGap: 0, gaps40: 0, decSum: 0, decN: 0, decMax: 0,
 };
 let lastArrival = 0;
 const pings = []; // {rtt, offset} in µs
@@ -92,25 +92,27 @@ const nowUs = () => (performance.timeOrigin + performance.now()) * 1000;
 function setStatus(state, text) {
   $("status").dataset.state = state;
   $("status").dataset.level = "";
-  $("status").title = "";
+  $("status").title = text;
   $("status-text").textContent = text;
+  $("status-ms").textContent = "";
 }
 
 const liveName = () => (screenInfo && screenInfo.count > 1 ? `Live · ${screenLabel()}` : "Live");
 
-// While live, the dot shows how good the connection is, and the text the age of the picture.
+// While live, the dot shows how good the connection is, and the number below it the age of the picture.
 const quality = setupQuality();
 function updateQuality() {
   const s = $("status");
   if (s.dataset.state !== "live" || document.hidden || paused || !st.fps) return;
   const ms = st.lat === null ? rttMs : st.lat;
   const decode = st.decN ? st.decSum / st.decN : null;
-  const q = quality.add({ rtt: rttMs, maxGap: st.maxGap, percent: netPercent, decode, queue: decoder.decodeQueueSize });
+  const q = quality.add({ rtt: rttMs, maxGap: st.netGap, percent: netPercent, decode, queue: decoder.decodeQueueSize });
   s.dataset.level = q.level;
   const name = liveName();
-  $("status-text").textContent = ms === null ? name : `${name} · ${Math.round(Math.max(0, ms))} ms`;
-  s.title = [CAUSE[q.cause], `Picture: ${st.lat === null ? "–" : `${Math.round(Math.max(0, st.lat))} ms`} old when it is shown`,
-    `Network: ${rttMs === null ? "–" : `${rttMs.toFixed(1)} ms`} there and back, longest gap ${Math.round(st.maxGap)} ms`,
+  $("status-ms").textContent = ms === null ? "" : `${Math.round(Math.max(0, ms))} ms`;
+  $("status-text").textContent = name;
+  s.title = [name, CAUSE[q.cause], `Picture: ${st.lat === null ? "–" : `${Math.round(Math.max(0, st.lat))} ms`} old when it is shown`,
+    `Network: ${rttMs === null ? "–" : `${rttMs.toFixed(1)} ms`} there and back, longest gap ${Math.round(st.netGap)} ms`,
     `Browser: ${decode === null ? "–" : `${decode.toFixed(1)} ms`} per picture`].join("\n");
 }
 
@@ -401,6 +403,7 @@ function onVideo(buf) {
   if (lastArrival) {
     const gap = now - lastArrival;
     st.maxGap = Math.max(st.maxGap, gap);
+    if (!key) st.netGap = Math.max(st.netGap, gap); // before a key frame the encoder usually restarted: not the network
     if (gap > 40) st.gaps40++;
   }
   lastArrival = now;
@@ -656,7 +659,7 @@ function updateStats() {
     send({ type: "report", text: JSON.stringify(lastMeasReport) });
   }
   st.frames = st.bytes = st.latSum = st.latN = 0;
-  st.maxGap = st.gaps40 = st.decSum = st.decN = st.decMax = 0;
+  st.maxGap = st.netGap = st.gaps40 = st.decSum = st.decN = st.decMax = 0;
   waitSince ||= performance.now();
   send({ type: "ping", t: nowUs() });
 }
