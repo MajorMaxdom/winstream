@@ -7,6 +7,7 @@ import { setupManage } from "./manage.js";
 import { setupAudio, audioSupported } from "./audio.js";
 import { setupMic } from "./mic.js";
 import { setupQuality, CAUSE } from "./quality.js";
+import { setupDock } from "./dock.js";
 
 const MSG_VIDEO = 1, MSG_AUDIO = 2;
 const FLAG_KEY = 1;
@@ -900,7 +901,7 @@ window.addEventListener("storage", (e) => {
   updateSettingsUi();
 });
 
-$("handle").addEventListener("click", () => $("bar").classList.toggle("open"));
+setupDock($("bar"), $("handle"));
 // A click into the picture closes the side menu again.
 canvas.addEventListener("mousedown", () => $("bar").classList.remove("open"));
 

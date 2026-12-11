@@ -14,6 +14,14 @@
   };
   const set = (id, v) => { $(id).value = v; $(id).dispatchEvent(new Event("change")); };
   if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
+  const menu = new URLSearchParams(location.search).get("menu"); // screenshot of the menu in full screen: left, right, top or bottom
+  if (menu) {
+    localStorage.setItem("winstream.menu", JSON.stringify({ side: menu, pos: 0.3 }));
+    document.body.classList.add("fullscreen");
+    document.dispatchEvent(new Event("fullscreenchange")); // removes the class again, the place is read
+    document.body.classList.add("fullscreen");
+    $("bar").classList.add("open");
+  }
   if (location.search.includes("shot")) { (location.search.includes("manage") ? $("btn-manage") : $("btn-settings")).click(); return; }
   const detach = location.search.includes("detach");
   if (detach || location.search.includes("freeze")) {
@@ -184,6 +192,43 @@
       for (let i = 0; i < 50 && !copied; i++) await sleep(100);
       delete navigator.clipboard.write;
       report("screenshot copied", copied === want, copied);
+    }
+    { // menu in full screen: can be dragged to all four edges, is remembered, stays inside the window
+      const report = (name, ok, info = "") => { if (!ok) fail++; log.push(`${ok ? "ok    " : "FAILED"} ${name} ${info}`); };
+      const bar = $("bar"), handle = $("handle"), W = innerWidth, H = innerHeight;
+      const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
+      const inside = ([l, t, r, b]) => l >= -1 && t >= -1 && r <= W + 1 && b <= H + 1; // the closed tab overlaps the border of the menu by 1 px
+      handle.setPointerCapture = () => {}; // there is no real pointer
+      const ev = (type, x, y) => handle.dispatchEvent(new PointerEvent(type, { pointerId: 9, button: 0, clientX: x, clientY: y, bubbles: true }));
+      const drag = (x, y) => { const h = box(handle); ev("pointerdown", h[0] + 5, h[1] + 5); ev("pointermove", (x + h[0]) / 2, (y + h[1]) / 2); ev("pointermove", x, y); ev("pointerup", x, y); handle.click(); };
+      document.body.classList.add("fullscreen"); // real full screen needs a real click
+      bar.style.transition = "none";
+      await sleep(100);
+      const first = box(handle);
+      report("menu starts on the left in the middle", document.body.dataset.menu === "left" && inside(first) && first[0] <= 0 && Math.abs((first[1] + first[3]) / 2 - H / 2) < 2, first);
+      for (const [side, x, y] of [["right", W - 3, 200], ["top", 300, 2], ["bottom", W - 1, H], ["left", 1, 5], ["right", W, H - 1]]) {
+        drag(x, y);
+        await sleep(50);
+        const closed = box(handle), still = !bar.classList.contains("open");
+        handle.click();
+        await sleep(50);
+        const b = box(bar), h = box(handle), saved = JSON.parse(localStorage.getItem("winstream.menu") || "{}").side;
+        const at = side === "left" || side === "right" ? (closed[1] + closed[3]) / 2 - y : (closed[0] + closed[2]) / 2 - x;
+        report(`menu dragged to ${side}`, document.body.dataset.menu === side && saved === side && still && inside(closed) && inside(b) && inside(h) && Math.abs(at) <= 25, `tab ${closed} open ${b}`);
+        handle.click();
+      }
+      handle.click();
+      $("btn-settings").click();
+      const s = box($("settings")), hb = box(handle), bb = box(bar);
+      report("settings next to the open menu", s[2] <= hb[0] && s[2] <= bb[0], `${s} | ${hb}`);
+      $("btn-settings").click();
+      handle.click();
+      document.body.classList.remove("fullscreen");
+      bar.style.transition = "";
+      delete handle.setPointerCapture;
+      await sleep(100);
+      const w = box(bar);
+      report("bar in the window unchanged", w[0] === 0 && w[1] === 0 && w[2] === W && w[3] === 36, w);
     }
     { // tab in the background: pictures stop and return when coming back
       const hide = (v) => { Object.defineProperty(document, "hidden", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); };

@@ -12,6 +12,7 @@ Measured in the LAN: 1080p60 with 31 ms (p50) and 38 ms (p95) from the server's 
 - **Sound:** what Windows plays, as Opus. Optionally the browser's [microphone](#microphone) in the other direction
 - **Clipboard:** text, images and files in both directions
 - **Toolbar:** key combinations the local computer keeps to itself (Alt+Tab and others), screenshot as file or to the clipboard
+- **Full screen:** the toolbar becomes a menu at the edge. Click its tab to open it, drag the tab to move it to any of the four edges
 - **Connection indicator:** green, yellow or red with the current latency; pointing at it shows whether the network or the browser is to blame
 - **[Signing out and locking](#signing-out-and-locking)**, also by itself when nobody is there
 - **Slow networks:** bitrate and resolution drop in steps and recover by themselves
@@ -177,7 +178,7 @@ Against a running server:
 
 ```powershell
 go run ./server/cmd/smoketest -d 30s        # connecting < 2 s and >= 30 fps; -input, -clip
-go run ./server/cmd/uitest                  # the page in a headless Edge; -audio, -freeze, -detach
+go run ./server/cmd/uitest                  # the page in a headless Edge; -audio, -freeze, -detach, -web web (before deploying)
 go run ./server/cmd/apitest                 # links, permissions, recording; -restart, -leave (locks and unlocks)
 ```
 

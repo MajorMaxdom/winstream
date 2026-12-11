@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,9 +42,14 @@ func main() {
 	freeze := flag.Bool("freeze", false, "only check whether the page notices a silent connection and reconnects")
 	detach := flag.Bool("detach", false, "only check whether an open page brings the desktop back after RDP was closed")
 	manage := flag.Bool("shot-manage", false, "-shot shows the manage panel")
+	menu := flag.String("shot-menu", "", "only -shot: the full screen menu at this edge (left, right, top or bottom)")
+	flag.StringVar(&webDir, "web", "", "take the page from this folder instead of the server (test before deploying)")
 	flag.Parse()
 	if *manage {
 		shotView = "&manage"
+	}
+	if *menu != "" {
+		shotView += "&menu=" + *menu
 	}
 	if *freeze {
 		query += "&freeze"
@@ -120,6 +126,13 @@ var viewTok atomic.Value
 // shotView selects the panel for -shot: "" = settings, "&manage" = manage.
 var shotView string
 
+func addScript(page []byte) []byte {
+	return bytes.Replace(page, []byte("</body>"), []byte(`<script src="uitest.js"></script></body>`), 1)
+}
+
+// webDir is the folder the page comes from, empty = from the server.
+var webDir string
+
 func run(target, authFile, browser, shot string) error {
 	u, err := url.Parse(target)
 	if err != nil {
@@ -184,7 +197,7 @@ func run(target, authFile, browser, shot string) error {
 		_ = c.Wait()
 		go func() { time.Sleep(time.Second); _ = os.RemoveAll(dir) }()
 	})
-	mux.Handle("/", &httputil.ReverseProxy{
+	proxy := &httputil.ReverseProxy{
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, // localhost only
 		Rewrite: func(p *httputil.ProxyRequest) {
 			p.SetURL(u)
@@ -206,12 +219,28 @@ func run(target, authFile, browser, shot string) error {
 			if err != nil {
 				return err
 			}
-			b = bytes.Replace(b, []byte("</body>"), []byte(`<script src="uitest.js"></script></body>`), 1)
+			b = addScript(b)
 			r.Body = io.NopCloser(bytes.NewReader(b))
 			r.ContentLength = int64(len(b))
 			r.Header.Set("Content-Length", fmt.Sprint(len(b)))
 			return nil
 		},
+	}
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if name == "" {
+			name = "index.html"
+		}
+		if webDir != "" && filepath.IsLocal(name) {
+			if b, err := os.ReadFile(filepath.Join(webDir, name)); err == nil {
+				if typ, ok := map[string]string{".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css"}[filepath.Ext(name)]; ok {
+					w.Header().Set("Content-Type", typ)
+				}
+				_, _ = w.Write(addScript(b))
+				return
+			}
+		}
+		proxy.ServeHTTP(w, r)
 	})
 	srv := &http.Server{Handler: mux}
 	srv.SetKeepAlivesEnabled(false) // otherwise the result would be sent over a silenced connection
@@ -228,20 +257,26 @@ func run(target, authFile, browser, shot string) error {
 		_ = c.Start()
 		return c
 	}
-	c := start("http://localhost:9558/" + query)
-	defer func() { _ = c.Process.Kill(); _ = c.Wait() }()
-	select {
-	case s := <-done:
-		fmt.Println(s)
-		if !bytes.HasSuffix([]byte(s), []byte("ALL OK")) {
-			return fmt.Errorf("UI test failed")
+	check := func() error {
+		c := start("http://localhost:9558/" + query)
+		defer func() { _ = c.Process.Kill(); _ = c.Wait() }()
+		select {
+		case s := <-done:
+			fmt.Println(s)
+			if !bytes.HasSuffix([]byte(s), []byte("ALL OK")) {
+				return fmt.Errorf("UI test failed")
+			}
+		case <-time.After(150 * time.Second):
+			return fmt.Errorf("no answer from the browser")
 		}
-	case <-time.After(150 * time.Second):
-		return fmt.Errorf("no answer from the browser")
+		return nil
+	}
+	if !strings.Contains(shotView, "menu=") {
+		if err := check(); err != nil {
+			return err
+		}
 	}
 	if shot != "" {
-		_ = c.Process.Kill()
-		_ = c.Wait()
 		time.Sleep(time.Second)
 		s := start("--screenshot="+shot, "--timeout=9000", "http://localhost:9558/?screen=1&shot"+shotView)
 		t := time.AfterFunc(30*time.Second, func() { _ = s.Process.Kill() })

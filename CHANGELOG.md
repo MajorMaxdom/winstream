@@ -2,6 +2,15 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [1.1.0] - 2026-12-11
+
+### Added
+- The menu in full screen can be moved: drag its tab along any of the four edges. The browser remembers the place
+
+### Changed
+- Settings and other panels move aside when the full screen menu is open next to them
+- `uitest -web web` checks the page from the project folder before it is deployed, `-shot-menu` takes a screenshot of the full screen menu
+
 ## [1.0.0] - 2026-12-11
 
 First stable version. The program is the same as 0.24.0; the remaining tests on the real machine are done.
