@@ -36,7 +36,15 @@ var (
 func main() {
 	base := flag.String("url", "https://localhost:8443", "server")
 	authFile := flag.String("auth", `data\auth.json`, "password file of the server")
+	openOnly := flag.Bool("open", false, "only open a UAC dialog and leave it for a person to answer")
 	flag.Parse()
+	if *openOnly {
+		if err := uacDialog(); err != nil {
+			fail("could not open the dialog", err)
+		}
+		fmt.Println("UAC dialog opened, answer it in the browser")
+		return
+	}
 	tok, err := auth.LocalToken(*authFile)
 	if err != nil || tok == "" {
 		fail("needs the password file", err)

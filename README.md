@@ -233,6 +233,7 @@ go run ./server/cmd/smoketest -d 30s        # connecting < 2 s and >= 30 fps; -i
 go run ./server/cmd/uitest                  # the page in a headless Edge; -audio, -freeze, -detach, -web web (before deploying)
 go run ./server/cmd/apitest                 # links, permissions, recording; -restart, -leave (locks and unlocks)
 go run ./server/cmd/uactest                 # opens a UAC dialog, checks picture and Esc through winstream
+go run ./server/cmd/uactest -open           # only opens a UAC dialog, to answer it by hand
 ```
 
 | Folder | Content |
