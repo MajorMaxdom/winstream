@@ -36,6 +36,10 @@ type Watcher struct {
 	subs map[int]func(Event)
 	next int
 	last Event // last reported shape and position
+
+	// Secure, if set, returns the pointer position while the secure desktop (UAC dialog, lock screen) has the input.
+	// winstream cannot read the pointer there itself.
+	Secure func() (x, y int32, ok bool)
 }
 
 // Subscribe calls f at once with the known shape and then on every change. f must not block.
@@ -68,6 +72,16 @@ func (w *Watcher) run() {
 	var dpi uint32
 	first := true
 	for {
+		if w.Secure != nil {
+			if x, y, ok := w.Secure(); ok {
+				w.secureMove(x, y)
+				first = true // afterwards the shape of the normal desktop is sent again
+				if !w.wait() {
+					return
+				}
+				continue
+			}
+		}
 		ci, err := info()
 		if err == nil { // error: for example a UAC dialog, then the last state stays
 			h := ci.Cursor
@@ -104,13 +118,43 @@ func (w *Watcher) run() {
 			}
 			w.mu.Unlock()
 		}
-		time.Sleep(pollEvery)
-		w.mu.Lock()
-		if len(w.subs) == 0 {
-			w.mu.Unlock()
+		if !w.wait() {
 			return
 		}
-		w.mu.Unlock()
+	}
+}
+
+// wait sleeps until the next poll and reports whether anybody is still listening.
+func (w *Watcher) wait() bool {
+	time.Sleep(pollEvery)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.subs) > 0
+}
+
+// secureMove reports the position on the secure desktop. Its pointer shape cannot be read: the last shape stays,
+// and if there was none (or an invisible one) the standard arrow is shown.
+func (w *Watcher) secureMove(x, y int32) {
+	var shape *Shape
+	w.mu.Lock()
+	last := w.last.Shape
+	w.mu.Unlock()
+	if last == nil || last.W == 0 {
+		if h, _, _ := procLoadCursor.Call(0, 32512); h != 0 { // IDC_ARROW
+			shape, _ = render(h, monitorDPI(x, y))
+		}
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if shape == nil && x == w.last.X && y == w.last.Y {
+		return
+	}
+	w.last.X, w.last.Y = x, y
+	if shape != nil {
+		w.last.Shape = shape
+	}
+	for _, f := range w.subs {
+		f(Event{shape, x, y})
 	}
 }
 
@@ -119,6 +163,7 @@ var (
 	gdi32                = syscall.NewLazyDLL("gdi32.dll")
 	shcore               = syscall.NewLazyDLL("shcore.dll")
 	procGetCursorInfo    = user32.NewProc("GetCursorInfo")
+	procLoadCursor       = user32.NewProc("LoadCursorW")
 	procGetIconInfo      = user32.NewProc("GetIconInfo")
 	procCopyImage        = user32.NewProc("CopyImage")
 	procDestroyCursor    = user32.NewProc("DestroyCursor")

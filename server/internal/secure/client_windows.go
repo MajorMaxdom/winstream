@@ -132,7 +132,7 @@ func (s *Injector) CursorPos() (int32, int32) {
 	}
 	r, err := s.remote(call{F: "pos"})
 	if err != nil {
-		return s.Local.CursorPos()
+		return s.Local.CursorPos() // wrong on the secure desktop, but nothing better is known
 	}
 	return r.X, r.Y
 }
@@ -167,4 +167,15 @@ func (s *Injector) Text(t string) error {
 	}
 	_, err := s.remote(call{F: "text", Text: t})
 	return err
+}
+
+var watch Injector // own connection, so that the pointer watcher does not wait for input
+
+// CursorPos returns the pointer position on the secure desktop; ok is false if it is not active or the agent fails.
+func CursorPos() (x, y int32, ok bool) {
+	if !Active() {
+		return 0, 0, false
+	}
+	r, err := watch.remote(call{F: "pos"})
+	return r.X, r.Y, err == nil
 }

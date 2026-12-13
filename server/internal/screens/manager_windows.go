@@ -118,9 +118,6 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 			if c.Encoder.Chroma = "420"; lim.Full && cfg.Encoder.Chroma != "420" {
 				c.Encoder.Chroma = "444"
 			}
-			if open != nil {
-				c.Capture.DrawMouse = true // the pointer of the secure desktop is not reported to the browser
-			}
 			return capture.RunVia(ctx, c, a, hlog, onPacket, open)
 		})
 		m.slots = append(m.slots, s)

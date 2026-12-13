@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-13
+
+### Fixed
+- UAC dialogs: the pointer crawled, because only the video showed it and the video changes rarely on the dialog. The browser now draws the pointer there as well, with the position from the helper (the standard arrow if no shape is known)
+- The helper reads the pointer position on the secure desktop, so touch in trackpad mode works there too, and it uses real pixels, so clicks land in the right place with display scaling above 100 %
+
 ## [1.4.0] - 2026-12-13
 
 ### Added

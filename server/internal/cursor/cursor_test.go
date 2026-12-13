@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-var procLoadCursor = user32.NewProc("LoadCursorW")
-
 func TestRender(t *testing.T) {
 	dir := os.Getenv("WINSTREAM_CURSOR_DIR") // store pictures to look at
 	for name, id := range map[string]uintptr{"arrow": 32512, "text": 32513, "hand": 32649, "size": 32644} {

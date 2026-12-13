@@ -22,6 +22,8 @@ var (
 	procOpenInputDesktop = user32.NewProc("OpenInputDesktop")
 	procSetThreadDesktop = user32.NewProc("SetThreadDesktop")
 	procCloseDesktop     = user32.NewProc("CloseDesktop")
+	procGetCursorPos     = user32.NewProc("GetCursorPos")
+	procPhysicalPos      = user32.NewProc("GetPhysicalCursorPos")
 	procDuplicateTokenEx = advapi32.NewProc("DuplicateTokenEx")
 	procSetTokenInfo     = advapi32.NewProc("SetTokenInformation")
 	procCreateAsUser     = advapi32.NewProc("CreateProcessAsUserW")
@@ -170,8 +172,9 @@ func do(inj input.Windows, k call, rep *reply) error {
 	case "move":
 		return inj.MoveAbs(k.X, k.Y)
 	case "pos":
-		rep.X, rep.Y = inj.CursorPos()
-		return nil
+		var err error
+		rep.X, rep.Y, err = cursorPos()
+		return err
 	case "button":
 		return inj.Button(k.B, k.Down)
 	case "wheel":
@@ -325,3 +328,15 @@ func startAgent(sid uint32, exe string, args []string, job uintptr) (*agent, err
 
 // errNoAgent: the scheduled task winstream-secure is not running.
 var errNoAgent = errors.New("the secure desktop helper is not running (task winstream-secure)")
+
+// cursorPos reads the pointer on the input desktop. Unlike input.Windows it reports a failure instead of 0,0.
+func cursorPos() (int32, int32, error) {
+	var p struct{ X, Y int32 }
+	if r, _, err := procGetCursorPos.Call(uintptr(unsafe.Pointer(&p))); r != 0 {
+		return p.X, p.Y, nil
+	} else if r, _, err2 := procPhysicalPos.Call(uintptr(unsafe.Pointer(&p))); r != 0 {
+		return p.X, p.Y, nil
+	} else {
+		return 0, 0, fmt.Errorf("GetCursorPos: %v, GetPhysicalCursorPos: %v", err, err2)
+	}
+}
