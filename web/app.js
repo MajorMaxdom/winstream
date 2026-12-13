@@ -842,7 +842,7 @@ function toggleSettings(open) {
   updateSettingsUi();
 }
 $("btn-settings").addEventListener("click", () => toggleSettings($("settings").hidden));
-canvas.addEventListener("mousedown", () => { toggleSettings(false); manage.close(); closeMenus(); });
+canvas.addEventListener("pointerdown", () => { toggleSettings(false); manage.close(); closeMenus(); });
 
 // Small menus: key combinations and screenshot.
 const MENUS = [["btn-keys", "keys"], ["btn-shot", "shot"]];

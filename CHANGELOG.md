@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-13
+
+### Fixed
+- iPhone and iPad: every tap clicked twice, because Safari also sends mouse events after a touch. Menus opened and closed at once, a single tap became a double click, and tap-and-drag did not work
+
 ## [1.3.0] - 2026-12-13
 
 ### Added

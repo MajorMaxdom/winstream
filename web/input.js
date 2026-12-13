@@ -68,14 +68,25 @@ export function setupInput({ canvas, fullSize, kbd, send: sendNow, buffered, isL
     if (overImage(p) || buttonsDown) send({ type: "mabs", x: p.x, y: p.y });
   }
 
+  // Safari on iOS also sends mouse events after every touch, even when pointerdown was prevented: Windows would get
+  // each tap twice. Preventing the touch events stops most of them, and the mouse handlers ignore what comes right
+  // after a touch.
+  let lastTouch = -Infinity;
+  const fromTouch = () => performance.now() - lastTouch < 1000;
+  const touched = (e) => { if (e.pointerType === "touch") lastTouch = performance.now(); };
+  for (const t of ["pointerdown", "pointermove", "pointerup"]) canvas.addEventListener(t, touched, true);
+  for (const t of ["touchstart", "touchmove", "touchend"]) {
+    canvas.addEventListener(t, (e) => { lastTouch = performance.now(); if (e.cancelable) e.preventDefault(); }, { passive: false });
+  }
+
   window.addEventListener("mousemove", (e) => {
-    if (!ok() || buffered() > MAX_BUFFERED) return;
+    if (!ok() || buffered() > MAX_BUFFERED || fromTouch()) return;
     if (!locked && !buttonsDown && e.target !== canvas) return;
     sendMove(e);
   });
 
   canvas.addEventListener("mousedown", (e) => {
-    if (!ok()) return;
+    if (!ok() || fromTouch()) return;
     e.preventDefault();
     canvas.focus();
     sendMove(e);

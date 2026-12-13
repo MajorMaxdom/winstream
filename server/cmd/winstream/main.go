@@ -39,7 +39,7 @@ import (
 	"winstream/web"
 )
 
-var version = "1.3.0"
+var version = "1.3.1"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "path of the configuration file")

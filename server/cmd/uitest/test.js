@@ -76,7 +76,7 @@
     const ok = r.left % 1 === 0 && r.top % 1 === 0 && r.width === $("screen").width;
     if (!ok) fail++;
     log.push(`${ok ? "ok    " : "FAILED"} position ${r.left},${r.top} ${r.width}x${r.height}`);
-    $("screen").dispatchEvent(new MouseEvent("mousedown", { button: 5 }));
+    $("screen").dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", button: 5 }));
     if (!$("settings").hidden) { fail++; log.push("FAILED click into the picture does not close it"); }
     if (location.search.includes("audio")) { // something has to be playing on the server for this
       $("btn-stats").click();
@@ -194,23 +194,29 @@
         const t = (type, id, x, y) => s.dispatchEvent(new PointerEvent(type, { pointerType: "touch", pointerId: id, isPrimary: id === 21, clientX: x, clientY: y, bubbles: true }));
         const swipe = async (id, x, y, dx) => { for (let i = 1; i <= 5; i++) { t("pointermove", id, x + dx * i / 5, y); await sleep(16); } };
         const take = () => [...new Set(got.splice(0))].join(" "); // repeated moves count once
+        // Safari on iOS sends mouse events after each touch as well, they must not click a second time
+        const m = (type, x, y) => s.dispatchEvent(new MouseEvent(type, { button: 0, clientX: x, clientY: y, bubbles: true }));
+        const tapAt = (x, y) => { t("pointerdown", 21, x, y); t("pointerup", 21, x, y); m("mousemove", x, y); m("mousedown", x, y); m("mouseup", x, y); };
         try {
           const pad = $("btn-touch").getAttribute("aria-pressed") === "true";
           t("pointerdown", 21, 300, 300); await swipe(21, 300, 300, 60); t("pointerup", 21, 360, 300); await sleep(400);
           const move = take();
-          t("pointerdown", 21, 300, 300); t("pointerup", 21, 300, 300);
+          tapAt(300, 300);
           const early = got.length;
           await sleep(400);
           const tap = take();
-          t("pointerdown", 21, 300, 300); t("pointerup", 21, 300, 300); await sleep(80);
+          tapAt(300, 300); await sleep(80);
           t("pointerdown", 21, 300, 300); await swipe(21, 300, 300, 60); t("pointerup", 21, 360, 300); await sleep(400);
           const drag = got.splice(0).filter((x, i, a) => x !== a[i - 1]).join(" ");
           t("pointerdown", 21, 300, 300); t("pointerdown", 22, 340, 300); t("pointerup", 22, 340, 300); t("pointerup", 21, 300, 300); await sleep(400);
           const right = take();
+          tapAt(300, 300); await sleep(80); tapAt(300, 300); await sleep(400);
+          const double = got.splice(0).join(" ");
           report("trackpad: swipe moves without pressing", pad && move === "R", move);
           report("trackpad: tap clicks after a moment", early === 0 && tap === "+0 -0", `${early} then ${tap}`);
           report("trackpad: tap and move drags", drag === "+0 R -0", drag);
           report("trackpad: two-finger tap = right click", right === "+2 -2", right);
+          report("trackpad: double tap = double click", double === "+0 -0 +0 -0", double);
           $("btn-touch").click();
           t("pointerdown", 21, 300, 300); await swipe(21, 300, 300, 60); t("pointerup", 21, 360, 300); await sleep(100);
           const direct = got.splice(0).filter((x, i, a) => x !== a[i - 1]).join(" ");
