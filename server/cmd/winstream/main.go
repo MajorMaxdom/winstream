@@ -194,12 +194,13 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 
 	switch cfg.TLS.Mode {
 	case "self":
-		cert, path, err := httpserver.SelfSigned(cfg.DataDir)
+		cert, err := httpserver.NewSelfSigner(cfg.DataDir, log)
 		if err != nil {
 			return err
 		}
-		log.Info("self-signed certificate", "file", path)
-		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+		log.Info("self-signed certificate", "authority", cert.CAPath())
+		handler.CA = cert.CA
+		srv.TLSConfig = &tls.Config{GetCertificate: cert.Get, MinVersion: tls.VersionTLS12}
 	case "file":
 		cert, err := httpserver.NewReloader(cfg.TLS.Cert, cfg.TLS.Key, log)
 		if err != nil {

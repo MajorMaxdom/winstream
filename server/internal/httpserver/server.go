@@ -46,6 +46,8 @@ type Server struct {
 	Started  time.Time
 	Recorder *record.Recorder
 	Restart  func(target string) error // nil = not possible
+	// CA is the certificate authority clients should trust (DER), nil with an own certificate or without TLS.
+	CA func() []byte
 	// TrustedProxies: X-Forwarded-For is only trusted from these addresses.
 	TrustedProxies []netip.Prefix
 
@@ -75,10 +77,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /ws", s.handleWS)
 	s.routes(mux)
 	mux.HandleFunc("GET /healthz", s.handleHealth)
+	// For installing on phones and tablets: iOS offers a downloaded authority as a profile.
+	mux.HandleFunc("GET /ca.crt", func(w http.ResponseWriter, r *http.Request) {
+		if s.CA == nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-x509-ca-cert")
+		w.Header().Set("Content-Disposition", `attachment; filename="winstream-ca.crt"`)
+		_, _ = w.Write(s.CA())
+	})
 	// Foreign web pages must neither sign in (CrossOriginProtection) nor open the WebSocket
 	// (websocket.Accept checks the origin) nor embed winstream in a frame.
 	h := http.NewCrossOriginProtection().Handler(mux)
-	h = s.Auth.Middleware(h, "/login", "/login.js", "/style.css", "/healthz", "/view", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png")
+	h = s.Auth.Middleware(h, "/login", "/login.js", "/style.css", "/healthz", "/ca.crt", "/view", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png")
 	h = realIP(h, s.TrustedProxies)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'")
