@@ -4,10 +4,21 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-13
+
+### Added
+- Touch works like a trackpad: one finger moves the pointer without pressing anything, a tap clicks, a two-finger tap or a long press is a right click, two fingers scroll, tap and touch again and move drags. The button with the arrow in the menu switches to direct touch (the finger is the pointer), the browser remembers the choice
+- iPhone and iPad: winstream can be added to the home screen and then starts without the Safari bars
+
 ### Changed
+- On touch screens a long press no longer selects text of the page or opens the menu of the browser
+- The full screen button is hidden where the browser cannot do full screen (iPhone). On the iPad it uses the full screen of Safari
 - README: step by step guide for a new computer
 - `install.ps1` says so if `winget` is missing or fails
 - The test programs look for the password file in the folder they are started from, not in `C:\src\winstream`
+
+### Fixed
+- The tab of the menu could sit 1 px off the middle
 
 ## [1.2.0] - 2026-12-11
 

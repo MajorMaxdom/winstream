@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=overlays-content">
   <title>winstream</title>
   <meta name="theme-color" content="#17171c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="winstream">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
@@ -35,6 +39,10 @@
     <button id="btn-kbd" class="icon touch-only" title="On-screen keyboard">
       <!-- Lucide: type -->
       <svg viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>
+    </button>
+    <button id="btn-touch" class="icon touch-only" title="Touch mode" aria-pressed="true">
+      <!-- Lucide: mouse-pointer-2 -->
+      <svg viewBox="0 0 24 24"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></svg>
     </button>
     <button id="btn-monitors" class="icon" title="Turn the server's monitors on or off" aria-pressed="false" disabled>
       <!-- Lucide: monitor -->

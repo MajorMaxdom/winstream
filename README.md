@@ -8,7 +8,7 @@ Measured in the LAN: 1080p60 with 31 ms (p50) and 38 ms (p95) from the server's 
 
 - **Picture:** H.264 with full colour resolution (4:4:4) for sharp coloured text, up to two screens in separate windows
 - **Monitors:** shows the physical monitors while they are on. When they are off, winstream creates virtual monitors in the size of the browser window
-- **Input:** mouse, keyboard (layout of the server), touch, on-screen keyboard, pointer lock
+- **Input:** mouse, keyboard (layout of the server), touch as a trackpad or direct, on-screen keyboard, pointer lock
 - **Sound:** what Windows plays, as Opus. Optionally the browser's [microphone](#microphone) in the other direction
 - **Clipboard:** text, images and files in both directions
 - **Shortcuts:** key combinations the local computer keeps to itself (Alt+Tab and others), screenshot as file or to the clipboard
@@ -82,6 +82,7 @@ winstream can run in its own window without tabs and address bar.
 
 - **Chrome, Edge:** icon in the address bar, or menu → "Install"
 - **Android (Chrome):** menu → "Add to home screen"
+- **iPhone, iPad (Safari):** Share → "Add to Home Screen". The app starts without the Safari bars; the iPhone has no full screen button, the app fills the screen anyway
 - **Firefox** on macOS and Linux cannot install web apps. Use Chrome or Edge there
 
 This only works if the browser trusts the certificate; confirming the warning is not enough. With the self-signed certificate, copy `data\cert.pem` to the client (never `key.pem`) and trust it there:
@@ -91,6 +92,23 @@ This only works if the browser trusts the certificate; confirming the warning is
 - **Linux (Chrome):** `certutil -d sql:$HOME/.pki/nssdb -A -t "P,," -n winstream -i cert.pem`
 
 Open winstream with the address in the certificate: the IP at the time it was created, or the computer name.
+
+On iPhone and iPad the simplest way is a reverse proxy with a certificate iOS already trusts, see [docs/caddy.md](docs/caddy.md). Trusting the self-signed certificate on iOS is not tested.
+
+## Touch
+
+On phones and tablets touch works like the **trackpad** of a laptop, the picture stays still:
+
+| Gesture | Effect |
+|---|---|
+| move one finger | moves the pointer, nothing is pressed. Fast swipes go further, slow ones are finer |
+| tap | click where the pointer is |
+| tap twice | double click |
+| tap, touch again and move | drag with the button pressed (select text, move windows) |
+| two-finger tap or long press | right click |
+| move two fingers | scroll |
+
+The button with the arrow in the menu switches to **direct touch**: the finger is the pointer, a tap clicks where the finger is, dragging presses the button. The browser remembers the choice. The keyboard button opens the on-screen keyboard.
 
 ## Recording
 

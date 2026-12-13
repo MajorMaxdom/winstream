@@ -45,7 +45,7 @@ const RESIZE_DELAY = 1000; // only follow once the window size has been stable f
 
 // Settings, remembered per browser (not per window). Bitrate and frame rate: 0 = default of the server.
 const PREFS_KEY = "winstream.settings";
-const prefs = { color: "auto", mbit: 0, fps: 0, fit: "fit", cursor: "direct" };
+const prefs = { color: "auto", mbit: 0, fps: 0, fit: "fit", cursor: "direct", touch: "trackpad" };
 function loadPrefs() {
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREFS_KEY) || "{}")); } catch { /* then the defaults */ }
 }
@@ -669,13 +669,19 @@ function toggleStats() {
   $("btn-stats").setAttribute("aria-pressed", String(!statsEl.hidden));
 }
 
+// Safari on the iPad only knows the webkit names, the iPhone has no full screen for pages: there the button goes,
+// the web app on the home screen fills the screen anyway.
+const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+const fsSupported = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+if (!fsSupported) $("btn-fullscreen").hidden = true;
 function toggleFullscreen() {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen();
+  const d = document, el = d.documentElement;
+  if (fsElement()) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+  else (el.requestFullscreen || el.webkitRequestFullscreen).call(el);
 }
 
-document.addEventListener("fullscreenchange", () => {
-  const fs = !!document.fullscreenElement;
+function onFullscreen() {
+  const fs = !!fsElement();
   document.body.classList.toggle("fullscreen", fs);
   $("bar").classList.remove("open");
   // In full screen also pass Win, Esc, Ctrl+W and so on to Windows (only Chromium browsers).
@@ -683,7 +689,9 @@ document.addEventListener("fullscreenchange", () => {
     if (fs) navigator.keyboard.lock().catch(() => {});
     else navigator.keyboard.unlock();
   }
-});
+}
+document.addEventListener("fullscreenchange", onFullscreen);
+document.addEventListener("webkitfullscreenchange", onFullscreen);
 
 let toastTimer = 0;
 function toast(text, ms) { // ms = 0: stays until the next message
@@ -755,6 +763,7 @@ const input = setupInput({
   send,
   buffered: () => (ws ? ws.bufferedAmount : Infinity),
   isLive: () => !guest && connectMs !== null && ws !== null && ws.readyState === WebSocket.OPEN,
+  touchMode: () => prefs.touch,
 });
 
 // Buttons do not take the focus, so that Space and Enter reach the remote desktop.
@@ -789,6 +798,19 @@ $("zoom").addEventListener("change", (e) => {
   canvas.focus(); // the keyboard belongs to the remote desktop again
 });
 $("btn-kbd").addEventListener("click", () => input.toggleKeyboard());
+// Touch: trackpad (the finger moves the pointer) or direct (the finger is the pointer, dragging presses the button).
+function showTouchMode() {
+  const b = $("btn-touch"), pad = prefs.touch === "trackpad";
+  b.setAttribute("aria-pressed", String(pad));
+  b.title = pad ? "Touch works like a trackpad. Tap for direct touch" : "Touch works directly on the picture. Tap for trackpad";
+}
+showTouchMode();
+$("btn-touch").addEventListener("click", () => {
+  prefs.touch = prefs.touch === "trackpad" ? "direct" : "trackpad";
+  localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  showTouchMode();
+  toast(prefs.touch === "trackpad" ? "Trackpad: one finger moves the pointer, tap clicks" : "Direct touch: tap where you want to click");
+});
 $("btn-measure").addEventListener("click", () => setMeasure(!meas.on));
 // ?measure=1 starts the measurement automatically (for scripts/measure.ps1 with a headless browser).
 const autoMeasure = new URLSearchParams(location.search).get("measure") === "1";

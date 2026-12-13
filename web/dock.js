@@ -27,10 +27,10 @@ export function setupDock(bar, handle) {
     const view = flat ? innerWidth : innerHeight;
     const len = flat ? bar.offsetWidth : bar.offsetHeight;
     const rest = view - len;
-    const start = rest < 0 ? rest * pos : clamp(pos * view - len / 2, 0, rest);
-    const tab = clamp(pos * view - TAB / 2, Math.max(start, 0), Math.min(start + len, view) - TAB) - start;
-    bar.style.setProperty("--start", `${Math.round(start)}px`);
-    bar.style.setProperty("--tab", `${Math.round(tab)}px`);
+    const start = Math.round(rest < 0 ? rest * pos : clamp(pos * view - len / 2, 0, rest));
+    const tab = Math.round(clamp(pos * view - TAB / 2, Math.max(start, 0), Math.min(start + len, view) - TAB) - start);
+    bar.style.setProperty("--start", `${start}px`);
+    bar.style.setProperty("--tab", `${tab}px`);
   }
 
   let from = null, dragged = false;
@@ -67,5 +67,6 @@ export function setupDock(bar, handle) {
   new ResizeObserver(place).observe(bar); // buttons come and go
   window.addEventListener("resize", place);
   document.addEventListener("fullscreenchange", load); // may have been moved in another window
+  document.addEventListener("webkitfullscreenchange", load);
   load();
 }

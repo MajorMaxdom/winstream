@@ -117,6 +117,7 @@ button[aria-pressed="true"] .when-off, button[aria-pressed="false"] .when-on { d
 #cursor { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; }
 #cursor[hidden] { display: none; }
 #btn-mic[hidden] { display: none; }
+#btn-fullscreen[hidden] { display: none; }
 
 #stats {
   position: absolute;
@@ -274,7 +275,7 @@ body[data-menu="top"] #rec { top: auto; bottom: 8px; }
 #rec .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); }
 
 /* View-only guests: nothing that would need control over the desktop. */
-body.guest :is(#zoom, #btn-switch, #btn-screen, #btn-kbd, #btn-monitors, #btn-gather, #btn-clip, #btn-files, #btn-win, #btn-keys, #btn-lock, #btn-settings, #btn-manage, #btn-measure, #btn-mic) { display: none !important; }
+body.guest :is(#zoom, #btn-switch, #btn-screen, #btn-kbd, #btn-touch, #btn-monitors, #btn-gather, #btn-clip, #btn-files, #btn-win, #btn-keys, #btn-lock, #btn-settings, #btn-manage, #btn-measure, #btn-mic) { display: none !important; }
 
 #toast {
   position: absolute;
@@ -357,6 +358,9 @@ body[data-menu="bottom"] #handle svg { rotate: -90deg; }
 /* ---- Touch devices ---- */
 #screen { touch-action: none; }
 html, body { overscroll-behavior: none; }
+/* No text selection or callout menu on long presses (iOS), except in input fields. */
+body:not(.login) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body:not(.login) :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 button.icon.touch-only { display: none; }
 body.touch button.icon.touch-only { display: inline-grid; }
 #btn-clip[data-result="ok"] { color: var(--accent); }

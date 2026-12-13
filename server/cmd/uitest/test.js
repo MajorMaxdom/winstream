@@ -180,6 +180,46 @@
         report("Alt+Tab", sent.join(" ") === "+AltLeft +Tab -Tab -AltLeft" && $("keys").hidden, sent.join(" "));
       } finally { WebSocket.prototype.send = send; }
 
+      { // touch as a trackpad: recorded only, nothing is really pressed
+        const got = [], send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function (d) {
+          const m = typeof d === "string" ? JSON.parse(d) : {};
+          if (m.type === "mbtn") got.push((m.down ? "+" : "-") + m.b);
+          else if (m.type === "mrel") got.push(m.dx > 0 ? "R" : "r");
+          else if (m.type === "mabs") got.push("A");
+          else if (m.type === "wheel") got.push("W");
+          else send.call(this, d);
+        };
+        const s = $("screen");
+        const t = (type, id, x, y) => s.dispatchEvent(new PointerEvent(type, { pointerType: "touch", pointerId: id, isPrimary: id === 21, clientX: x, clientY: y, bubbles: true }));
+        const swipe = async (id, x, y, dx) => { for (let i = 1; i <= 5; i++) { t("pointermove", id, x + dx * i / 5, y); await sleep(16); } };
+        const take = () => [...new Set(got.splice(0))].join(" "); // repeated moves count once
+        try {
+          const pad = $("btn-touch").getAttribute("aria-pressed") === "true";
+          t("pointerdown", 21, 300, 300); await swipe(21, 300, 300, 60); t("pointerup", 21, 360, 300); await sleep(400);
+          const move = take();
+          t("pointerdown", 21, 300, 300); t("pointerup", 21, 300, 300);
+          const early = got.length;
+          await sleep(400);
+          const tap = take();
+          t("pointerdown", 21, 300, 300); t("pointerup", 21, 300, 300); await sleep(80);
+          t("pointerdown", 21, 300, 300); await swipe(21, 300, 300, 60); t("pointerup", 21, 360, 300); await sleep(400);
+          const drag = got.splice(0).filter((x, i, a) => x !== a[i - 1]).join(" ");
+          t("pointerdown", 21, 300, 300); t("pointerdown", 22, 340, 300); t("pointerup", 22, 340, 300); t("pointerup", 21, 300, 300); await sleep(400);
+          const right = take();
+          report("trackpad: swipe moves without pressing", pad && move === "R", move);
+          report("trackpad: tap clicks after a moment", early === 0 && tap === "+0 -0", `${early} then ${tap}`);
+          report("trackpad: tap and move drags", drag === "+0 R -0", drag);
+          report("trackpad: two-finger tap = right click", right === "+2 -2", right);
+          $("btn-touch").click();
+          t("pointerdown", 21, 300, 300); await swipe(21, 300, 300, 60); t("pointerup", 21, 360, 300); await sleep(100);
+          const direct = got.splice(0).filter((x, i, a) => x !== a[i - 1]).join(" ");
+          report("direct touch drags at the finger", $("btn-touch").getAttribute("aria-pressed") === "false" && direct === "A +0 A -0", direct);
+          $("btn-touch").click();
+          report("trackpad saved", JSON.parse(localStorage.getItem("winstream.settings")).touch === "trackpad");
+        } finally { WebSocket.prototype.send = send; }
+      }
+
       const click = HTMLAnchorElement.prototype.click, create = URL.createObjectURL;
       let blob = null;
       URL.createObjectURL = (b) => create.call(URL, blob = b);
