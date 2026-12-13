@@ -111,6 +111,7 @@ if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 if ($Uninstall) {
     if (Get-ScheduledTask winstream -ErrorAction SilentlyContinue) { Stop-Winstream }
     & "$PSScriptRoot\install-autostart.ps1" -Remove
+    & "$PSScriptRoot\install-secure.ps1" -Remove
     & "$PSScriptRoot\firewall.ps1" -Port (Get-Port) -Remove
     Write-Host "Removed. Program, settings and password are still in $root. If no longer needed: install-sudovda.ps1 -Remove, install-vbcable.ps1 -Remove, set-autologon.ps1 -Remove."
     return
@@ -133,6 +134,8 @@ if ($Check) {
     Write-Host "State"
     $task = Get-ScheduledTask winstream -ErrorAction SilentlyContinue
     if ($task) { Write-Ok "task winstream: $($task.State)" } else { Write-Hint "the task winstream is not set up" }
+    $sec = Get-ScheduledTask winstream-secure -ErrorAction SilentlyContinue
+    if ($sec) { Write-Ok "task winstream-secure: $($sec.State)" } else { Write-Hint "the task winstream-secure (UAC dialogs) is not set up" }
     if (Get-NetFirewallRule -DisplayName "winstream TCP $(Get-Port)" -ErrorAction SilentlyContinue) { Write-Ok "firewall rule TCP $(Get-Port)" } else { Write-Hint "firewall rule is missing" }
     if (Test-Path "$root\data\auth.json") { Write-Ok "password set" } else { Write-Hint "no password set" }
     try { Write-Ok "winstream answers: $(Wait-Health 1)" } catch { Write-Hint "winstream does not answer" }
@@ -162,18 +165,22 @@ if (-not (Test-Autologon) -and (Confirm-Step "Automatic sign-in" "Should Windows
 }
 
 Write-Host "Deploying (the picture is gone for a moment)"
+& "$PSScriptRoot\install-secure.ps1" -Stop
 Stop-Winstream
 if (Test-Path $exe) { Move-Item -Force $exe $old }
 Move-Item -Force $new $exe
 & "$PSScriptRoot\install-autostart.ps1" -User $User
+& "$PSScriptRoot\install-secure.ps1"
 Start-ScheduledTask winstream
 try { $h = Wait-Health 20 }
 catch {
     if (-not (Test-Path $old)) { throw }
     Write-Host "The new version does not start, going back to the old one ..." -ForegroundColor Red
+    & "$PSScriptRoot\install-secure.ps1" -Stop
     Stop-Winstream
     Move-Item -Force $exe "$exe.broken"
     Move-Item -Force $old $exe
+    & "$PSScriptRoot\install-secure.ps1" -Start
     Start-ScheduledTask winstream
     throw "Update rolled back, the old version is running again. $_"
 }

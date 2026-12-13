@@ -23,6 +23,7 @@ import (
 	"winstream/server/internal/desk"
 	"winstream/server/internal/display"
 	"winstream/server/internal/record"
+	"winstream/server/internal/secure"
 	"winstream/server/internal/stream"
 	"winstream/server/internal/vdisplay"
 	"winstream/server/internal/winmgmt"
@@ -90,7 +91,11 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 		s := &slot{idx: i}
 		hlog := log.With("screen", i)
 		s.hub = stream.NewHub(hlog, func(ctx context.Context, lim stream.Limits, onPacket func(capture.Packet)) error {
-			desk.WaitReady(ctx, 10*time.Second) // starting FFmpeg would only fail
+			var open capture.Opener
+			if waitCapturable(ctx, 10*time.Second) { // UAC dialog or lock screen: through the helper running as SYSTEM
+				open = secure.Open
+				hlog.Info("capturing the secure desktop through the helper")
+			}
 			a, out, virtual, err := m.output(i)
 			if err != nil {
 				return err
@@ -113,7 +118,10 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 			if c.Encoder.Chroma = "420"; lim.Full && cfg.Encoder.Chroma != "420" {
 				c.Encoder.Chroma = "444"
 			}
-			return capture.Run(ctx, c, a, hlog, onPacket)
+			if open != nil {
+				c.Capture.DrawMouse = true // the pointer of the secure desktop is not reported to the browser
+			}
+			return capture.RunVia(ctx, c, a, hlog, onPacket, open)
 		})
 		m.slots = append(m.slots, s)
 	}
@@ -718,4 +726,21 @@ func (m *Manager) Measure(idx int, on bool) {
 		stop.Stop()
 		m.log.Info("measuring clock off", "screen", idx)
 	}
+}
+
+// waitCapturable waits until the desktop can be captured, but not longer than limit (RDP, for example). It returns
+// true when the secure desktop has to be captured through the helper.
+func waitCapturable(ctx context.Context, limit time.Duration) bool {
+	for t := time.Now(); time.Since(t) < limit && ctx.Err() == nil; time.Sleep(100 * time.Millisecond) {
+		if !desk.Attached() {
+			continue
+		}
+		if desk.InputDesktop() == "Default" {
+			return false
+		}
+		if secure.Active() && secure.Ready() {
+			return true
+		}
+	}
+	return false
 }

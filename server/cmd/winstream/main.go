@@ -35,11 +35,12 @@ import (
 	"winstream/server/internal/logfile"
 	"winstream/server/internal/record"
 	"winstream/server/internal/screens"
+	"winstream/server/internal/secure"
 	"winstream/server/internal/supervise"
 	"winstream/web"
 )
 
-var version = "1.3.1"
+var version = "1.4.0"
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "path of the configuration file")
@@ -47,9 +48,15 @@ func main() {
 	printArgs := flag.Bool("print-ffmpeg", false, "print the FFmpeg command line and exit")
 	logPath := flag.String("log", "", "log to this file instead of stderr (autostart without a console)")
 	watch := flag.Bool("watch", false, "supervisor: starts winstream as a child process and restarts it after a crash or hang (autostart)")
+	secureBroker := flag.Bool("secure", false, "helper for UAC dialogs and the lock screen: runs as SYSTEM (task winstream-secure) and starts the agent in the console session")
+	secureAgent := flag.Bool("secure-agent", false, "agent on the secure desktop, started by -secure")
 	flag.Parse()
 	if *watch {
 		runWatch(*cfgPath, *logPath)
+		return
+	}
+	if *secureBroker || *secureAgent {
+		runSecure(*secureAgent, *logPath)
 		return
 	}
 
@@ -173,7 +180,7 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		},
 		Audio: &audio.Streamer{Log: log, FFmpeg: cfg.FFmpeg},
 		NewInput: func(rect func() (display.Rect, error)) *input.Session {
-			return input.NewSession(input.Windows{}, rect)
+			return input.NewSession(&secure.Injector{Local: input.Windows{}}, rect)
 		}}
 	rec.Changed = handler.RecordingChanged
 	if cfg.LockAfter > 0 {
@@ -224,4 +231,31 @@ func run(log *slog.Logger, cfgPath, webDir string, printArgs bool) error {
 		return err
 	}
 	return nil
+}
+
+// runSecure runs the helper for the secure desktop: the broker as SYSTEM in session 0, or the agent it starts.
+func runSecure(agent bool, logPath string) {
+	var out io.Writer = os.Stderr
+	if logPath != "" {
+		out = logfile.Append(logPath)
+	}
+	log := slog.New(slog.NewTextHandler(out, nil))
+	if agent {
+		log = log.With("part", "agent")
+		if err := secure.RunAgent(log); err != nil {
+			log.Error("agent", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var args []string
+	if logPath != "" {
+		args = []string{"-log", logPath}
+	}
+	if err := secure.RunBroker(ctx, log.With("part", "broker"), append([]string{"-secure-agent"}, args...)); err != nil {
+		log.Error("broker", "err", err)
+		os.Exit(1)
+	}
 }

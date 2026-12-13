@@ -4,6 +4,12 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-13
+
+### Added
+- UAC dialogs can be seen and confirmed in the browser. A helper runs as SYSTEM (task `winstream-secure`, set up by `install.ps1`); while the secure desktop is active, winstream captures and sends input through it. Only administrators can reach it, and both sides check each other
+- `uactest` opens a UAC dialog and checks picture and input through winstream
+
 ## [1.3.1] - 2026-12-13
 
 ### Fixed

@@ -69,9 +69,20 @@ var Tweak = func(args []string) []string { return args }
 // stallTimeout: FFmpeg may deliver nothing for this long. With dup_frames something arrives all the time, even for a still picture.
 const stallTimeout = 10 * time.Second
 
+// Opener starts FFmpeg somewhere else (secure desktop) and returns its output; closing it ends FFmpeg.
+type Opener func(ctx context.Context, exe string, args []string) (io.ReadCloser, error)
+
 // Run starts an FFmpeg process and calls onPacket for every packet,
 // until ctx ends or FFmpeg ends.
 func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, onPacket func(Packet)) error {
+	return RunVia(ctx, c, adapter, log, onPacket, nil)
+}
+
+// RunVia is Run, but with open != nil FFmpeg is started through open.
+func RunVia(ctx context.Context, c config.Config, adapter int, log *slog.Logger, onPacket func(Packet), open Opener) error {
+	if open != nil {
+		return runOpened(ctx, c, adapter, log, onPacket, open)
+	}
 	cmd := exec.CommandContext(ctx, c.FFmpeg, Tweak(Args(c, adapter))...)
 	cmd.WaitDelay = 2 * time.Second
 	// No console window for FFmpeg (winstream itself runs without a console).
@@ -109,25 +120,7 @@ func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, on
 		defer t.Stop()
 		stall = func() { t.Reset(stallTimeout) }
 	}
-	readErr := func() error {
-		r, err := newFLVReader(stdout)
-		if err != nil {
-			return err
-		}
-		first := true
-		for {
-			p, err := r.Next()
-			if err != nil {
-				return err
-			}
-			stall()
-			if first && p.Key {
-				first = false
-				log.Info("first keyframe", "ms", time.Since(start).Milliseconds())
-			}
-			onPacket(p)
-		}
-	}()
+	readErr := readPackets(stdout, log, start, stall, onPacket)
 	_ = cmd.Process.Kill()
 	wg.Wait()
 	waitErr := cmd.Wait()
@@ -138,4 +131,51 @@ func Run(ctx context.Context, c config.Config, adapter int, log *slog.Logger, on
 		readErr = nil
 	}
 	return fmt.Errorf("ffmpeg ended (%v, %v): %s", waitErr, readErr, lastErr)
+}
+
+func readPackets(rd io.Reader, log *slog.Logger, start time.Time, stall func(), onPacket func(Packet)) error {
+	r, err := newFLVReader(rd)
+	if err != nil {
+		return err
+	}
+	first := true
+	for {
+		p, err := r.Next()
+		if err != nil {
+			return err
+		}
+		stall()
+		if first && p.Key {
+			first = false
+			log.Info("first keyframe", "ms", time.Since(start).Milliseconds())
+		}
+		onPacket(p)
+	}
+}
+
+// runOpened reads FFmpeg's output from open. Errors of FFmpeg are in the log of the secure desktop helper.
+func runOpened(ctx context.Context, c config.Config, adapter int, log *slog.Logger, onPacket func(Packet), open Opener) error {
+	start := time.Now()
+	rc, err := open(ctx, c.FFmpeg, Tweak(Args(c, adapter)))
+	if err != nil {
+		return err
+	}
+	var once sync.Once
+	end := func() { once.Do(func() { rc.Close() }) }
+	defer end()
+	defer context.AfterFunc(ctx, end)()
+	stall := func() {}
+	if c.Capture.DupFrames {
+		t := time.AfterFunc(stallTimeout, func() {
+			log.Error("FFmpeg is stuck, ending it", "silent", stallTimeout)
+			end()
+		})
+		defer t.Stop()
+		stall = func() { t.Reset(stallTimeout) }
+	}
+	err = readPackets(rc, log, start, stall, onPacket)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return fmt.Errorf("ffmpeg on the secure desktop ended: %v", err)
 }

@@ -167,6 +167,7 @@ After that the menu shows a microphone button. Windows programs find the microph
 ## Operation
 
 - Scheduled task `winstream`: `Stop-ScheduledTask winstream`, `Start-ScheduledTask winstream`
+- Scheduled task `winstream-secure` (SYSTEM): the helper for UAC dialogs, log `data\secure.log`
 - Log: `data\winstream.log`
 - Settings: `config.yaml`, explained in [config.example.yaml](config.example.yaml). They are read at startup
 - `https://<IP>:8443/healthz` answers without a password: 200 and `{"status":"ok"}`, otherwise 503 and the reason: `session` (RDP connected, locked or UAC prompt), `gpu`, `stream` (no pictures). Signed-in users also see version, screens, frame rate, bitrate and connected browsers
@@ -185,6 +186,15 @@ tls:
 
 A renewed certificate is picked up within 30 s, without a restart. For a reverse proxy see [docs/caddy.md](docs/caddy.md).
 
+### UAC dialogs
+
+UAC dialogs appear on the **secure desktop**, which Windows hides from normal programs. The task `winstream-secure` runs a small helper as SYSTEM from boot on (set up by `install.ps1`, log: `data\secure.log`). While a UAC dialog is open, winstream captures the picture and sends mouse and keyboard through this helper, so the dialog can be seen and confirmed in the browser.
+
+- Only administrators can talk to the helper, and it only accepts `bin\winstream.exe` from the same folder. winstream checks in turn that the helper really runs as SYSTEM
+- During the dialog the pointer is part of the picture
+- The Windows lock screen (Win+L) is a secure desktop too and should appear the same way. Not tested yet
+- Remove it with `.\scripts\install-secure.ps1 -Remove`. UAC dialogs are then invisible again
+
 ### RDP and the console
 
 winstream can only capture the **console** session. Connecting with RDP pulls the session away from it, and after closing RDP it stays away. Both mean: no picture. If RDP was closed, winstream brings the desktop back by itself as soon as somebody is connected. While RDP is in use, the page offers **"Bring the desktop back"**: this ends the RDP connection. From within RDP, `scripts\to-console.cmd` (as administrator) does the same.
@@ -195,7 +205,7 @@ winstream can only capture the **console** session. Connecting with RDP pulls th
 |---|---|
 | Server crashes or hangs | the supervisor restarts it, the browser reconnects |
 | Connection goes silent (Wi-Fi, standby) | the browser notices after about 10 s and reconnects |
-| No picture because of RDP, lock screen, UAC prompt or graphics card | the page shows the reason and continues by itself afterwards |
+| No picture because of RDP, lock screen or graphics card (UAC dialogs: see above) | the page shows the reason and continues by itself afterwards |
 | The page itself does not start | it says so and reloads every 10 s until it works |
 | A new version has a broken page | a test opens the page in a browser before deploying, the old version stays |
 | A new version does not start | `install.ps1` goes back to the old one |
@@ -204,7 +214,7 @@ RDP remains the emergency access if none of this helps.
 
 ## Known limits
 
-- Ctrl+Alt+Del cannot be sent, a button opens the Task Manager instead. UAC prompts on the secure desktop and the lock screen are not visible
+- Ctrl+Alt+Del cannot be sent, a button opens the Task Manager instead
 - Recordings and the two live screens share one encoder chip. Small cards such as the P620 reach their limit with two large screens
 - Content protected by DRM stays black
 
@@ -222,6 +232,7 @@ Against a running server:
 go run ./server/cmd/smoketest -d 30s        # connecting < 2 s and >= 30 fps; -input, -clip
 go run ./server/cmd/uitest                  # the page in a headless Edge; -audio, -freeze, -detach, -web web (before deploying)
 go run ./server/cmd/apitest                 # links, permissions, recording; -restart, -leave (locks and unlocks)
+go run ./server/cmd/uactest                 # opens a UAC dialog, checks picture and Esc through winstream
 ```
 
 | Folder | Content |
