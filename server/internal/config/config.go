@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -22,6 +23,9 @@ type Config struct {
 	Capture        Capture  `yaml:"capture"`
 	Encoder        Encoder  `yaml:"encoder"`
 	Screens        Screens  `yaml:"screens"`
+	// Apps are the programs the start page offers (Appstream). AppMax limits how many are streamed at the same time.
+	Apps   []App `yaml:"apps"`
+	AppMax int   `yaml:"app_max"`
 }
 
 type Screens struct {
@@ -40,6 +44,14 @@ type Screens struct {
 	HiDPI bool `yaml:"hidpi"`
 	// MaxPixels limits the resolution of virtual monitors (width × height), for example 3686400 = 2560×1440.
 	MaxPixels int `yaml:"max_pixels"`
+}
+
+// App is a program that can be streamed on its own.
+type App struct {
+	Name string   `yaml:"name"`
+	Path string   `yaml:"path"`
+	Args []string `yaml:"args"`
+	Dir  string   `yaml:"dir"` // working folder, optional
 }
 
 type TLS struct {
@@ -99,6 +111,7 @@ func Default() Config {
 		// Virtual monitors: 120 Hz saves about 11 ms compared to 60 Hz because Windows composes new pictures earlier. The
 		// stream takes 60 of them, decoders in browsers cannot do more without a backlog. Measurements: docs/measurements.md.
 		Screens: Screens{Mode: "auto", Max: 2, Refresh: 120, Framerate: 60, Idle: 15, HiDPI: true, MaxPixels: 2560 * 1440},
+		AppMax:  3,
 	}
 }
 
@@ -165,6 +178,19 @@ func (c Config) Validate() error {
 	}
 	if c.Screens.Framerate < 1 || c.Screens.Framerate > 240 {
 		return fmt.Errorf("screens.framerate %d is invalid", c.Screens.Framerate)
+	}
+	if c.AppMax < 0 || c.AppMax > 4 {
+		return fmt.Errorf("app_max %d is invalid (0-4)", c.AppMax)
+	}
+	seen := map[string]bool{}
+	for i, a := range c.Apps {
+		if strings.TrimSpace(a.Name) == "" || strings.TrimSpace(a.Path) == "" {
+			return fmt.Errorf("apps[%d]: name and path are needed", i)
+		}
+		if seen[strings.ToLower(a.Name)] {
+			return fmt.Errorf("apps: the name %q is there twice", a.Name)
+		}
+		seen[strings.ToLower(a.Name)] = true
 	}
 	switch c.Encoder.Chroma {
 	case "auto", "420", "444":

@@ -1,6 +1,6 @@
 # Appstream: single programs in the browser (plan)
 
-Status: in progress on branch `appstream`: step 1 and the capture region are done, step 2 (slots) is next. Target version 2.0.0.
+Status: in progress on branch `appstream`: steps 1 and 2 are done (live tests `WINSTREAM_APPS=1` in `apps` and `screens`), step 3 is next. Target version 2.0.0.
 
 ## Goal
 

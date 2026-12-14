@@ -55,16 +55,17 @@ var (
 	mu       sync.Mutex
 	curTgt   display.Rect
 	curMoved int
+	curKeep  []display.Rect // windows on these monitors stay (programs streamed on their own monitor)
 	enumCB   = syscall.NewCallback(enumProc)
 )
 
 // Gather moves all normal windows whose centre lies outside target to this monitor.
 // The size is kept (at most shrunk to the monitor), maximized windows stay maximized.
-// Returns the number of moved windows.
-func Gather(target display.Rect) int {
+// Windows on the monitors in keep are left where they are. Returns the number of moved windows.
+func Gather(target display.Rect, keep ...display.Rect) int {
 	mu.Lock()
 	defer mu.Unlock()
-	curTgt, curMoved = target, 0
+	curTgt, curKeep, curMoved = target, keep, 0
 	procEnumWindows.Call(enumCB, 0)
 	return curMoved
 }
@@ -87,6 +88,11 @@ func enumProc(h syscall.Handle, _ uintptr) uintptr {
 	}
 	if centerIn(pos, t) {
 		return 1
+	}
+	for _, k := range curKeep {
+		if centerIn(pos, k) {
+			return 1
+		}
 	}
 	if !centerIn(n, t) {
 		w, hgt := min(n.W(), t.W()), min(n.H(), t.H())

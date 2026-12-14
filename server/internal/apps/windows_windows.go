@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -35,6 +36,7 @@ var (
 	procSendInput          = user32.NewProc("SendInput")
 	procMonitorFromRect    = user32.NewProc("MonitorFromRect")
 	procGetMonitorInfo     = user32.NewProc("GetMonitorInfoW")
+	procMonitorFromPoint   = user32.NewProc("MonitorFromPoint")
 	procOpenProcess        = kernel32.NewProc("OpenProcess")
 	procCloseHandle        = kernel32.NewProc("CloseHandle")
 	procQueryImageName     = kernel32.NewProc("QueryFullProcessImageNameW")
@@ -202,7 +204,7 @@ func Place(h uintptr, mon display.Rect) error {
 		return errors.New("the window does not exist any more")
 	}
 	work := WorkArea(mon)
-	if zoomed(h) && inside(rect(h), mon) {
+	if r := rect(h); zoomed(h) && inside(r, mon) && fits(r, work) {
 		return nil
 	}
 	procShowWindow.Call(h, swShowNormal)
@@ -295,8 +297,63 @@ func zoomed(h uintptr) bool {
 	return r != 0
 }
 
+// fits reports whether a maximized window r fills the work area (its frame hangs over by a few pixels) and was not
+// left at the size of an earlier monitor.
+func fits(r, work display.Rect) bool {
+	dw, dh := r.W()-work.W(), r.H()-work.H()
+	return dw >= 0 && dw <= 32 && dh >= 0 && dh <= 32
+}
+
 // inside reports whether the centre of r lies on mon.
 func inside(r, mon display.Rect) bool {
 	cx, cy := (r.Left+r.Right)/2, (r.Top+r.Bottom)/2
 	return cx >= mon.Left && cx < mon.Right && cy >= mon.Top && cy < mon.Bottom
 }
+
+// Lookup describes h if it is a program window that can be streamed.
+func Lookup(h uintptr) (Window, bool) {
+	if !Alive(h) || !winmgmt.Eligible(h) {
+		return Window{}, false
+	}
+	if owner, _, _ := procGetWindow.Call(h, 4); owner != 0 {
+		return Window{}, false
+	}
+	return describe(h), true
+}
+
+// Running returns the open windows of the program path (a name like notepad.exe is looked up in PATH).
+func Running(path string) []Window {
+	full, err := exec.LookPath(path)
+	if err != nil {
+		return nil
+	}
+	if full, err = filepath.Abs(full); err != nil {
+		return nil
+	}
+	var list []Window
+	for _, w := range Windows() {
+		if strings.EqualFold(w.Exe, full) {
+			list = append(list, w)
+		}
+	}
+	return list
+}
+
+// PrimaryRect returns the primary monitor (the one at 0,0).
+func PrimaryRect() display.Rect {
+	m, _, _ := procMonitorFromPoint.Call(0, 1) // POINT{0,0}, MONITOR_DEFAULTTOPRIMARY
+	var mi struct {
+		Size      uint32
+		Mon, Work display.Rect
+		Flags     uint32
+	}
+	mi.Size = uint32(unsafe.Sizeof(mi))
+	procGetMonitorInfo.Call(m, uintptr(unsafe.Pointer(&mi)))
+	return mi.Mon
+}
+
+// Rect returns the position of the window on the desktop.
+func Rect(h uintptr) display.Rect { return rect(h) }
+
+// Inside reports whether the centre of r lies on mon.
+func Inside(r, mon display.Rect) bool { return inside(r, mon) }

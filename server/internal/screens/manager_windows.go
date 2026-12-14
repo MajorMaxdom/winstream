@@ -43,8 +43,9 @@ type Info struct {
 	Name  string `json:"name"`
 	W     int32  `json:"w"`
 	H     int32  `json:"h"`
-	Scale int    `json:"scale"` // Windows scaling in percent (virtual)
-	Power bool   `json:"power"` // physical monitors can be switched on and off (SetMonitors)
+	Scale int    `json:"scale"`         // Windows scaling in percent (virtual)
+	Power bool   `json:"power"`         // physical monitors can be switched on and off (SetMonitors)
+	App   string `json:"app,omitempty"` // Type "app": title of the program window
 }
 
 // capTarget is the monitor the encoder of a screen captures. It is read without the manager's lock:
@@ -52,6 +53,7 @@ type Info struct {
 type capTarget struct {
 	name    string
 	virtual bool
+	region  config.Region // programs: only the work area of their monitor (without the taskbar)
 }
 
 type slot struct {
@@ -67,6 +69,8 @@ type slot struct {
 	teardown *time.Timer
 	measure  int // clients with a running latency measurement
 	clock    *winmgmt.Clock
+	program  bool      // a slot for a single program (index >= screens.max), see apps_windows.go
+	app      *appState // the program shown in a program slot, nil = free
 }
 
 type Manager struct {
@@ -83,13 +87,17 @@ type Manager struct {
 	watchStop   context.CancelFunc
 	changed     chan struct{} // belongs to the current session, closed when the mode changes
 	powering    atomic.Bool   // SetMonitors is running
+	taskbar     int           // height of the taskbar on program monitors at 100 % (measured), -1 = none there
 }
 
 func New(log *slog.Logger, cfg config.Config) *Manager {
 	m := &Manager{log: log, cfg: cfg}
-	for i := range cfg.Screens.Max {
-		s := &slot{idx: i}
+	for i := range cfg.Screens.Max + cfg.AppMax {
+		s := &slot{idx: i, program: i >= cfg.Screens.Max}
 		hlog := log.With("screen", i)
+		if s.program {
+			hlog = log.With("program", i-cfg.Screens.Max)
+		}
 		s.hub = stream.NewHub(hlog, func(ctx context.Context, lim stream.Limits, onPacket func(capture.Packet)) error {
 			var open capture.Opener
 			if waitCapturable(ctx, 10*time.Second) { // UAC dialog or lock screen: through the helper running as SYSTEM
@@ -102,6 +110,9 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 			}
 			c := cfg
 			c.Capture.Output = out
+			if t := s.target.Load(); t != nil {
+				c.Capture.Region = t.region
+			}
 			if virtual { // the resolution already follows the window, do not scale
 				c.Capture.Width, c.Capture.Height = 0, 0
 			}
@@ -130,8 +141,8 @@ func New(log *slog.Logger, cfg config.Config) *Manager {
 func (m *Manager) Attach(idx, w, h int, dpr float64, zoom int) (hub *stream.Hub, info Info, changed <-chan struct{}, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if idx < 0 || idx >= len(m.slots) {
-		return nil, Info{}, nil, fmt.Errorf("there is no screen %d (at most %d)", idx+1, len(m.slots))
+	if idx < 0 || idx >= m.cfg.Screens.Max {
+		return nil, Info{}, nil, fmt.Errorf("there is no screen %d (at most %d)", idx+1, m.cfg.Screens.Max)
 	}
 	if m.mode == "" {
 		if err := m.beginLocked(); err != nil {
@@ -206,10 +217,10 @@ func (m *Manager) Resize(idx, w, h int, dpr float64, zoom int) (Info, bool, erro
 		return Info{}, false, errors.New("invalid screen")
 	}
 	s := m.slots[idx]
-	if m.mode != ModeVirtual || s.refs == 0 {
+	if m.mode != ModeVirtual && !s.program || s.refs == 0 || s.program && s.app == nil {
 		return m.infoLocked(s), false, nil
 	}
-	pw, ph, pct := m.target(w, h, dpr, zoom)
+	pw, ph, pct := m.targetFor(s, w, h, dpr, zoom)
 	if s.virt != nil && pw == s.w && ph == s.h && pct == s.want {
 		return m.infoLocked(s), false, nil
 	}
@@ -250,16 +261,24 @@ func (m *Manager) Rect(idx int) (display.Rect, error) {
 	if err != nil {
 		return display.Rect{}, err
 	}
-	return display.OutputRect(a, out)
+	r, err := display.OutputRect(a, out)
+	if t := m.slots[idx].target.Load(); err == nil && t != nil && t.region.W > 0 && t.region.H > 0 {
+		g := t.region
+		r = display.Rect{Left: r.Left + int32(g.X), Top: r.Top + int32(g.Y), Right: r.Left + int32(g.X+g.W), Bottom: r.Top + int32(g.Y+g.H)}
+	}
+	return r, err
 }
 
-// Gather moves all windows to screen idx.
+// Gather moves all windows to screen idx. Windows on the monitors of programs stay there.
 func (m *Manager) Gather(idx int) (int, error) {
+	if idx < 0 || idx >= m.cfg.Screens.Max {
+		return 0, errors.New("invalid screen")
+	}
 	r, err := m.Rect(idx)
 	if err != nil {
 		return 0, err
 	}
-	return winmgmt.Gather(r), nil
+	return winmgmt.Gather(r, m.programRects()...), nil
 }
 
 // Stop removes everything when shutting down.
@@ -428,6 +447,7 @@ func (m *Manager) endIfIdleLocked() {
 
 func (m *Manager) teardownLocked(s *slot) {
 	s.hub.Stop()
+	m.releaseAppLocked(s)
 	if s.virt != nil {
 		m.pauseAll()
 		defer m.resumeAll()
@@ -494,7 +514,7 @@ func (m *Manager) restorePrimaryLocked() {
 
 // ensureVirtualLocked creates the virtual monitor for s with w×h (an existing one of another size is replaced).
 func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64, zoom int) error {
-	w, h, pct := m.target(cssW, cssH, dpr, zoom)
+	w, h, pct := m.targetFor(s, cssW, cssH, dpr, zoom)
 	if s.virt != nil && s.w == w && s.h == h {
 		if pct != s.want {
 			s.want = pct
@@ -547,6 +567,9 @@ func (m *Manager) ensureVirtualLocked(s *slot, cssW, cssH int, dpr float64, zoom
 	} else {
 		s.scale = sc
 		m.log.Info("scaling", "screen", s.idx, "wanted", pct, "actual", sc)
+	}
+	if s.program {
+		m.placeAppLocked(s) // before the encoders start again: they need the region
 	}
 
 	if s.idx == 0 {
@@ -634,7 +657,7 @@ func (m *Manager) fixSizeLocked(s *slot, w, h int, got display.Rect) {
 }
 
 func (m *Manager) infoLocked(s *slot) Info {
-	count := len(m.slots)
+	count := m.cfg.Screens.Max
 	if m.mode == ModePhysical {
 		count = min(count, len(m.physical))
 	}
@@ -648,6 +671,15 @@ func (m *Manager) infoLocked(s *slot) Info {
 			if o, err := display.FindOutput(a, s.name); err == nil {
 				in.W, in.H = o.Rect.W(), o.Rect.H()
 			}
+		}
+	}
+	if s.program {
+		in.Type, in.Index = "app", s.idx
+		if s.app != nil {
+			in.App = s.app.title
+		}
+		if t := s.target.Load(); t != nil && t.region.W > 0 && t.region.H > 0 {
+			in.W, in.H = int32(t.region.W), int32(t.region.H) // the picture shows only the work area
 		}
 	}
 	return in
