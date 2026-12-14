@@ -28,6 +28,7 @@ func main() {
 	clipTest := flag.Bool("clip", false, "check the clipboard (overwrites it!)")
 	adapter := flag.Int("adapter", -1, "DXGI adapter of the streamed monitor (for -input), -1 = find NVIDIA automatically")
 	screen := flag.Int("screen", 0, "screen (0 = primary screen)")
+	app := flag.Int("app", -1, "stream program number N of the apps list instead of a screen (Appstream)")
 	flag.IntVar(&sizeW, "w", 1600, "reported window width (virtual monitors)")
 	flag.IntVar(&sizeH, "h", 900, "reported window height (virtual monitors)")
 	flag.Float64Var(&sizeDPR, "dpr", 1, "reported pixel density (devicePixelRatio)")
@@ -35,7 +36,11 @@ func main() {
 	flag.IntVar(&sizeZoom, "zoom", 100, "chosen scaling in percent")
 	flag.StringVar(&authFile, "auth", `data\auth.json`, "password file of the server (for the local sign-in)")
 	flag.Parse()
-	*url = fmt.Sprintf("%s?screen=%d", *url, *screen)
+	if *app >= 0 {
+		*url = fmt.Sprintf("%s?app=%d", *url, *app)
+	} else {
+		*url = fmt.Sprintf("%s?screen=%d", *url, *screen)
+	}
 	if *clipTest {
 		if err := runClip(*url); err != nil {
 			fmt.Fprintln(os.Stderr, "FAILED:", err)

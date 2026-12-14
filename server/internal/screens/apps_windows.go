@@ -309,3 +309,54 @@ func (m *Manager) programRects() []display.Rect {
 	}
 	return list
 }
+
+// Program is an entry of the start page.
+type Program struct {
+	ID       int    `json:"id"` // index in cfg.Apps
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Streamed bool   `json:"streamed"` // somebody watches it right now
+}
+
+// OpenWindow is a program window that is open right now.
+type OpenWindow struct {
+	ID       string `json:"id"` // window handle as a decimal number
+	Title    string `json:"title"`
+	Exe      string `json:"exe"`
+	Streamed bool   `json:"streamed"`
+}
+
+// Programs lists the configured programs and the open windows for the start page.
+func (m *Manager) Programs() (list []Program, open []OpenWindow) {
+	m.mu.Lock()
+	streamed, refs := map[uintptr]bool{}, map[int]bool{}
+	for _, s := range m.slots {
+		if s.program && s.app != nil && s.refs > 0 {
+			streamed[s.app.hwnd] = true
+			refs[s.app.ref] = true
+		}
+	}
+	m.mu.Unlock()
+	list = []Program{}
+	for i, a := range m.cfg.Apps {
+		list = append(list, Program{ID: i, Name: a.Name, Path: a.Path, Streamed: refs[i]})
+	}
+	open = []OpenWindow{}
+	for _, w := range apps.Windows() {
+		open = append(open, OpenWindow{ID: fmt.Sprint(w.HWND), Title: w.Title, Exe: w.Exe, Streamed: streamed[w.HWND]})
+	}
+	return list, open
+}
+
+// Focus brings the program of slot idx to the front (the browser tab became visible): keys go to it then.
+func (m *Manager) Focus(idx int) {
+	m.mu.Lock()
+	var h uintptr
+	if idx >= 0 && idx < len(m.slots) && m.slots[idx].program && m.slots[idx].app != nil {
+		h = m.slots[idx].app.hwnd
+	}
+	m.mu.Unlock()
+	if h != 0 {
+		_ = apps.Front(h)
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -156,6 +157,25 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}
 		idx = share.Screen
 	}
+	// A single program (Appstream): its slot index is only known after AttachApp. Guests cannot open programs.
+	appRef, isApp := screens.AppRef{Config: -1}, false
+	if q := r.URL.Query(); !guest {
+		if v := q.Get("app"); v != "" {
+			if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+				appRef.Config, isApp = n, true
+			}
+		} else if v := q.Get("window"); v != "" {
+			if h, err := strconv.ParseUint(v, 10, 64); err == nil && h != 0 {
+				appRef.Window, isApp = uintptr(h), true
+			}
+		}
+	}
+	if isApp {
+		idx = -1
+	}
+	var cur atomic.Int32 // idx for the goroutines of input and pointer
+	cur.Store(int32(idx))
+	rect := func() (display.Rect, error) { return s.Screens.Rect(int(cur.Load())) }
 	c := stream.NewClient()
 	c.Passive = guest
 	log := s.Log.With("remote", r.RemoteAddr, "screen", idx)
@@ -201,7 +221,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}()
 	var in *input.Session
 	if s.NewInput != nil && !guest {
-		in = s.NewInput(func() (display.Rect, error) { return s.Screens.Rect(idx) })
+		in = s.NewInput(rect)
 		defer in.Release()
 	}
 	inputErrLogged := false
@@ -227,7 +247,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		})()
 	}
 
-	follow := &cursorFollower{rect: func() (display.Rect, error) { return s.Screens.Rect(idx) }, c: c}
+	follow := &cursorFollower{rect: rect, c: c}
 	defer follow.set(false)
 	defer s.Cursor.Subscribe(follow.event)()
 
@@ -310,6 +330,15 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 						if guest {
 							return s.Screens.Join(idx)
 						}
+						if isApp {
+							i, h, info, ch, err := s.Screens.AttachApp(ctx, appRef, m.W, m.H, m.DPR, m.Zoom)
+							if err == nil {
+								idx = i // read by the deferred Detach only after this goroutine has ended
+								cur.Store(int32(i))
+								s.viewers.update(func() { vw.screen = i })
+							}
+							return h, info, ch, err
+						}
 						return s.Screens.Attach(idx, m.W, m.H, m.DPR, m.Zoom)
 					}
 					h, info, ch, err := attach()
@@ -362,6 +391,9 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 					c.WantKey()
 				} else {
 					hub.Add(c)
+					if isApp { // the tab of this program is in front again: so are its keys
+						s.Screens.Focus(idx)
+					}
 				}
 				s.viewers.update(func() { vw.paused = paused })
 				log.Info("window visible", "visible", m.Down)

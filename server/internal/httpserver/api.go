@@ -25,6 +25,7 @@ const (
 func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /view", s.openShare)
 	mux.HandleFunc("GET /api/status", s.apiStatus)
+	mux.HandleFunc("GET /api/apps", s.apiApps)
 	mux.HandleFunc("POST /api/clients/{id}/disconnect", s.apiDisconnect)
 	mux.HandleFunc("POST /api/shares", s.apiShare)
 	mux.HandleFunc("DELETE /api/shares/{id}", s.apiUnshare)
@@ -64,6 +65,12 @@ func (s *Server) apiStatus(w http.ResponseWriter, _ *http.Request) {
 	on, _ := s.Auth.Enabled()
 	reply(w, apiState{details: s.details(s.Health()), Shares: s.Auth.Shares.List(time.Now()), CanShare: on,
 		CanRestart: s.Restart != nil, Recording: s.Recorder.State(), Recordings: s.Recorder.Files()})
+}
+
+// apiApps lists the programs of the start page and the open windows.
+func (s *Server) apiApps(w http.ResponseWriter, _ *http.Request) {
+	list, open := s.Screens.Programs()
+	reply(w, map[string]any{"apps": list, "windows": open})
 }
 
 func (s *Server) apiDisconnect(w http.ResponseWriter, r *http.Request) {
