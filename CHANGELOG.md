@@ -4,6 +4,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 
 ## [Unreleased]
 
+### Changed
+- README: the Windows lock screen appears in the browser and can be unlocked there once Ctrl+Alt+Del is switched off (`DisableCAD`, set on this server)
+
 ## [1.4.1] - 2026-12-13
 
 ### Fixed

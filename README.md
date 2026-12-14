@@ -156,7 +156,11 @@ lock_after: 10
 
 A browser that stays open counts as connected, so nothing is locked then.
 
-Lock with this button and not with Win+L: winstream does not unlock Win+L, that needs the Windows password over RDP or at the monitors.
+The button unlocks by itself as soon as a browser connects. After Win+L the Windows lock screen appears in the browser; sign in there with the Windows password. Windows Server asks for Ctrl+Alt+Del first, which a browser cannot send, so switch that off once (as administrator):
+
+```powershell
+Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' DisableCAD 1
+```
 
 ## Microphone
 
@@ -191,8 +195,8 @@ A renewed certificate is picked up within 30 s, without a restart. For a reverse
 UAC dialogs appear on the **secure desktop**, which Windows hides from normal programs. The task `winstream-secure` runs a small helper as SYSTEM from boot on (set up by `install.ps1`, log: `data\secure.log`). While a UAC dialog is open, winstream captures the picture and sends mouse and keyboard through this helper, so the dialog can be seen and confirmed in the browser.
 
 - Only administrators can talk to the helper, and it only accepts `bin\winstream.exe` from the same folder. winstream checks in turn that the helper really runs as SYSTEM
-- During the dialog the pointer is part of the picture
-- The Windows lock screen (Win+L) is a secure desktop too and should appear the same way. Not tested yet
+- The browser draws the pointer there too, with the position from the helper
+- The Windows lock screen (Win+L) is a secure desktop too and appears the same way. To sign in there, Ctrl+Alt+Del must be switched off (see "Signing out and locking")
 - Remove it with `.\scripts\install-secure.ps1 -Remove`. UAC dialogs are then invisible again
 
 ### RDP and the console
@@ -214,7 +218,7 @@ RDP remains the emergency access if none of this helps.
 
 ## Known limits
 
-- Ctrl+Alt+Del cannot be sent, a button opens the Task Manager instead
+- Ctrl+Alt+Del cannot be sent: the key menu opens the Task Manager instead, and the lock screen needs `DisableCAD` (see "Signing out and locking")
 - Recordings and the two live screens share one encoder chip. Small cards such as the P620 reach their limit with two large screens
 - Content protected by DRM stays black
 
