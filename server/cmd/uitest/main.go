@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -270,9 +271,14 @@ func run(target, authFile, browser, shot string) error {
 	if err != nil {
 		return err
 	}
+	// The fake microphone of newer Chromium versions is silent (Edge 159): it plays a tone from a file instead.
+	tone := filepath.Join(dir, "tone.wav")
+	if err := os.WriteFile(tone, toneWAV(), 0o600); err != nil {
+		return err
+	}
 	defer func() { time.Sleep(time.Second); _ = os.RemoveAll(dir) }()
 	start := func(args ...string) *exec.Cmd {
-		c := exec.Command(browser, append([]string{"--headless=new", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--mute-audio", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--user-data-dir=" + dir, "--window-size=2560,1440"}, args...)...)
+		c := exec.Command(browser, append([]string{"--headless=new", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--mute-audio", "--disable-audio-output", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--use-file-for-fake-audio-capture=" + tone, "--user-data-dir=" + dir, "--window-size=2560,1440"}, args...)...)
 		_ = c.Start()
 		return c
 	}
@@ -303,4 +309,28 @@ func run(target, authFile, browser, shot string) error {
 		t.Stop()
 	}
 	return nil
+}
+
+// toneWAV returns 2 s of a 440 Hz tone at half volume: 48 kHz, mono, 16 bit.
+func toneWAV() []byte {
+	const rate, n = 48000, 2 * 48000
+	b := make([]byte, 44+2*n)
+	le16 := func(o int, v uint16) { b[o], b[o+1] = byte(v), byte(v>>8) }
+	le32 := func(o int, v uint32) { le16(o, uint16(v)); le16(o+2, uint16(v>>16)) }
+	copy(b, "RIFF")
+	le32(4, uint32(36+2*n))
+	copy(b[8:], "WAVEfmt ")
+	le32(16, 16)
+	le16(20, 1) // PCM
+	le16(22, 1) // mono
+	le32(24, rate)
+	le32(28, rate*2)
+	le16(32, 2)
+	le16(34, 16)
+	copy(b[36:], "data")
+	le32(40, 2*n)
+	for i := range n {
+		le16(44+2*i, uint16(int16(16000*math.Sin(2*math.Pi*440*float64(i)/rate))))
+	}
+	return b
 }

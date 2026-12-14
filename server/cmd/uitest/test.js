@@ -218,11 +218,13 @@
           else send.call(this, d);
         };
         const s = $("screen");
-        const t = (type, id, x, y) => s.dispatchEvent(new PointerEvent(type, { pointerType: "touch", pointerId: id, isPrimary: id === 21, clientX: x, clientY: y, bubbles: true }));
+        // Coordinates relative to the picture: with physical monitors it is shown at its own size in the middle of the window.
+        const r0 = s.getBoundingClientRect(), X = (x) => r0.left + x - 200, Y = (y) => r0.top + y - 200;
+        const t = (type, id, x, y) => s.dispatchEvent(new PointerEvent(type, { pointerType: "touch", pointerId: id, isPrimary: id === 21, clientX: X(x), clientY: Y(y), bubbles: true }));
         const swipe = async (id, x, y, dx) => { for (let i = 1; i <= 5; i++) { t("pointermove", id, x + dx * i / 5, y); await sleep(16); } };
         const take = () => [...new Set(got.splice(0))].join(" "); // repeated moves count once
         // Safari on iOS sends mouse events after each touch as well, they must not click a second time
-        const m = (type, x, y) => s.dispatchEvent(new MouseEvent(type, { button: 0, clientX: x, clientY: y, bubbles: true }));
+        const m = (type, x, y) => s.dispatchEvent(new MouseEvent(type, { button: 0, clientX: X(x), clientY: Y(y), bubbles: true }));
         const tapAt = (x, y) => { t("pointerdown", 21, x, y); t("pointerup", 21, x, y); m("mousemove", x, y); m("mousedown", x, y); m("mouseup", x, y); };
         try {
           const pad = $("btn-touch").getAttribute("aria-pressed") === "true";
@@ -247,7 +249,7 @@
           $("btn-touch").click();
           t("pointerdown", 21, 300, 300); await swipe(21, 300, 300, 60); t("pointerup", 21, 360, 300); await sleep(100);
           const direct = got.splice(0).filter((x, i, a) => x !== a[i - 1]).join(" ");
-          report("direct touch drags at the finger", $("btn-touch").getAttribute("aria-pressed") === "false" && direct === "A +0 A -0", direct);
+          report("direct touch drags at the finger", $("btn-touch").getAttribute("aria-pressed") === "false" && direct === "A +0 A -0", `${direct} | pressed=${$("btn-touch").getAttribute("aria-pressed")} canvas=${s.width}x${s.height} rect=${JSON.stringify(s.getBoundingClientRect())} state=${$("status").dataset.state}`);
           $("btn-touch").click();
           report("trackpad saved", JSON.parse(localStorage.getItem("winstream.settings")).touch === "trackpad");
         } finally { WebSocket.prototype.send = send; }

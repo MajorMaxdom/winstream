@@ -2,6 +2,11 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- `uitest` with physical monitors: the touch checks tap relative to the picture (it is shown at its own size in the middle of the window), and the test browser gets a simulated sound output and a tone file as microphone (the audio clock of headless Edge 159 did not run, so the microphone stayed silent)
+
 ## [2.0.1] - 2026-12-14
 
 ### Fixed
