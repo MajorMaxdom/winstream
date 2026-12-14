@@ -55,7 +55,7 @@ Optional, `install.ps1` asks for each of them:
    ```
 
    The repository is private: Git opens a window to sign in to GitHub. With a ZIP download instead of Git, run `Unblock-File` on the ZIP before unpacking, otherwise Windows refuses to run the scripts.
-4. **Install:** `.\scripts\install.ps1`. It installs FFmpeg and Go if they are missing, builds and tests winstream, and asks for the password and the optional parts.
+4. **Install:** `.\scripts\install.ps1`. It installs FFmpeg and Go if they are missing, builds and tests winstream, and asks for the password and the optional parts: virtual monitors, microphone, automatic sign-in and the lock screen without Ctrl+Alt+Del.
 5. **Over RDP only:** there is no picture while RDP is connected. Open winstream and choose "Bring the desktop back", or run `.\scripts\to-console.cmd`. Both end the RDP connection.
 6. **Restart Windows once** and check that winstream comes back by itself.
 
@@ -169,7 +169,7 @@ lock_after: 10
 
 A browser that stays open counts as connected, so nothing is locked then.
 
-The button unlocks by itself as soon as a browser connects. After Win+L the Windows lock screen appears in the browser; sign in there with the Windows password. Windows Server asks for Ctrl+Alt+Del first, which a browser cannot send, so switch that off once (as administrator):
+The button unlocks by itself as soon as a browser connects. After Win+L the Windows lock screen appears in the browser; sign in there with the Windows password (tested). Windows Server asks for Ctrl+Alt+Del first, which a browser cannot send. `install.ps1` offers to switch that off with the policy `DisableCAD`; by hand (as administrator):
 
 ```powershell
 Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' DisableCAD 1

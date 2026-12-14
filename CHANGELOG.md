@@ -4,6 +4,9 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 
 ## [Unreleased]
 
+### Changed
+- `install.ps1` checks the policy `DisableCAD` and offers to set it, so the lock screen can be used from the browser
+
 ### Fixed
 - `uitest` with physical monitors: the touch checks tap relative to the picture (it is shown at its own size in the middle of the window), and the test browser gets a simulated sound output and a tone file as microphone (the audio clock of headless Edge 159 did not run, so the microphone stayed silent)
 

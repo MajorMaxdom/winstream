@@ -6,7 +6,8 @@
 #
 # It changes: FFmpeg and Go (only if missing, with winget), config.yaml (only if missing), the password
 # (only if none is set), one firewall rule (one TCP port, LAN only), the task "winstream".
-# After asking also: SudoVDA (driver for virtual monitors), VB-CABLE (microphone) and the automatic Windows sign-in.
+# After asking also: SudoVDA (driver for virtual monitors), VB-CABLE (microphone), the automatic Windows sign-in
+# and the policy DisableCAD (no Ctrl+Alt+Del on the lock screen).
 # The script does not install the NVIDIA driver, it only tells you that it is missing.
 param(
     [switch]$Check,
@@ -42,6 +43,8 @@ function Confirm-Step($title, $text) {
 function Test-SudoVDA { [bool](Get-PnpDevice -PresentOnly -Class Display -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains "root\sudomaker\sudovda" -and $_.Status -eq "OK" }) }
 function Test-VBCable { [bool](Get-PnpDevice -PresentOnly -Class MEDIA -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -like "VB-Audio Virtual Cable*" -and $_.Status -eq "OK" }) }
 function Test-Autologon { (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon").AutoAdminLogon -eq "1" }
+$cadKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
+function Test-NoCAD { (Get-ItemProperty $cadKey -ErrorAction SilentlyContinue).DisableCAD -eq 1 }
 function Test-Tool($name) { [bool](Get-Command $name -ErrorAction SilentlyContinue) }
 
 function Get-Setting($key, $default) {
@@ -101,6 +104,8 @@ function Test-Requirements {
 
     if (Test-Autologon) { Write-Ok "automatic sign-in" }
     else { Write-Hint "No automatic sign-in: after a restart winstream only runs once somebody signs in (scripts\set-autologon.ps1)." }
+    if (Test-NoCAD) { Write-Ok "lock screen without Ctrl+Alt+Del" }
+    else { Write-Hint "Windows asks for Ctrl+Alt+Del on the lock screen, which a browser cannot send (policy DisableCAD, see README)." }
     if ($env:SESSIONNAME -like "RDP*") { Write-Hint "You are connected with RDP: no picture until the session is back on the console (scripts\to-console.cmd)." }
 }
 
@@ -113,7 +118,7 @@ if ($Uninstall) {
     & "$PSScriptRoot\install-autostart.ps1" -Remove
     & "$PSScriptRoot\install-secure.ps1" -Remove
     & "$PSScriptRoot\firewall.ps1" -Port (Get-Port) -Remove
-    Write-Host "Removed. Program, settings and password are still in $root. If no longer needed: install-sudovda.ps1 -Remove, install-vbcable.ps1 -Remove, set-autologon.ps1 -Remove."
+    Write-Host "Removed. Program, settings and password are still in $root. If no longer needed: install-sudovda.ps1 -Remove, install-vbcable.ps1 -Remove, set-autologon.ps1 -Remove. The policy DisableCAD stays; to undo it set it to 0."
     return
 }
 
@@ -162,6 +167,10 @@ if (-not (Test-VBCable) -and (Confirm-Step "Microphone" "Install VB-CABLE, a vir
 }
 if (-not (Test-Autologon) -and (Confirm-Step "Automatic sign-in" "Should Windows sign in by itself after a restart? Otherwise winstream only runs once somebody signs in. Anybody with access to the console is then in the system without a password.")) {
     & "$PSScriptRoot\set-autologon.ps1"
+}
+if (-not (Test-NoCAD) -and (Confirm-Step "Lock screen" "Switch off Ctrl+Alt+Del on the Windows lock screen (policy DisableCAD)? A browser cannot send Ctrl+Alt+Del, so without this you cannot sign in on the lock screen through winstream. At the console, the sign-in then appears without pressing Ctrl+Alt+Del.")) {
+    Set-ItemProperty $cadKey DisableCAD 1 -Type DWord
+    Write-Ok "Ctrl+Alt+Del switched off"
 }
 
 Write-Host "Deploying (the picture is gone for a moment)"
