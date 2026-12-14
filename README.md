@@ -12,7 +12,7 @@ Measured in the LAN: 1080p60 with 31 ms (p50) and 38 ms (p95) from the server's 
 - **Input:** mouse, keyboard (layout of the server), touch as a trackpad or direct, on-screen keyboard, pointer lock
 - **Sound:** what Windows plays, as Opus. Optionally the browser's [microphone](#microphone) in the other direction
 - **Clipboard:** text, images and files in both directions
-- **Shortcuts:** key combinations the local computer keeps to itself (Alt+Tab and others), screenshot as file or to the clipboard
+- **Shortcuts:** key combinations the local computer keeps to itself (Alt+Tab and others), "Lock Windows" (Win+L), screenshot as file or to the clipboard
 - **Menu:** hidden at the edge of the window. Click its tab to open it, drag the tab to move it to any of the four edges
 - **Connection indicator:** green, yellow or red with the current latency; pointing at it shows whether the network or the browser is to blame. The closed menu shows a dot only when something is wrong
 - **[Signing out and locking](#signing-out-and-locking)**, also by itself when nobody is there
@@ -169,7 +169,7 @@ lock_after: 10
 
 A browser that stays open counts as connected, so nothing is locked then.
 
-The button unlocks by itself as soon as a browser connects. After Win+L the Windows lock screen appears in the browser; sign in there with the Windows password (tested). Windows Server asks for Ctrl+Alt+Del first, which a browser cannot send. `install.ps1` offers to switch that off with the policy `DisableCAD`; by hand (as administrator):
+The button unlocks by itself as soon as a browser connects. After Win+L (also in the key menu: "Lock Windows") the Windows lock screen appears in the browser; sign in there with the Windows password (tested). Windows Server asks for Ctrl+Alt+Del first, which a browser cannot send. `install.ps1` offers to switch that off with the policy `DisableCAD`; by hand (as administrator):
 
 ```powershell
 Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' DisableCAD 1

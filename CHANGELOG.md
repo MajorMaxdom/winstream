@@ -2,13 +2,17 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [2.1.0] - 2026-12-14
+
+### Added
+- Key menu: "Lock Windows" (Win+L). The server locks with LockWorkStation, because Windows ignores an injected Win+L. Only the host can lock, guests have no input. Sign in again in the browser (needs the policy `DisableCAD`)
 
 ### Changed
 - `install.ps1` checks the policy `DisableCAD` and offers to set it, so the lock screen can be used from the browser
 
 ### Fixed
 - `uitest` with physical monitors: the touch checks tap relative to the picture (it is shown at its own size in the middle of the window), and the test browser gets a simulated sound output and a tone file as microphone (the audio clock of headless Edge 159 did not run, so the microphone stayed silent)
+- `uitest` waits up to 15 s for the screenshot (encoding the full picture as PNG sometimes took longer than 5 s)
 
 ## [2.0.1] - 2026-12-14
 

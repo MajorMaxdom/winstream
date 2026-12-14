@@ -304,6 +304,17 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			if json.Unmarshal(b, &m) != nil {
 				continue
 			}
+			if m.Type == "lockws" {
+				if in != nil { // only the host, guests have no input
+					in.Release() // no key stays pressed behind the lock screen
+					if err := input.LockWorkStation(); err != nil {
+						log.Warn("lock failed", "err", err)
+					} else {
+						log.Info("Windows locked from the browser")
+					}
+				}
+				continue
+			}
 			if input.IsInput(m.Type) {
 				if in == nil {
 					continue

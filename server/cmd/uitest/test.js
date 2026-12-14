@@ -261,7 +261,7 @@
       let file = null, copied = null;
       HTMLAnchorElement.prototype.click = function () { file = { name: this.download, href: this.href }; };
       $("shot-save").click();
-      for (let i = 0; i < 50 && !file; i++) await sleep(100);
+      for (let i = 0; i < 150 && !file; i++) await sleep(100);
       HTMLAnchorElement.prototype.click = click;
       URL.createObjectURL = create;
       const size = async (blob) => { const b = await createImageBitmap(blob); return `${b.width}x${b.height}`; };
@@ -270,7 +270,7 @@
       report("screenshot saved", saved === want && /^winstream-\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d\.png$/.test(file.name), `${file && file.name} ${saved}`);
       Object.defineProperty(navigator.clipboard, "write", { configurable: true, value: async ([i]) => { copied = await size(await i.getType("image/png")); } });
       $("shot-copy").click();
-      for (let i = 0; i < 50 && !copied; i++) await sleep(100);
+      for (let i = 0; i < 150 && !copied; i++) await sleep(100);
       delete navigator.clipboard.write;
       report("screenshot copied", copied === want, copied);
     }

@@ -183,3 +183,13 @@ func (w Windows) tap(k Key) error {
 	}
 	return w.Key(k, false)
 }
+
+var procLockWorkStation = user32.NewProc("LockWorkStation")
+
+// LockWorkStation locks Windows like Win+L. Windows ignores Win+L sent with SendInput.
+func LockWorkStation() error {
+	if r, _, err := procLockWorkStation.Call(); r == 0 {
+		return fmt.Errorf("LockWorkStation: %w", err)
+	}
+	return nil
+}

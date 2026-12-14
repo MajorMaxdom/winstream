@@ -887,12 +887,19 @@ for (const [b, m] of MENUS) {
   $(m).addEventListener("mousedown", (e) => e.preventDefault()); // the keyboard stays with the remote desktop
   $(m).addEventListener("click", (e) => { if (e.target.closest("button")) closeMenus(); });
 }
-for (const b of document.querySelectorAll("#keys button")) {
+for (const b of document.querySelectorAll("#keys button[data-keys]")) {
   b.addEventListener("click", () => {
     input.sendKeys(...b.dataset.keys.split(" "));
     canvas.focus();
   });
 }
+
+// Windows ignores an injected Win+L, so the server locks with LockWorkStation.
+$("key-lock").addEventListener("click", () => {
+  input.reset();
+  send({ type: "lockws" });
+  canvas.focus();
+});
 
 // The picture as the decoder delivered it, so in full resolution regardless of the window size.
 function takeShot() {
