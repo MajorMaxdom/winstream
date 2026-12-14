@@ -14,6 +14,7 @@ import (
 	"time"
 	"unsafe"
 
+	"winstream/server/internal/apps"
 	"winstream/server/internal/display"
 	"winstream/server/internal/vdisplay"
 )
@@ -122,6 +123,9 @@ func main() {
 	time.Sleep(700 * time.Millisecond)
 	fmt.Printf("after moving: rect %+v (monitor %+v)\n", rect(hwnd), r)
 	grab(o.Index, filepath.Join(*out, "app1.png"))
+	work := apps.WorkArea(r)
+	region := fmt.Sprintf(":video_size=%dx%d:offset_x=%d:offset_y=%d", work.W()&^1, work.H()&^1, work.Left-r.Left, work.Top-r.Top)
+	grabWith(o.Index, region, filepath.Join(*out, "app1-work.png"))
 
 	// A dialog: WM_COMMAND with "Open" would depend on the program; use the system menu "About" for Notepad,
 	// else Ctrl+O as keys.
@@ -204,9 +208,11 @@ func keys(mod, k byte) {
 	procKeybd.Call(uintptr(mod), 0, 2, 0)
 }
 
-func grab(idx int, path string) {
+func grab(idx int, path string) { grabWith(idx, "", path) }
+
+func grabWith(idx int, extra, path string) {
 	c := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-init_hw_device", "d3d11va", "-filter_complex",
-		fmt.Sprintf("ddagrab=output_idx=%d:framerate=10,hwdownload,format=bgra", idx), "-frames:v", "10", "-update", "1", path)
+		fmt.Sprintf("ddagrab=output_idx=%d:framerate=10%s,hwdownload,format=bgra", idx, extra), "-frames:v", "10", "-update", "1", path)
 	if b, err := c.CombinedOutput(); err != nil {
 		fmt.Println("grab:", err, string(b))
 		return

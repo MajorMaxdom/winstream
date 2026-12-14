@@ -1,6 +1,6 @@
 # Appstream: single programs in the browser (plan)
 
-Status: plan, feasibility checked on 2026-12-14. Target version 2.0.0.
+Status: in progress on branch `appstream` (steps 1 and the capture region done). Target version 2.0.0.
 
 ## Goal
 
@@ -20,6 +20,7 @@ at the size of the browser window. Several programs can be open in several tabs 
 | Bring the window to the front from winstream | works after a short Alt key press (Windows only lets the process with the last input take the foreground) |
 | Single-window capture in FFmpeg (`gfxcapture`) | not in FFmpeg 8.0.1; 8.1 does not run with the P620 driver |
 | Taskbar | Windows shows a taskbar on the app monitor too; ddagrab can capture a region (`video_size`, `offset_x/y`), so the picture is cut to the work area |
+| Region capture | checked: 1600x900 monitor, region = work area gives 1600x852 with only the program |
 
 Decision: **one virtual monitor per program**, not window capture. Menus, tooltips and dialogs are separate windows;
 on its own monitor they are in the picture without extra work, and input stays a plain SendInput on that monitor.
@@ -91,5 +92,12 @@ HTTP: `GET /api/apps` (configured programs and open windows, with icons); the We
 3. WebSocket and `/api/apps`
 4. Start page and `?app=` in the stream page; uitest for both
 5. README, CHANGELOG, 2.0.0
+
+Findings while building:
+
+- `winmgmt.Gather` moves every window to screen 1 when a virtual primary screen appears. App windows must be left
+  out, or they would be pulled off their monitors
+- A dialog has the focus a few hundred ms before Windows reports it as visible; code that looks for new windows has
+  to wait for that
 
 Open questions for later: guest links for a single program; thumbnails of the open windows.

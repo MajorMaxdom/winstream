@@ -61,7 +61,13 @@ type Capture struct {
 	DupFrames bool `yaml:"dup_frames"`
 	// Small shrinks the picture to two thirds (control on a slow network, not a setting).
 	Small bool `yaml:"-"`
+	// Region captures only a part of the output, in pixels relative to its top left corner (a program without the
+	// taskbar). Zero size = the whole output.
+	Region Region `yaml:"-"`
 }
+
+// Region is a rectangle on a monitor.
+type Region struct{ X, Y, W, H int }
 
 type Encoder struct {
 	Preset string `yaml:"preset"`

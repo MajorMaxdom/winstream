@@ -22,6 +22,9 @@ func Args(c config.Config, adapter int) []string {
 	cap, enc := c.Capture, c.Encoder
 	graph := fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=%d:dup_frames=%d",
 		cap.Output, cap.Framerate, b2i(cap.DrawMouse), b2i(cap.DupFrames))
+	if r := cap.Region; r.W > 0 && r.H > 0 {
+		graph += fmt.Sprintf(":video_size=%dx%d:offset_x=%d:offset_y=%d", r.W&^1, r.H&^1, r.X, r.Y) // NVENC wants even sizes
+	}
 	if cap.Width > 0 || cap.Small {
 		w, h := "iw", "ih"
 		if cap.Width > 0 {
