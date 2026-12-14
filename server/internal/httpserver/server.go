@@ -60,7 +60,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		// Embedded files have no modification date: without no-cache old code would run after updates.
 		w.Header().Set("Cache-Control", "no-cache")
+		if r.URL.Path == "/" && startPage(r) && s.Auth.Authorized(r) {
+			http.ServeFileFS(w, r, s.Static, "start.html")
+			return
+		}
 		static.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("GET /desktop", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFileFS(w, r, s.Static, "index.html")
 	})
 	mux.HandleFunc("GET /login", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
@@ -495,4 +503,16 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	cancel()
 	conn.CloseNow()
+}
+
+// startPage reports whether / shows the start page: without parameters of the stream page. Old bookmarks
+// (/?screen=1), view-only links and the stream page of a program (/?app=, /?window=) open the stream page.
+func startPage(r *http.Request) bool {
+	q := r.URL.Query()
+	for _, k := range []string{"screen", "app", "window", "size", "measure"} {
+		if q.Has(k) {
+			return false
+		}
+	}
+	return true
 }

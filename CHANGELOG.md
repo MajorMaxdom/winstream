@@ -4,6 +4,11 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versio
 
 ## [Unreleased]
 
+### Added
+- Single programs (Appstream): a start page at `/` with the desktop, the programs from `apps:` and the open windows. A program gets its own virtual monitor in the size of the browser window, maximized, captured without the taskbar (`ddagrab` region). Dialogs that open elsewhere are fetched, a closed program leads back to the start page, the window returns to the primary monitor when the stream ends. Works with physical and virtual monitors. `GET /api/apps`; WebSocket `?app=N` and `?window=ID`; config `apps`, `app_max`
+- Menu button "Start page"; the installed app starts on the start page, the desktop is at `/desktop`
+- `smoketest -app N`, `uitest -app` and `-start`, live tests `WINSTREAM_APPS=1` in `apps` and `screens`
+
 ### Changed
 - README: the Windows lock screen appears in the browser and can be unlocked there once Ctrl+Alt+Del is switched off (`DisableCAD`, set on this server)
 

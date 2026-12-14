@@ -275,7 +275,9 @@ body[data-menu="top"] #rec { top: auto; bottom: 8px; }
 #rec .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); }
 
 /* View-only guests: nothing that would need control over the desktop. */
-body.guest :is(#zoom, #btn-switch, #btn-screen, #btn-kbd, #btn-touch, #btn-monitors, #btn-gather, #btn-clip, #btn-files, #btn-win, #btn-keys, #btn-lock, #btn-settings, #btn-manage, #btn-measure, #btn-mic) { display: none !important; }
+body.guest :is(#btn-home, #zoom, #btn-switch, #btn-screen, #btn-kbd, #btn-touch, #btn-monitors, #btn-gather, #btn-clip, #btn-files, #btn-win, #btn-keys, #btn-lock, #btn-settings, #btn-manage, #btn-measure, #btn-mic) { display: none !important; }
+/* A single program: no screens to switch, no windows to gather. */
+body.app :is(#btn-switch, #btn-screen, #btn-monitors, #btn-gather) { display: none !important; }
 
 #toast {
   position: absolute;
@@ -407,3 +409,34 @@ body.login input, body.login button {
 body.login input:focus-visible, body.login button:focus-visible { outline: 1px solid var(--accent); }
 body.login button { margin-top: 8px; background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; cursor: pointer; }
 #login-error { margin: 0; color: var(--err); }
+
+/* Start page: desktop, programs, open windows. */
+body.start { display: block; overflow-y: auto; }
+body.start main { max-width: 960px; margin: 0 auto; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); }
+body.start .brand { font-size: 16px; }
+body.start h2 { margin: 24px 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+body.start .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+body.start .rows { display: grid; gap: 4px; }
+body.start :is(.tile, .row) {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+}
+body.start .tile { grid-template-columns: 24px 1fr; column-gap: 10px; align-items: center; padding: 14px; }
+body.start .tile svg { grid-row: span 2; width: 24px; height: 24px; fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+body.start .row { grid-template-columns: 1fr auto; column-gap: 12px; padding: 8px 12px; padding-right: 24px; }
+body.start :is(.tile, .row):hover { border-color: var(--accent); }
+body.start :is(.tile, .row):focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+body.start .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+body.start .sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
+body.start .row .sub { font-family: var(--mono); }
+body.start .live { position: absolute; top: 8px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+body.start .row .live { top: calc(50% - 3px); }
+body.start .hint { color: var(--muted); }
+body.start #error { color: var(--err); }
+body.start code { font-family: var(--mono); }

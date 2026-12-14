@@ -47,3 +47,15 @@ screens:
   idle: 15               # seconds a virtual monitor stays after disconnecting
   hidpi: true            # resolution in display pixels (Retina, phones), with matching Windows scaling
   max_pixels: 3686400    # upper limit of width × height (2560×1440), so that the GPU keeps up
+
+# Programs on the start page (Appstream): each opens on its own virtual monitor in the size of the browser window,
+# only the program is in the picture. An open window of the program is taken over, otherwise it is started.
+# Open windows can be streamed without an entry here.
+apps: []
+#  - name: Notepad
+#    path: notepad.exe
+#  - name: Firefox
+#    path: C:\Program Files\Mozilla Firefox\firefox.exe
+#    args: ["-new-window"]
+#    dir: C:\Users\Administrator      # working folder, optional
+app_max: 3                # programs streamed at the same time (one virtual monitor and encoder each)

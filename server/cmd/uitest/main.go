@@ -42,6 +42,8 @@ func main() {
 	freeze := flag.Bool("freeze", false, "only check whether the page notices a silent connection and reconnects")
 	detach := flag.Bool("detach", false, "only check whether an open page brings the desktop back after RDP was closed")
 	manage := flag.Bool("shot-manage", false, "-shot shows the manage panel")
+	app := flag.Bool("app", false, "check the stream page of program 0 of the apps list (Appstream) instead of a screen")
+	startPg := flag.Bool("start", false, "check the start page (Appstream)")
 	menu := flag.String("shot-menu", "", "only -shot: the open menu at this edge (left, right, top or bottom)")
 	flag.StringVar(&webDir, "web", "", "take the page from this folder instead of the server (test before deploying)")
 	flag.Parse()
@@ -50,6 +52,12 @@ func main() {
 	}
 	if *menu != "" {
 		shotView += "&menu=" + *menu
+	}
+	if *app {
+		query = "?app=0"
+	}
+	if *startPg {
+		query = ""
 	}
 	if *freeze {
 		query += "&freeze"
@@ -236,7 +244,10 @@ func run(target, authFile, browser, shot string) error {
 	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(r.URL.Path, "/")
-		if name == "" {
+		switch {
+		case name == "" && r.URL.RawQuery == "":
+			name = "start.html"
+		case name == "" || name == "desktop":
 			name = "index.html"
 		}
 		if webDir != "" && filepath.IsLocal(name) {

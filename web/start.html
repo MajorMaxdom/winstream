@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>winstream</title>
+  <meta name="theme-color" content="#17171c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="winstream">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="start">
+  <main>
+    <span class="brand">winstream</span>
+
+    <h2>Desktop</h2>
+    <div class="tiles">
+      <a class="tile" id="tile-desktop" href="/desktop">
+        <!-- Lucide: monitor -->
+        <svg viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+        <span class="name">Desktop</span>
+        <span class="sub">The whole Windows desktop</span>
+      </a>
+    </div>
+
+    <h2>Programs</h2>
+    <div class="tiles" id="apps"></div>
+    <p class="hint" id="apps-empty" hidden>No programs yet: add them under <code>apps:</code> in <code>config.yaml</code>.</p>
+
+    <h2>Open windows</h2>
+    <div class="rows" id="windows"></div>
+    <p class="hint" id="windows-empty" hidden>No open windows.</p>
+    <p class="hint" id="error" role="alert" hidden></p>
+  </main>
+  <script src="start.js"></script>
+</body>
+</html>

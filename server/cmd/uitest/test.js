@@ -29,6 +29,33 @@
     return;
   }
   if (document.readyState !== "complete") await new Promise((r) => addEventListener("load", r, { once: true }));
+  const finish = async () => {
+    log.push(fail ? `${fail} FAILED` : "ALL OK");
+    await fetch("uitest", { method: "POST", body: log.join("\n") });
+  };
+  const check = (name, ok, detail = "") => { if (!ok) fail++; log.push(`${ok ? "ok    " : "FAILED"} ${name} ${detail}`); };
+  if (document.body.classList.contains("start")) { // start page: desktop, programs, open windows
+    for (let i = 0; i < 40 && !document.querySelector("#apps a, #apps-empty:not([hidden])"); i++) await sleep(100);
+    const apps = [...document.querySelectorAll("#apps a")], wins = [...document.querySelectorAll("#windows a")];
+    check("desktop tile", $("tile-desktop").getAttribute("href") === "/desktop");
+    check("programs listed", apps.length > 0 && apps[0].getAttribute("href") === "/?app=0", apps.map((a) => a.textContent).join(", "));
+    check("open windows listed", wins.length > 0 && /^\/\?window=\d+$/.test(wins[0].getAttribute("href")), `${wins.length} windows`);
+    check("no error", $("error").hidden, $("error").textContent);
+    return finish();
+  }
+  if (new URLSearchParams(location.search).has("app")) { // the stream page of a single program
+    for (let i = 0; i < 200 && $("status").dataset.state !== "live"; i++) await sleep(100);
+    check("program streams", $("status").dataset.state === "live", $("status").dataset.state);
+    check("title names the program", / – winstream$/.test(document.title) && !document.title.startsWith("Program"), document.title);
+    const shown = (id) => getComputedStyle($(id)).display !== "none";
+    check("screen buttons hidden", !shown("btn-gather") && !shown("btn-switch") && !shown("btn-monitors") && !shown("btn-screen"));
+    check("start page button", shown("btn-home"));
+    check("scaling can be chosen", !$("zoom").disabled);
+    const c = $("screen"), st = $("stage");
+    const ratio = (c.width / c.height) / (st.clientWidth / st.clientHeight);
+    check("picture has the shape of the window", c.width > 0 && Math.abs(ratio - 1) < 0.03, `${c.width}x${c.height} for ${st.clientWidth}x${st.clientHeight}`);
+    return finish();
+  }
   const detach = location.search.includes("detach");
   if (detach || location.search.includes("freeze")) {
     const state = async (want) => {

@@ -1,6 +1,6 @@
 # Appstream: single programs in the browser (plan)
 
-Status: in progress on branch `appstream`: steps 1-3 are done (live tests `WINSTREAM_APPS=1` in `apps` and `screens`; `smoketest -app 0` streams a program), step 4 is next. Target version 2.0.0.
+Status: steps 1-5 are built on branch `appstream` and tested against a second instance on port 8444 (physical and virtual mode); not deployed yet, the version number (2.0.0) is set when it is.
 
 ## Goal
 

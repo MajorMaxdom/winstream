@@ -8,6 +8,7 @@ Measured in the LAN: 1080p60 with 31 ms (p50) and 38 ms (p95) from the server's 
 
 - **Picture:** H.264 with full colour resolution (4:4:4) for sharp coloured text, up to two screens in separate windows
 - **Monitors:** shows the physical monitors while they are on. When they are off, winstream creates virtual monitors in the size of the browser window
+- **[Single programs](#single-programs):** a start page offers the desktop, configured programs and the open windows; a program opens alone in the browser window, at its size
 - **Input:** mouse, keyboard (layout of the server), touch as a trackpad or direct, on-screen keyboard, pointer lock
 - **Sound:** what Windows plays, as Opus. Optionally the browser's [microphone](#microphone) in the other direction
 - **Clipboard:** text, images and files in both directions
@@ -94,6 +95,18 @@ This only works if the browser trusts the certificate; confirming the warning is
 Open winstream with the address in the certificate: the IP at the time it was created, or the computer name.
 
 On iPhone and iPad the simplest way is a reverse proxy with a certificate iOS already trusts, see [docs/caddy.md](docs/caddy.md). Trusting the self-signed certificate on iOS is not tested.
+
+## Single programs
+
+After signing in, the **start page** shows the desktop, the programs from `apps:` in `config.yaml` and the windows that are open right now. The desktop is at `/desktop`; old links like `/?screen=1` keep working.
+
+A program opens in the browser **on its own**: winstream gives it a virtual monitor in the size of the browser window, maximizes it there and streams only that monitor, without the taskbar. Its dialogs open there as well; dialogs that appear on another monitor are fetched. This works with the physical monitors on and off. The button with the four squares in the menu goes back to the start page.
+
+- An open window of a configured program is taken over, otherwise winstream starts it
+- When the browser window closes, the program goes back to the primary monitor after 15 s and keeps running
+- When the program is closed in Windows, the browser goes back to the start page
+- Several programs in several tabs work (`app_max`, default 3). There is one keyboard: the tab in front gets the keys
+- All programs run in the one Windows session; the desktop view shows them on their own monitors at the right
 
 ## Touch
 

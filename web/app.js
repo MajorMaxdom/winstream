@@ -36,6 +36,12 @@ let guest = false; // opened through a view-only link
 
 // Screen of this window (?screen=N, 0 = primary screen) and what the server reports about it.
 const homeIdx = Math.max(0, parseInt(new URLSearchParams(location.search).get("screen") || "0", 10) || 0);
+// A single program instead of a screen (Appstream): ?app=N from the apps list or ?window=ID of an open window.
+const pageParams = new URLSearchParams(location.search);
+const appQuery = pageParams.has("app") ? `app=${encodeURIComponent(pageParams.get("app"))}`
+  : pageParams.has("window") ? `window=${encodeURIComponent(pageParams.get("window"))}` : "";
+const appMode = appQuery !== "";
+document.body.classList.toggle("app", appMode);
 let screenIdx = homeIdx; // the button "other monitor" only changes this window, see switchScreen
 let screenInfo = null;
 let netPercent = 100; // share of the bitrate, lowered by the server on a slow network
@@ -131,7 +137,7 @@ function send(obj) {
 // Size of the picture area in CSS pixels plus pixel density. The server renders in display pixels and sets the
 // Windows scaling to match: text stays sharp and equally large on Retina displays and phones.
 const fixedSize = (new URLSearchParams(location.search).get("size") || "").match(/^(\d+)x(\d+)$/);
-const zoomKey = `winstream.zoom.${homeIdx}`; // remembered per screen
+const zoomKey = appMode ? "winstream.zoom.app" : `winstream.zoom.${homeIdx}`; // remembered per screen
 let zoom = parseInt(localStorage.getItem(zoomKey) || "100", 10) || 100;
 function viewSize() {
   // ?size=1920x1080 forces a size (measurements with exactly 1080p).
@@ -168,8 +174,9 @@ function screenLabel() {
 
 function updateScreenUi() {
   const count = screenInfo ? screenInfo.count : 1;
-  document.title = count > 1 || screenIdx > 0 ? `winstream – ${screenLabel()}` : "winstream";
-  $("zoom").disabled = !screenInfo || screenInfo.mode !== "virtual"; // real monitors stay unchanged
+  document.title = appMode ? `${(screenInfo && screenInfo.app) || "Program"} – winstream`
+    : count > 1 || screenIdx > 0 ? `winstream – ${screenLabel()}` : "winstream";
+  $("zoom").disabled = !screenInfo || screenInfo.mode !== "virtual" && screenInfo.type !== "app"; // real monitors stay unchanged
   const on = !!screenInfo && screenInfo.mode === "physical";
   const mon = $("btn-monitors");
   mon.disabled = !screenInfo || !screenInfo.power;
@@ -451,8 +458,9 @@ function onText(text) {
     if (!streamCfg || streamCfg.codec !== m.codec || streamCfg.description !== m.description) {
       configure(m, false);
     }
-  } else if (m.type === "screen") {
+  } else if (m.type === "screen" || m.type === "app") {
     screenInfo = m;
+    if (m.type === "app") screenIdx = m.index; // slot on the server (recording indicator)
     updateScreenUi();
     if (connectMs !== null && $("status").dataset.state !== "live") setStatus("live", liveName());
   } else if (m.type === "cursor") {
@@ -463,6 +471,9 @@ function onText(text) {
     netPercent = m.percent;
   } else if (m.type === "clip") {
     clipboard.onServer(m);
+  } else if (m.type === "appclosed") {
+    showMessage("The program was closed. Back to the start page …");
+    setTimeout(() => { location.href = "/"; }, 1500);
   } else if (m.type === "error") {
     setStatus("error", "Error");
     showMessage(m.text);
@@ -598,7 +609,7 @@ function connect() {
   streamCfg = null;
   quality.reset();
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  ws = new WebSocket(`${proto}//${location.host}/ws?screen=${screenIdx}`);
+  ws = new WebSocket(`${proto}//${location.host}/ws?${appMode ? appQuery : `screen=${screenIdx}`}`);
   ws.binaryType = "arraybuffer";
   ws.onopen = () => {
     retryMs = 500;
@@ -779,6 +790,7 @@ $("btn-monitors").addEventListener("click", () => {
   send({ type: "monitors", down: on });
 });
 $("btn-gather").addEventListener("click", () => send({ type: "gather" }));
+$("btn-home").addEventListener("click", () => { location.href = "/"; });
 $("btn-clip").addEventListener("click", async () => {
   const b = $("btn-clip");
   let ok = true;

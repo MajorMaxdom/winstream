@@ -183,7 +183,7 @@ func (a *Auth) Middleware(next http.Handler, open ...string) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if r.URL.Path == "/" {
+		if r.URL.Path == "/" || r.URL.Path == "/desktop" {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
