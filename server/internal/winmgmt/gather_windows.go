@@ -133,3 +133,7 @@ func eligible(h syscall.Handle) bool {
 	procGetClassName.Call(uintptr(h), uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
 	return !skipClasses[syscall.UTF16ToString(buf)]
 }
+
+// Eligible reports whether h is a normal program window: visible, with a title, not a tool window, not cloaked,
+// not part of the shell, not hanging.
+func Eligible(h uintptr) bool { return eligible(syscall.Handle(h)) }
