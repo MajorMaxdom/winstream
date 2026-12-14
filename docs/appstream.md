@@ -1,6 +1,6 @@
 # Appstream: single programs in the browser (plan)
 
-Status: steps 1-5 are built on branch `appstream` and tested against a second instance on port 8444 (physical and virtual mode); not deployed yet, the version number (2.0.0) is set when it is.
+Status: released in 2.0.0.
 
 ## Goal
 
