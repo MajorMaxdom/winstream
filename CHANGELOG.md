@@ -2,6 +2,12 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [SemVer](https://semver.org/).
 
+## [2.0.1] - 2026-12-14
+
+### Fixed
+- On a fast network (shortest round trip under 10 ms) a full send buffer no longer counts as a slow network: the browser does not read the pictures fast enough (for example software decoding of 4:4:4 with several streams). Instead of lowering the bitrate to 12 %, the server asks the browser to lower its load: first 4:2:0 (with "Automatic" colour), then the frame rate. Only after that the network steps apply. The indicator says "This browser cannot decode the pictures fast enough" instead of blaming the network
+- The browser reports the shortest round trip of its pings to the server
+
 ## [2.0.0] - 2026-12-14
 
 ### Added

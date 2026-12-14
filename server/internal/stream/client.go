@@ -3,6 +3,8 @@ package stream
 import (
 	"context"
 	"sync"
+	"sync/atomic"
+	"time"
 )
 
 // MaxQueue limits the pending frames per client (~65 ms at 60 fps).
@@ -27,7 +29,19 @@ type Client struct {
 	Passive bool
 
 	Sent, Dropped uint64
+
+	rttUs atomic.Int64 // shortest round trip the browser measured lately (its pings), 0 = unknown
 }
+
+// SetRTT stores the shortest round trip the browser reports (milliseconds).
+func (c *Client) SetRTT(ms float64) {
+	if ms > 0 && ms < 60_000 {
+		c.rttUs.Store(int64(ms * 1000))
+	}
+}
+
+// RTT returns the shortest round trip the browser reported, 0 = unknown.
+func (c *Client) RTT() time.Duration { return time.Duration(c.rttUs.Load()) * time.Microsecond }
 
 func NewClient() *Client {
 	// New clients start with a keyframe; Hub.Add requests the IDR itself.

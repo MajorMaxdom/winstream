@@ -112,6 +112,7 @@ type clientMsg struct {
 	H    int     `json:"h"`
 	DPR  float64 `json:"dpr"`  // "size": devicePixelRatio of the client
 	Zoom int     `json:"zoom"` // "size": chosen scaling in percent (0 = 100)
+	RTT  float64 `json:"rtt"`  // "ping": shortest round trip of the last pings in ms (0 = none yet)
 	Prefs
 }
 
@@ -472,6 +473,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 				n, err := s.Screens.Gather(idx)
 				log.Info("windows gathered", "count", n, "err", err)
 			case "ping":
+				c.SetRTT(m.RTT)
 				pong, _ := json.Marshal(map[string]any{"type": "pong", "t": m.T, "server": time.Now().UnixMicro()})
 				c.SendText(pong)
 			}

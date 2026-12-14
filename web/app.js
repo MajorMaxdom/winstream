@@ -91,6 +91,10 @@ const st = {
 };
 let lastArrival = 0;
 const pings = []; // {rtt, offset} in µs
+// Shortest round trip of the last pings in ms: the network without queueing. The server uses it to tell a slow network from a
+// browser that does not keep up.
+const baseRttMs = () => (pings.length ? Math.min(...pings.map((p) => p.rtt)) / 1000 : 0);
+let busyUntil = 0; // the server reported that this browser does not read the pictures fast enough
 const arrivals = new Map(); // frame timestamp -> arrival time
 
 const nowUs = () => (performance.timeOrigin + performance.now()) * 1000;
@@ -112,7 +116,8 @@ function updateQuality() {
   if (s.dataset.state !== "live" || document.hidden || paused || !st.fps) return;
   const ms = st.lat === null ? rttMs : st.lat;
   const decode = st.decN ? st.decSum / st.decN : null;
-  const q = quality.add({ rtt: rttMs, maxGap: st.netGap, percent: netPercent, decode, queue: decoder.decodeQueueSize });
+  const q = quality.add({ rtt: rttMs, maxGap: st.netGap, percent: netPercent, decode, queue: decoder.decodeQueueSize,
+    busy: performance.now() < busyUntil });
   s.dataset.level = q.level;
   const name = liveName();
   $("status-ms").textContent = ms === null ? "" : `${Math.round(Math.max(0, ms))} ms`;
@@ -471,6 +476,12 @@ function onText(text) {
     netPercent = m.percent;
   } else if (m.type === "clip") {
     clipboard.onServer(m);
+  } else if (m.type === "busy") {
+    // Fast network, but the pictures pile up on the server: this browser is too slow. Lower its load.
+    busyUntil = performance.now() + 5000;
+    reportOverload();
+    if (isFull() && prefs.color === "auto") pauseFullColor("browser busy");
+    else requestIdr("decoder backlog");
   } else if (m.type === "appclosed") {
     showMessage("The program was closed. Back to the start page …");
     setTimeout(() => { location.href = "/"; }, 1500);
@@ -614,7 +625,7 @@ function connect() {
   ws.onopen = () => {
     retryMs = 500;
     setStatus("connecting", "Waiting for picture…");
-    send({ type: "ping", t: nowUs() });
+    send({ type: "ping", t: nowUs(), rtt: baseRttMs() });
     sendSize(true); // registers the screen; virtual monitors are created in this size
     if (paused) send({ type: "visible", down: false });
     audio.onOpen();
@@ -672,7 +683,7 @@ function updateStats() {
   st.frames = st.bytes = st.latSum = st.latN = 0;
   st.maxGap = st.netGap = st.gaps40 = st.decSum = st.decN = st.decMax = 0;
   waitSince ||= performance.now();
-  send({ type: "ping", t: nowUs() });
+  send({ type: "ping", t: nowUs(), rtt: baseRttMs() });
 }
 
 function toggleStats() {

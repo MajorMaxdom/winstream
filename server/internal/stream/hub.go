@@ -393,16 +393,26 @@ func (h *Hub) onPacket(p capture.Packet) {
 	binary.BigEndian.PutUint32(msg[10:14], h.seq)
 	copy(msg[HeaderSize:], p.Data)
 	f := &Frame{Key: p.Key, Msg: msg}
-	stalled := false
+	var stalled []*Client
 	for c := range h.clients {
-		stalled = c.Push(f) && !c.Passive || stalled
+		if c.Push(f) && !c.Passive {
+			stalled = append(stalled, c)
+		}
 	}
 	now := time.Now()
 	switch {
-	case stalled && h.net.congested(now):
+	case h.browserBoundLocked(stalled):
+		// The network is fast, the browser does not read: lowering the bitrate would not help and the indicator would
+		// blame the network. The browser lowers its own load (4:2:0, then the frame rate) when it gets "busy".
+		h.log.Info("browser does not keep up on a fast network", "rtt", stalled[0].RTT(), "444", h.cfgFull, "fps_step", h.slow)
+		for _, c := range stalled {
+			c.SendText(busyMsg)
+		}
+		h.requestIDRLocked("client buffer full, frames dropped")
+	case len(stalled) > 0 && h.net.congested(now):
 		h.idrGap = 0 // at most len(netSteps)-1 times: switch without a long wait
 		h.netChangedLocked("network too slow, quality lowered")
-	case stalled:
+	case len(stalled) > 0:
 		h.requestIDRLocked("client buffer full, frames dropped")
 	case h.idrTimer == nil && len(h.clients) > 0 && h.net.sent(now, len(msg)):
 		h.netChangedLocked("network calm, quality raised")
@@ -468,4 +478,23 @@ func (h *Hub) SendText(b []byte) {
 	for c := range h.clients {
 		c.SendText(b)
 	}
+}
+
+// localRTT: below this round trip the connection is a LAN; a full send buffer then comes from the browser.
+const localRTT = 10 * time.Millisecond
+
+var busyMsg, _ = json.Marshal(map[string]string{"type": "busy"})
+
+// browserBoundLocked reports whether the stalled clients are on a fast network and the browser can still lower its
+// load (full colour or frame rate). Otherwise the network steps apply as before.
+func (h *Hub) browserBoundLocked(stalled []*Client) bool {
+	if len(stalled) == 0 || !h.cfgFull && h.slow >= len(slowFPS)-1 {
+		return false
+	}
+	for _, c := range stalled {
+		if r := c.RTT(); r <= 0 || r >= localRTT {
+			return false
+		}
+	}
+	return true
 }
