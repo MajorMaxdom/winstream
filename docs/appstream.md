@@ -1,6 +1,6 @@
 # Appstream: single programs in the browser (plan)
 
-Status: in progress on branch `appstream` (steps 1 and the capture region done). Target version 2.0.0.
+Status: in progress on branch `appstream`: step 1 and the capture region are done, step 2 (slots) is next. Target version 2.0.0.
 
 ## Goal
 
@@ -72,6 +72,12 @@ New package `server/internal/apps`:
   monitor is removed; the program keeps running
 - the window is closed in Windows: the browser gets `{"type":"appclosed"}` and goes back to the start page
 - the browser window changes size: new monitor size, the window is maximized again
+
+Integration (decided while reading the code): a program is an extra **slot** of `screens.Manager`, with an index after
+the screens (`screens.max` and up). Everything that takes a screen index today (Attach, Resize, Detach, Rect, Hold,
+input, pointer) then works for programs without changes in the WebSocket handler; only the index comes from
+`OpenApp(id)` instead of the `screen` parameter. The slot keeps the window, its process and the work area. SudoVDA
+is opened on demand, also in physical mode, and `endIfIdleLocked` counts program slots too.
 
 `capture.Config` gets a region (`ddagrab=...:video_size=WxH:offset_x=X:offset_y=Y`).
 
